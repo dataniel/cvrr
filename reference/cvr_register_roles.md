@@ -1,7 +1,7 @@
 # The people around a company, year by year
 
 The `roles` and `owners` tables of
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
 for given years: the board, the management, the auditors and the owners
 each company had, one row per company, year and person. Pass several
 years, such as `2020:2024`, and every year comes in one table, with
@@ -13,27 +13,26 @@ years, such as `2020:2024`, and every year comes in one table, with
 cvr_register_roles(
   register,
   year,
-  at = c("end", "start", "during"),
+  when = c("end", "start", "during"),
   body = NULL
 )
 
-cvr_register_owners(register, year, at = c("end", "start", "during"))
+cvr_register_owners(register, year, when = c("end", "start", "during"))
 ```
 
 ## Arguments
 
 - register:
 
-  A list of tables from
-  [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
-  built with `tables = "all"` or with `"roles"` or `"owners"` among the
-  tables.
+  A register from
+  [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
+  of records fetched with `people = TRUE`.
 
 - year:
 
   The years, such as `2024` or `2020:2024`.
 
-- at:
+- when:
 
   Which spells count: those in force at the `"end"` of the year
   (default), at its `"start"`, or on any day `"during"` it.
@@ -64,7 +63,7 @@ company and year and joined to those tables on the same two columns.
 
 A year is 1 January to 31 December, as in
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md).
-`at` decides which spells count:
+`when` decides which spells count:
 
 - `"end"` (default): the ones in force on 31 December – the board and
   the owners at the end of the year, the day
@@ -92,7 +91,7 @@ bodies named, matched on `body_name` without regard to case.
 
 `share` and `voting_share` are the lower bound of the band the owner
 reported in, as in
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md):
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md):
 `0.3333` is at least a third and less than a half. An owner that is
 itself a company has its CVR number in `owner_cvr`. Beneficial owners
 (*reelle ejere*) have not been public since 1 September 2025, so a
@@ -103,27 +102,25 @@ reason to, and do not pass the names on casually.
 
 ## See also
 
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
 for the tables themselves, and
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 for the companies of a year.
 
 Other cvr_register:
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md),
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
-[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md),
-[`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md),
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-register <- cvr_register_query(postcode = 3900:3999, tables = "all") |>
-  cvr_register_search() |>
-  cvr_register_tables("all")
+register <- cvr_register_fetch(postcode = 3900:3999, people = TRUE) |>
+  cvr_register()
 
 # The boards at the end of each year
 board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")

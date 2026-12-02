@@ -70,10 +70,10 @@ panel on <code>cvr</code> and <code>period_end</code>.</p>
 
 
 <dl><dt id="arg-register">register<a class="anchor" aria-label="anchor" href="#arg-register"></a></dt>
-<dd><p>A list of tables from <code><a href="cvr_register_tables.html">cvr_register_tables()</a></code>, with
-<code>lifespans</code> among them; <code>forms</code> unless <code>form</code> is <code>NULL</code>, <code>statuses</code>
-unless <code>exempt_status</code> is <code>NULL</code>, and <code>addresses</code> for <code>before_cvr</code>.
-The other tables add their columns, as in <code><a href="cvr_register_at.html">cvr_register_at()</a></code>.</p></dd>
+<dd><p>A register from <code><a href="cvr_register.html">cvr_register()</a></code>. It needs <code>lifespans</code>;
+<code>forms</code> unless <code>form</code> is <code>NULL</code>, <code>statuses</code> unless <code>exempt_status</code> is
+<code>NULL</code>, and <code>addresses</code> for <code>before_cvr</code>. The other tables add their
+columns, as in <code><a href="cvr_register_at.html">cvr_register_at()</a></code>.</p></dd>
 
 
 <dt id="arg-filings">filings<a class="anchor" aria-label="anchor" href="#arg-filings"></a></dt>
@@ -192,30 +192,35 @@ report may end in the year after.</p></li>
 <li><p><code>overdue</code>: <code>as_of</code> is after 31 May of the year after, the latest deadline
 for a report of the year (five months after an accounting year that ends
 on 31 December). Before that, a missing report may simply not be due yet.</p></li>
-</ul><p><code>long_period</code> explains a missing report too, and <code><a href="cvr_missing_filings.html">cvr_missing_filings()</a></code>
-returns the missing rows alone.</p>
+</ul><p><code>long_period</code> explains a missing report too. The rows that remain once the
+explanations are taken out – the deadline passed, no first year that may
+run past the year, no long period over New Year – are the companies that
+did not file:</p>
+<p></p><div class="sourceCode r"><pre><code><span><span class="va">f</span><span class="op">[</span><span class="va">f</span><span class="op">$</span><span class="va">missing</span> <span class="op">&amp;</span> <span class="va">f</span><span class="op">$</span><span class="va">overdue</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">f</span><span class="op">$</span><span class="va">long_first_year</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">f</span><span class="op">$</span><span class="va">long_period</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">TRUE</span>, <span class="op">]</span></span></code></pre><p></p></div>
+<p>It is the fault no check of a filing can find, because the filing is not
+there to check. The register's <code>status</code> on 31 December often says what
+followed: a company that does not file is in time compulsorily dissolved
+(<em>tvangsopløst</em>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="cvr_missing_filings.html">cvr_missing_filings()</a></code> for the missing rows alone,
-<code><a href="cvr_register_years.html">cvr_register_years()</a></code> for the register of a year, and <code><a href="cvr_query.html">cvr_query()</a></code>
-for the filings.</p>
+    <div class="dont-index"><p><code><a href="cvr_register_years.html">cvr_register_years()</a></code> for the register of a year,
+<code><a href="cvr_register_join.html">cvr_register_join()</a></code> for the register beside each filing, and
+<code><a href="cvr_query.html">cvr_query()</a></code> for the filings.</p>
 <p>Other cvr_register:
-<code><a href="cvr_missing_filings.html">cvr_missing_filings()</a></code>,
+<code><a href="cvr_register.html">cvr_register()</a></code>,
 <code><a href="cvr_register_at.html">cvr_register_at()</a></code>,
-<code><a href="cvr_register_query.html">cvr_register_query()</a></code>,
+<code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>,
+<code><a href="cvr_register_join.html">cvr_register_join()</a></code>,
 <code><a href="cvr_register_roles.html">cvr_register_roles()</a></code>,
-<code><a href="cvr_register_search.html">cvr_register_search()</a></code>,
-<code><a href="cvr_register_tables.html">cvr_register_tables()</a></code>,
 <code><a href="cvr_register_years.html">cvr_register_years()</a></code></p></div>
     </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span>, year <span class="op">=</span> <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
-<span class="r-in"><span>  <span class="fu"><a href="cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
-<span class="r-in"><span>  <span class="fu"><a href="cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="cvr_register_fetch.html">cvr_register_fetch</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span>, year <span class="op">=</span> <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># The reports of the same companies and years, 1000 CVR numbers at a time</span></span></span>
 <span class="r-in"><span><span class="va">ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">register</span><span class="op">$</span><span class="va">lifespans</span><span class="op">$</span><span class="va">cvr</span><span class="op">)</span></span></span>

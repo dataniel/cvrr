@@ -311,7 +311,7 @@ attr(r, "validation")    # each factor against the companies that stopped filing
 
 Comparable means the same accounting class unless told otherwise. A
 branch of industry is better and is not in a filing;
-[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
 adds it from the register (see [The register on a
 date](#the-register-on-a-date)), and its column is then passed as
 `group`.
@@ -499,7 +499,7 @@ The screen reads the filings and nothing else. Two faults show only
 against the register: a filing under a CVR number the register did not
 have on the day the accounting year ended, and a filing whose name says
 one legal form while the register says another.
-[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
 puts the register beside each filing so you can check both (see [The
 register on a date](#the-register-on-a-date)).
 
@@ -679,7 +679,7 @@ Two things are worth knowing before relying on it.
 **The industry is not in the filing.** The taxonomy has a place for it
 and not one filing of 4,304 uses it. A company’s industry has to come
 from the register —
-[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 below, brings it as a code and a label for the day each accounting year
 ended. No empty column is returned for it here, because an always-`NA`
 column reads as “unknown” rather than “never asked for”.
@@ -751,25 +751,27 @@ issues on request. Keep them out of scripts: put them in `.Renviron`,
     CVR_PASSWORD=...
 
 and
-[`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md)
-reads them from there. The route is three calls, the same shape as for
-the reports:
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md)
+reads them from there. The route is two calls:
 
 ``` r
-register <- cvr_register_query(postcode = 3900:3999) |>
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register_fetch(postcode = 3900:3999) |>
+  cvr_register()
+register
 ```
 
-- [`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md)
-  selects companies by CVR number, postcode or legal form, combined with
-  AND (pure, no network). It takes any number of CVR numbers; the limit
-  of 1000 belongs to the reports.
-- [`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md)
-  fetches every matching company record, in batches through the scroll
-  API, and returns them as a list named by CVR number.
-- [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
-  turns the records into tables.
+- [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md)
+  fetches every company matching a CVR number, postcode, legal form or
+  year, the filters combined with AND, in batches through the scroll
+  API. It takes any number of CVR numbers; the limit of 1000 belongs to
+  the reports.
+- [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
+  turns the records into the register: a list of tables that remembers
+  when it was fetched and how the companies were chosen, and prints as a
+  summary of both.
+
+Every function after these takes the register as it is, and reads the
+tables it needs from it.
 
 A postcode matches every company that has *ever* had an address there,
 which is what a panel over several years needs: a company that moved
@@ -781,24 +783,35 @@ latest form.
 
 A company record is large, and most of it is the people around the
 company — every board member, director and owner, each with their own
-names and addresses over time. The query therefore names the fields the
-tables need, and the server sends nothing else: for the default tables,
-in a simulation, about an eighth of the full record. The people are
-fetched only when they are asked for:
+names and addresses over time. The fetch therefore names the fields the
+tables need, and the server sends nothing else: in a simulation, about
+an eighth of the full record. The people are fetched only when they are
+asked for, and then the whole record comes:
 
 ``` r
-board <- cvr_register_query(cvr = my_cvrs, tables = c("roles", "owners")) |>
-  cvr_register_search() |>
-  cvr_register_tables(c("roles", "owners"))
+register <- cvr_register_fetch(cvr = my_cvrs, people = TRUE) |>
+  cvr_register()
 ```
 
-`tables = "all"` fetches and builds everything. A pull is worth keeping:
-[`saveRDS()`](https://rdrr.io/r/base/readRDS.html) the list from
-[`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md),
+A pull is worth keeping.
+[`saveRDS()`](https://rdrr.io/r/base/readRDS.html) the records from
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 and
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
-can read it again, or read it for a table that was not built the first
-time, without a new pull — as long as the fields were fetched.
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
+reads them again without a new pull, from the object or straight from
+the file:
+
+``` r
+records <- cvr_register_fetch(postcode = 3900:3999, people = TRUE)
+saveRDS(records, "cvr_records.rds", compress = "xz")
+
+register <- cvr_register("cvr_records.rds")
+```
+
+Records saved by an earlier version of the package are read the same
+way; the people are built when the records hold them, and the day the
+file was last modified stands in for the day it was fetched, unless
+`fetched` says otherwise.
 
 ### Spells
 
@@ -822,19 +835,22 @@ confidential.
 
 Spells are what the register holds; an analysis usually wants a state.
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
-reads the tables as they stood on a date. Given one date, it returns
-every company:
+reads the tables as they stood on a date, for every company:
 
 ``` r
 cvr_register_at(register, "2023-12-31")
 ```
 
-Given a panel, it reads the register on the day each row’s accounting
-year ended, and adds the columns to the panel row for row:
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+reads them for each row of your own data instead: a panel, the hits, or
+any data frame with a CVR number and a date. By default it reads the
+register on the day each row’s accounting year ended, and adds the
+columns to the data row for row:
 
 ``` r
-p <- cvr_register_at(register, xbrl_panel(v))
-p[c("cvr", "period_end", "industry_code", "status", "alive",
+p <- xbrl_panel(v) |>
+  cvr_register_join(register)
+p[c("cvr", "period_end", "industry_code", "status", "registered",
     "employees", "register_employees")]
 ```
 
@@ -852,12 +868,13 @@ counts. Employment is matched by calendar year. A panel already has a
 `name`, a `form` and `employees` of its own, read from the filing, and
 the register’s arrive beside them as `register_name`, `register_form`
 and `register_employees`, so the two can be compared rather than one
-silently replacing the other. `alive` is `FALSE` for a filing dated
-outside every life span the register knows, which is worth a look: it is
-either a register gap or the wrong CVR number.
+silently replacing the other. `registered` is `FALSE` for a filing dated
+outside every life span the register knows, and the register’s columns
+are then `NA`. Such a filing is worth a look: it is either a register
+gap or the wrong CVR number.
 
 ``` r
-p[!p$alive %in% TRUE, c("cvr", "name", "period_end", "register_name")]
+p[!p$registered %in% TRUE, c("cvr", "name", "period_end")]
 table(filing = p$form, register = p$form_code, useNA = "ifany")
 ```
 
@@ -876,11 +893,10 @@ with when in the year each existed, whether it was there all year, and
 whether it was founded or ceased in it:
 
 ``` r
-register <- cvr_register_query(postcode = 3900:3999, year = 2025) |>
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register_fetch(postcode = 3900:3999, year = 2025) |>
+  cvr_register()
 
-y <- cvr_register_years(register, year = 2025)
+y <- cvr_register_years(register, 2025)
 table(new = y$new, ceased = y$ceased)
 ```
 
@@ -888,19 +904,19 @@ A year is 1 January to 31 December — the same window
 [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md)
 uses for the annual reports of a year, so the register of 2025 and the
 reports of 2025 are the same year. The `year` of
-[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md)
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md)
 uses it too, and has the server send only the companies registered in
 it.
 
-Who is counted is `at`. The default, `"during"`, is every company
+Who is counted is `when`. The default, `"during"`, is every company
 registered on at least one day of the year, with the register read on
 the last day it existed — the population for business demography.
 `"start"` and `"end"` are the stock on 1 January and on 31 December,
 *primo* and *ultimo*, read on that day:
 
 ``` r
-nrow(cvr_register_years(register, 2025, at = "start"))   # primo
-nrow(cvr_register_years(register, 2025, at = "end"))     # ultimo
+nrow(cvr_register_years(register, 2025, when = "start"))   # primo
+nrow(cvr_register_years(register, 2025, when = "end"))     # ultimo
 ```
 
 The two differ by the companies founded and ceased in the year. A
@@ -908,19 +924,25 @@ company whose last life span ends on 31 December was registered on that
 day: it is in the stock ultimo and has not ceased in that year.
 
 For a statistic of the annual reports the population is a third one: the
-companies that filed. Pass the filings — a panel, or the hits from
+companies that filed.
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+measures each filing — a panel row, or a hit from
 [`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md) —
-and each is measured over its own accounting year, which for a broken
-financial year is not the calendar year:
+over its own accounting year, which for a broken financial year is not
+the calendar year, and adds the same columns as
+[`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md):
 
 ``` r
-f <- cvr_register_years(register, xbrl_panel(v))
+f <- xbrl_panel(v) |>
+  cvr_register_join(register, when = "during")
 f[!f$active_all_year, c("cvr", "period_start", "period_end", "days", "ceased")]
 ```
 
 No filing is dropped. `registered` says whether the company was in the
-register on the days `at` asks for, and a filing from a company the
-register does not have that year is worth a look of its own.
+register on the days `when` asks for: on the last day of the period by
+default, on its first with `"start"`, and on any day of it with
+`"during"`. A filing from a company the register does not have that year
+is worth a look of its own.
 
 ### The register and the reports, year by year
 
@@ -969,12 +991,11 @@ f <- merge(f, xbrl_panel(v), by = c("cvr", "period_end"), all.x = TRUE,
 
 ### Reports that never came
 
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
-gives the rows of that table with `missing` `TRUE`: expected, and no
-report ending in the year:
+`missing` is `TRUE` in that table where a report was expected and none
+ends in the year:
 
 ``` r
-m <- cvr_missing_filings(register, hits, 2020:2024)
+m <- f[f$missing, ]
 ```
 
 Not every missing report is a fault. `long_first_year` marks a company
@@ -1027,9 +1048,9 @@ For a statistic, the people are wanted year by year, like the companies.
 and
 [`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
 give one row per company, year and person, in force on 31 December by
-default, or on 1 January (`at = "start"`), or on any day of the year
-(`at = "during"`). `body` keeps the bodies named, as the register writes
-them in `body_name`:
+default, or on 1 January (`when = "start"`), or on any day of the year
+(`when = "during"`). `body` keeps the bodies named, as the register
+writes them in `body_name`:
 
 ``` r
 board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")

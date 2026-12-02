@@ -27,11 +27,11 @@ cvr_register_filings(
 
 - register:
 
-  A list of tables from
-  [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
-  with `lifespans` among them; `forms` unless `form` is `NULL`,
-  `statuses` unless `exempt_status` is `NULL`, and `addresses` for
-  `before_cvr`. The other tables add their columns, as in
+  A register from
+  [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md).
+  It needs `lifespans`; `forms` unless `form` is `NULL`, `statuses`
+  unless `exempt_status` is `NULL`, and `addresses` for `before_cvr`.
+  The other tables add their columns, as in
   [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md).
 
 - filings:
@@ -163,35 +163,41 @@ say why one may still be in order:
   year that ends on 31 December). Before that, a missing report may
   simply not be due yet.
 
-`long_period` explains a missing report too, and
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
-returns the missing rows alone.
+`long_period` explains a missing report too. The rows that remain once
+the explanations are taken out – the deadline passed, no first year that
+may run past the year, no long period over New Year – are the companies
+that did not file:
+
+    f[f$missing & f$overdue & !f$long_first_year & !f$long_period %in% TRUE, ]
+
+It is the fault no check of a filing can find, because the filing is not
+there to check. The register's `status` on 31 December often says what
+followed: a company that does not file is in time compulsorily dissolved
+(*tvangsopløst*).
 
 ## See also
 
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
-for the missing rows alone,
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
-for the register of a year, and
+for the register of a year,
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+for the register beside each filing, and
 [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md)
 for the filings.
 
 Other cvr_register:
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md),
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
-[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md),
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
-[`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md),
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-register <- cvr_register_query(postcode = 3900:3999, year = 2020:2024) |>
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register_fetch(postcode = 3900:3999, year = 2020:2024) |>
+  cvr_register()
 
 # The reports of the same companies and years, 1000 CVR numbers at a time
 ids <- unique(register$lifespans$cvr)

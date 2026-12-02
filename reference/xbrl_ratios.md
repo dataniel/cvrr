@@ -83,7 +83,7 @@ because a change from a loss is not a percentage.
 `group` names the panel's columns that make companies comparable. The
 default is the accounting class, because that is in every filing. A
 branch of industry is a better comparison and is not in a filing:
-[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
 adds `industry_code` from the register, and that column, or a coarser
 one made from it, is named here. For each group and year, the median of
 `equity_ratio`, `operating_return`, `current_ratio` and
@@ -98,7 +98,7 @@ with no class stated are not a class.
 [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md),
 [`xbrl_robustness()`](https://dataniel.github.io/cvrr/reference/xbrl_robustness.md)
 for how vulnerable a company is, and
-[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
 for the industry to compare by.
 
 Other taxonomy:
@@ -136,10 +136,8 @@ r <- xbrl_ratios(p)
 r[c("cvr", "period_end", "equity_ratio", "equity_ratio_pct")]
 
 # against the main group of the industry, from the register
-register <- cvr_register_query(cvr = unique(p$cvr), tables = "industries") |>
-  cvr_register_search() |>
-  cvr_register_tables("industries")
-p <- cvr_register_at(register, p)
+register <- cvr_register(cvr_register_fetch(cvr = unique(p$cvr)))
+p <- cvr_register_join(p, register)
 p$industry_group <- substr(p$industry_code, 1, 2)
 r <- xbrl_ratios(p, group = c("class", "industry_group"))
 } # }

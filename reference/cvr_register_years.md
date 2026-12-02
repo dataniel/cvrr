@@ -9,45 +9,28 @@ and how the register stood for it.
 ## Usage
 
 ``` r
-cvr_register_years(
-  register,
-  year,
-  at = c("during", "start", "end"),
-  cvr = NULL,
-  start = NULL,
-  end = NULL
-)
+cvr_register_years(register, year, when = c("during", "start", "end"))
 ```
 
 ## Arguments
 
 - register:
 
-  A list of tables from
-  [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
-  with `lifespans` among them.
+  A register from
+  [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md).
 
 - year:
 
-  Either years, such as `2025` or `2015:2024`, or a data frame of
-  filings with a CVR number and an accounting period on each row.
+  The years, such as `2025` or `2015:2024`.
 
-- at:
+- when:
 
   Which companies, and the day the register is read: `"during"`,
-  `"start"` or `"end"` of the year. See the sections above.
-
-- cvr, start, end:
-
-  The columns of `year` holding the CVR number and the period, when it
-  is a data frame. By default the first of `cvr` and `cvrnummer`, of
-  `period_start` and `startdato`, and of `period_end` and `slutdato`
-  that it has – the names in a panel and in the hits.
+  `"start"` or `"end"` of the year. See the section above.
 
 ## Value
 
-With years, a tibble with one row per company and year: `cvr`, `year`,
-then
+A tibble with one row per company and year: `cvr`, `year`, then
 
 - `first_day`, `last_day`: the first and the last day of the year the
   company was registered,
@@ -62,11 +45,6 @@ then
 
 and the register's columns, as in
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md).
-With a data frame, the data frame with `registered` and the same columns
-added, row for row, each measured over the row's own period. A row whose
-company was not registered on the days `at` asks for has `registered`
-`FALSE` and the register's columns `NA`; `days` 0 says it was not
-registered in the period at all.
 
 ## The year
 
@@ -78,7 +56,7 @@ in it – and the year every function after it reads from `period_end`. So
 
 ## Which companies
 
-`at` decides who is counted and on which day the register is read:
+`when` decides who is counted and on which day the register is read:
 
 - `"during"` (default): every company registered on at least one day of
   the year – the population for business demography, where a company
@@ -91,63 +69,43 @@ in it – and the year every function after it reads from `period_end`. So
 - `"end"`: the companies registered on 31 December (*ultimo*), read on
   that day.
 
-## Beside the accounts
-
-For a statistic built on the annual reports, the population is the
-companies that filed, not the register. Pass the filings instead of
-years – a panel from
-[`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md),
-or the hits from
-[`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md) –
-and each row is measured over its own accounting period, which need not
-be a calendar year: one from 1 July 2024 to 30 June 2025 is a report of
-2025, and "all year" means all of that period. `at` then decides the day
-the register is read: the last day of the period the company existed,
-the period's first, or its last. No row is dropped; `registered` says
-whether the company was registered on the days `at` asks for.
-
 A company is registered while one of its life spans runs (the
 `lifespans` table of
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)).
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)).
 The register is read as in
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md).
+For the companies that filed, each over its own accounting period, use
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+on the filings instead.
 
 ## See also
 
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
-for one date, and the `year` of
-[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md)
+for one date,
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+for periods of your own, and the `year` of
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md)
 to fetch only the companies of a year.
 
 Other cvr_register:
-[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md),
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
-[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md),
-[`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
-[`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md),
-[`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
+[`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-register <- cvr_register_query(postcode = 3900:3999, year = 2025) |>
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register(cvr_register_fetch(postcode = 3900:3999, year = 2025))
 
-y <- cvr_register_years(register, year = 2025)
+y <- cvr_register_years(register, 2025)
 table(new = y$new, ceased = y$ceased)
 
 # The register at the start and at the end of the year
-nrow(cvr_register_years(register, 2025, at = "start"))
-nrow(cvr_register_years(register, 2025, at = "end"))
-
-# The companies that filed for 2025, over their own accounting years
-hits <- cvr_query(greenland_cvrs, "2025-01-01", "2025-12-31") |>
-  cvr_search(contact = "you@example.com") |>
-  cvr_hits()
-f <- cvr_register_years(register, hits[!duplicated(hits[c("cvrnummer", "slutdato")]), ])
-table(f$registered, f$industry_code)
+nrow(cvr_register_years(register, 2025, when = "start"))
+nrow(cvr_register_years(register, 2025, when = "end"))
 } # }
 ```

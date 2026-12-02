@@ -17,14 +17,13 @@
 <url><loc>https://dataniel.github.io/cvrr/reference/clean_cvr.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_download.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_hits.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/cvr_missing_filings.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_query.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_at.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_fetch.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_filings.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_query.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_join.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_roles.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_search.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_tables.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_register_years.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvr_search.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvrr-package.html</loc></url>

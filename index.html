@@ -178,13 +178,13 @@
 </h2>
 <p>The published reports are one half of what Erhvervsstyrelsen distributes. The other is the register itself: each company’s names, addresses, legal form, industry, status, employment and people, every one of them with the dates it held. The register needs a username and password, which Erhvervsstyrelsen issues on request; put them in <code>.Renviron</code> as <code>CVR_USERNAME</code> and <code>CVR_PASSWORD</code>.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span>   <span class="co"># ever in Greenland</span></span>
-<span>  <span class="fu"><a href="reference/cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="reference/cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_fetch.html">cvr_register_fetch</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span>   <span class="co"># ever in Greenland</span></span>
+<span>  <span class="fu"><a href="reference/cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># the register on the day each accounting year ended</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>The query asks the server only for the fields the tables use, a small part of a company record: the people attached to a company are the bulk of it, and are fetched only when <code>tables</code> includes <code>"roles"</code> or <code>"owners"</code>. Ownership shares are the lower bound of the band they were reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).</p>
+<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">register</span><span class="op">)</span></span></code></pre></div>
+<p>The fetch asks the server only for the fields the tables use, a small part of a company record: the people attached to a company are the bulk of it, and are fetched only with <code>people = TRUE</code>. A pull saved with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> is read again with <code>cvr_register("pull.rds")</code>. Ownership shares are the lower bound of the band they were reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).</p>
 </div>
 <div class="section level2">
 <h2 id="using-the-service-well">Using the service well<a class="anchor" aria-label="anchor" href="#using-the-service-well"></a>
@@ -240,32 +240,28 @@
 </tr></thead>
 <tbody>
 <tr>
-<td><code><a href="reference/cvr_register_query.html">cvr_register_query()</a></code></td>
-<td>Build a query for companies in the register, by CVR number, postcode or legal form</td>
+<td><code><a href="reference/cvr_register_fetch.html">cvr_register_fetch()</a></code></td>
+<td>Fetch every company in the register matching a CVR number, postcode, legal form or year, with credentials</td>
 </tr>
 <tr>
-<td><code><a href="reference/cvr_register_search.html">cvr_register_search()</a></code></td>
-<td>Fetch every matching company record, with credentials</td>
-</tr>
-<tr>
-<td><code><a href="reference/cvr_register_tables.html">cvr_register_tables()</a></code></td>
-<td>Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell</td>
+<td><code><a href="reference/cvr_register.html">cvr_register()</a></code></td>
+<td>The register as tables – names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell – from a fetch or a saved pull</td>
 </tr>
 <tr>
 <td><code><a href="reference/cvr_register_at.html">cvr_register_at()</a></code></td>
-<td>The register as it stood on a date, for every company or for each row of a panel</td>
+<td>Every company as it stood on a date</td>
 </tr>
 <tr>
 <td><code><a href="reference/cvr_register_years.html">cvr_register_years()</a></code></td>
-<td>The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year</td>
+<td>The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day</td>
+</tr>
+<tr>
+<td><code><a href="reference/cvr_register_join.html">cvr_register_join()</a></code></td>
+<td>The register beside each row of a panel or the hits, read on each row’s own day and measured over its own accounting period</td>
 </tr>
 <tr>
 <td><code><a href="reference/cvr_register_filings.html">cvr_register_filings()</a></code></td>
-<td>One row per company and year: the register at the end of the year, whether an annual report ends in it, and whether one was expected – the frame of a statistic on the reports</td>
-</tr>
-<tr>
-<td><code><a href="reference/cvr_missing_filings.html">cvr_missing_filings()</a></code></td>
-<td>The companies that should have filed an annual report for a year and did not, with what may explain it</td>
+<td>One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing – the frame of a statistic on the reports</td>
 </tr>
 <tr>
 <td>
