@@ -238,7 +238,7 @@ test_that("cvr_register_tables() accepts hits still in their envelope", {
 })
 
 test_that("cvr_register_tables() rejects unknown tables", {
-  expect_error(cvr_register_tables(recs, c("names", "owners")), "owners")
+  expect_error(cvr_register_tables(recs, c("names", "boards")), "boards")
   expect_error(cvr_register_tables("x"), "list of company records")
 })
 
@@ -306,4 +306,93 @@ test_that("cvr_register_at() explains what it needs", {
   expect_error(cvr_register_at(reg, c("2012-01-01", "2013-01-01")), "single date")
   expect_error(cvr_register_at(reg, "not a date"), "valid date")
   expect_error(cvr_register_at(reg, data.frame(cvr = "12345678")), "period_end")
+})
+
+# ---- owners -----------------------------------------------------------------
+
+val <- function(v, from, to = NULL) list(vaerdi = v, periode = per(from, to))
+attr_ <- function(type, ...) list(type = type, vaerdier = list(...))
+owner <- function(id, name, register, attrs, type = "PERSON", key = NULL)
+  list(deltager = list(enhedsNummer = id, enhedstype = type,
+                       forretningsnoegle = key,
+                       navne = list(list(navn = name, periode = per("2000-01-01")))),
+       organisationer = list(list(
+         hovedtype = "REGISTER",
+         organisationsNavn = list(list(navn = register, periode = per("2000-01-01"))),
+         medlemsData = list(list(attributter = attrs)))))
+
+own_recs <- list(rec(12345678, deltagerRelation = list(
+  # one share and one voting share over the same period
+  owner(4000000001, "Anna", "EJERREGISTER", list(
+    attr_("EJERANDEL_PROCENT", val("0.5", "2010-01-01")),
+    attr_("EJERANDEL_STEMMERET_PROCENT", val("0.5", "2010-01-01")),
+    attr_("EJERANDEL_MEDDELELSE_DATO", val("2010-01-05", "2010-01-01")))),
+  # a company, share only
+  owner(3000000002, "Holding ApS", "EJERREGISTER", list(
+    attr_("EJERANDEL_PROCENT", val("0.3333", "2010-01-01", "2012-06-30"))),
+    type = "VIRKSOMHED", key = 10000000),
+  # the share rises while the vote stays: cut where the share changes
+  owner(4000000003, "Bo", "EJERREGISTER", list(
+    attr_("EJERANDEL_PROCENT", val("0.25", "2010-01-01", "2014-12-31"),
+                               val("0.5", "2015-01-01")),
+    attr_("EJERANDEL_STEMMERET_PROCENT", val("0.25", "2010-01-01")))),
+  # the same share twice, back to back: one spell. Then a gap: two.
+  owner(4000000004, "Cai", "Reelle ejere", list(
+    attr_("EJERANDEL_PROCENT", val("0.9", "2010-01-01", "2011-12-31"),
+                               val("0.9", "2012-01-01", "2012-12-31"),
+                               val("0.9", "2014-01-01")))),
+  # a board member is no owner
+  list(deltager = list(enhedsNummer = 4000000005, enhedstype = "PERSON"),
+       organisationer = list(list(hovedtype = "LEDELSESORGAN",
+         medlemsData = list(list(attributter = list(
+           attr_("FUNKTION", val("FORMAND", "2010-01-01")))))))))))
+
+test_that("owners: one row per owner and spell in which neither share changed", {
+  o <- cvr_register_tables(own_recs, "owners")$owners
+  expect_named(o, c("cvr", "unit_number", "owner_name", "owner_type",
+                    "owner_cvr", "owner_register", "share", "voting_share",
+                    "valid_from", "valid_to"))
+  expect_false("4000000005" %in% o$unit_number)
+
+  anna <- o[o$owner_name == "Anna", ]
+  expect_equal(nrow(anna), 1)
+  expect_equal(c(anna$share, anna$voting_share), c(0.5, 0.5))
+  expect_equal(anna$valid_to, as.Date(NA))
+
+  h <- o[o$owner_name == "Holding ApS", ]
+  expect_equal(h$owner_cvr, "10000000")
+  expect_equal(h$voting_share, NA_real_)
+  expect_equal(h$valid_to, as.Date("2012-06-30"))
+  expect_true(all(is.na(o$owner_cvr[o$owner_type == "PERSON"])))
+
+  bo <- o[o$owner_name == "Bo", ]
+  expect_equal(bo$share, c(0.25, 0.5))
+  expect_equal(bo$voting_share, c(0.25, 0.25))
+  expect_equal(bo$valid_from, as.Date(c("2010-01-01", "2015-01-01")))
+  expect_equal(bo$valid_to, as.Date(c("2014-12-31", NA)))
+
+  cai <- o[o$owner_name == "Cai", ]
+  expect_equal(cai$owner_register, c("Reelle ejere", "Reelle ejere"))
+  expect_equal(cai$valid_from, as.Date(c("2010-01-01", "2014-01-01")))
+  expect_equal(cai$valid_to, as.Date(c("2012-12-31", NA)))
+})
+
+test_that("owners are asked for, not fetched by default", {
+  expect_false("owners" %in% names(cvr_register_tables(own_recs)))
+  src <- cvr_register_query(cvr = "12345678", tables = "owners")[["_source"]]
+  expect_true("Vrvirksomhed.deltagerRelation.deltager.forretningsnoegle" %in% src)
+  expect_false(any(grepl("deltagerRelation", cvr_register_query()[["_source"]])))
+})
+
+test_that("owners: a company with none gives an empty table with its columns", {
+  o <- cvr_register_tables(recs, "owners")$owners
+  expect_equal(nrow(o), 0)
+  expect_s3_class(o$valid_to, "Date")
+  expect_type(o$share, "double")
+})
+
+test_that("cvr_register_at() leaves owners to their own table", {
+  r <- cvr_register_tables(c(reg_recs, own_recs[1]), "all")
+  s <- cvr_register_at(r, "2012-06-30")
+  expect_false(any(c("share", "owner_name", "role") %in% names(s)))
 })

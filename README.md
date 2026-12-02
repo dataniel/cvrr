@@ -278,7 +278,9 @@ p <- cvr_register_at(register, xbrl_panel(x))
 
 The query asks the server only for the fields the tables use, a small
 part of a company record: the people attached to a company are the
-bulk of it, and are fetched only when `tables` includes `"roles"`.
+bulk of it, and are fetched only when `tables` includes `"roles"` or
+`"owners"`. Ownership shares are the lower bound of the band they were
+reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).
 
 ## Using the service well
 
@@ -309,7 +311,7 @@ In the order the route runs.
 |----------|-------------|
 | `cvr_register_query()` | Build a query for companies in the register, by CVR number, postcode or legal form |
 | `cvr_register_search()` | Fetch every matching company record, with credentials |
-| `cvr_register_tables()` | Names, life spans, addresses, legal forms, industries, statuses, employment and roles, one row per spell |
+| `cvr_register_tables()` | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
 | `cvr_register_at()` | The register as it stood on a date, for every company or for each row of a panel |
 
 **Read, and divide up**

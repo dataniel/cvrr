@@ -10,7 +10,7 @@ cvr_register_tables(x, tables = .REGISTER_DEFAULT)
 \item{x}{A list of company records from \code{\link[=cvr_register_search]{cvr_register_search()}}.}
 
 \item{tables}{Which tables to build. Defaults to every table but
-\code{roles}.}
+\code{roles} and \code{owners}.}
 }
 \value{
 A named list of tibbles.
@@ -42,7 +42,22 @@ with the participant's \code{unit_number} (enhedsnummer, the register's
 own key for a person), \code{participant_type}, latest \code{participant_name},
 the \code{body} it sits in and its \code{role}. Not fetched by default: it is by
 far the largest part of a record.
+\item \code{owners}: who owns the company, and how much, one row per owner and
+spell in which neither share changed. \code{owner_register} says which
+register the owner is in -- the register of legal owners
+(\code{EJERREGISTER}) or of beneficial owners (\verb{Reelle ejere}). \code{share} is
+the ownership share and \code{voting_share} the share of the votes, as
+fractions between 0 and 1. An owner that is itself a company has its
+CVR number in \code{owner_cvr}, which is how a chain of ownership is
+followed. Not fetched by default, for the same reason as \code{roles}.
 }
+
+Shares are reported to the register in bands, not exactly, and the
+register holds the lower bound of the band: \code{0.3333} is a share of at
+least a third and less than a half. The bands are 5, 10, 15, 20, 25,
+33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
+therefore a lower bound too, and owners below 5 percent are not in the
+register at all.
 
 The records can be ones saved from an earlier pull, including records
 fetched in full without \verb{_source} filtering.

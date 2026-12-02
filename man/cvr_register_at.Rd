@@ -39,8 +39,8 @@ ended before it. Where the register holds two spells of the same kind
 that both cover the date, the one that began last wins. Employment is
 matched by calendar year: the year of the date.
 
-Roles are not read: a company has many people at once, and they belong in
-a table of their own, not in a column.
+Roles and owners are not read: a company has many people at once, and
+they belong in tables of their own, not in a column.
 }
 \examples{
 \dontrun{

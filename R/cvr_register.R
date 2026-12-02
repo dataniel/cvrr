@@ -214,13 +214,28 @@ cvr_register_search <- function(query,
 #'   own key for a person), `participant_type`, latest `participant_name`,
 #'   the `body` it sits in and its `role`. Not fetched by default: it is by
 #'   far the largest part of a record.
+#' * `owners`: who owns the company, and how much, one row per owner and
+#'   spell in which neither share changed. `owner_register` says which
+#'   register the owner is in -- the register of legal owners
+#'   (`EJERREGISTER`) or of beneficial owners (`Reelle ejere`). `share` is
+#'   the ownership share and `voting_share` the share of the votes, as
+#'   fractions between 0 and 1. An owner that is itself a company has its
+#'   CVR number in `owner_cvr`, which is how a chain of ownership is
+#'   followed. Not fetched by default, for the same reason as `roles`.
+#'
+#' Shares are reported to the register in bands, not exactly, and the
+#' register holds the lower bound of the band: `0.3333` is a share of at
+#' least a third and less than a half. The bands are 5, 10, 15, 20, 25,
+#' 33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
+#' therefore a lower bound too, and owners below 5 percent are not in the
+#' register at all.
 #'
 #' The records can be ones saved from an earlier pull, including records
 #' fetched in full without `_source` filtering.
 #'
 #' @param x A list of company records from [cvr_register_search()].
 #' @param tables Which tables to build. Defaults to every table but
-#'   `roles`.
+#'   `roles` and `owners`.
 #'
 #' @return A named list of tibbles.
 #'
@@ -260,8 +275,10 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
 # ---- what each table reads -------------------------------------------------
 
 .REGISTER_ALL <- c("names", "lifespans", "addresses", "forms", "industries",
-                   "statuses", "employment", "roles")
-.REGISTER_DEFAULT <- setdiff(.REGISTER_ALL, "roles")
+                   "statuses", "employment", "roles", "owners")
+# The people around a company are most of its record; they are asked for.
+.REGISTER_PEOPLE <- c("roles", "owners")
+.REGISTER_DEFAULT <- setdiff(.REGISTER_ALL, .REGISTER_PEOPLE)
 
 .PERIOD <- c("periode.gyldigFra", "periode.gyldigTil")
 
@@ -285,6 +302,11 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
                       c("deltager.enhedsNummer", "deltager.enhedstype",
                         "deltager.navne",
                         "organisationer.hovedtype",
+                        "organisationer.organisationsNavn",
+                        "organisationer.medlemsData")),
+  owners     = paste0("deltagerRelation.",
+                      c("deltager.enhedsNummer", "deltager.enhedstype",
+                        "deltager.forretningsnoegle", "deltager.navne",
                         "organisationer.organisationsNavn",
                         "organisationer.medlemsData"))
 )
@@ -343,7 +365,13 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
   vapply(e, f, na, USE.NAMES = FALSE)
 }
 
-.chr1 <- function(v) if (length(v)) .as_chr(v[[1]]) else NA_character_
+# The first value as a string, NA when there is none. Called for every field
+# of every entry, so a string -- the common case -- returns at once.
+.chr1 <- function(v) {
+  if (is.character(v)) return(v[1L])
+  if (!length(v)) return(NA_character_)
+  .as_chr(v[[1]])
+}
 
 # JSON numbers arrive as doubles, and as.character(1e7) is "1e+07": a CVR
 # number of 10000000 or an enhedsnummer of 4000000000 would come out wrong.
@@ -410,7 +438,9 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
     d
   },
 
-  roles = function(x, cvr) .roles(x, cvr)
+  roles = function(x, cvr) .roles(x, cvr),
+
+  owners = function(x, cvr) .owners(x, cvr)
 )
 
 # Merge spells of one company that overlap or touch. `valid_to` NA is an open
@@ -457,63 +487,63 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
 # deltagerRelation: participant -> organisations (bodies) -> member data ->
 # attributes; a role is an attribute of type FUNKTION, and each of its values
 # carries the period it held. Four levels, so it is walked rather than picked.
+#
+# Each row is gathered as one character vector in one list, and the table is
+# made once at the end from a single unlist(). Building a small table per
+# company and binding them was most of the time: eleven seconds for the
+# people of 20,000 companies.
 .roles <- function(x, cvr) {
-  rows <- vector("list", length(x))
+  acc <- vector("list", 1024L)
+  k <- 0L
   for (i in seq_along(x)) {
-    rel <- x[[i]][["deltagerRelation"]]
-    if (!length(rel)) next
-    out <- vector("list", length(rel))
-    for (j in seq_along(rel)) {
-      p <- rel[[j]][["deltager"]]
-      pid <- .chr1(p[["enhedsNummer"]])
-      ptype <- .chr1(p[["enhedstype"]])
-      pname <- .latest_name(p[["navne"]])
-      orgs <- rel[[j]][["organisationer"]]
-      acc <- list()
-      for (o in orgs) {
-        body <- .chr1(o[["hovedtype"]])
-        body_name <- .latest_name(o[["organisationsNavn"]])
+    for (r in x[[i]][["deltagerRelation"]]) {
+      who <- NULL
+      for (o in r[["organisationer"]]) {
+        body <- NULL
         for (m in o[["medlemsData"]]) for (a in m[["attributter"]]) {
-          if (!identical(.chr1(a[["type"]]), "FUNKTION")) next
+          if (!identical(a[["type"]], "FUNKTION")) next
+          if (is.null(who)) {
+            p <- r[["deltager"]]
+            who <- c(cvr[[i]], .chr1(p[["enhedsNummer"]]),
+                     .chr1(p[["enhedstype"]]), .latest_name(p[["navne"]]))
+          }
+          if (is.null(body))
+            body <- c(.chr1(o[["hovedtype"]]),
+                      .latest_name(o[["organisationsNavn"]]))
           for (v in a[["vaerdier"]]) {
-            acc[[length(acc) + 1L]] <- list(
-              .chr1(v[["vaerdi"]]),
-              .chr1(v[["periode"]][["gyldigFra"]]),
-              .chr1(v[["periode"]][["gyldigTil"]]),
-              body, body_name)
+            k <- k + 1L
+            if (k > length(acc)) length(acc) <- 2L * length(acc)
+            acc[[k]] <- c(who, body, .chr1(v[["vaerdi"]]),
+                          .chr1(v[["periode"]][["gyldigFra"]]),
+                          .chr1(v[["periode"]][["gyldigTil"]]))
           }
         }
       }
-      if (!length(acc)) next
-      k <- length(acc)
-      out[[j]] <- list(
-        cvr = rep.int(cvr[[i]], k), unit_number = rep.int(pid, k),
-        participant_type = rep.int(ptype, k),
-        participant_name = rep.int(pname, k),
-        body = vapply(acc, `[[`, "", 4L),
-        body_name = vapply(acc, `[[`, "", 5L),
-        role = vapply(acc, `[[`, "", 1L),
-        valid_from = vapply(acc, `[[`, "", 2L),
-        valid_to = vapply(acc, `[[`, "", 3L))
     }
-    rows[[i]] <- data.table::rbindlist(out)
   }
-  d <- data.table::rbindlist(rows)
-  if (!nrow(d))
-    d <- data.table::data.table(
-      cvr = character(), unit_number = character(),
-      participant_type = character(), participant_name = character(),
-      body = character(), body_name = character(), role = character(),
-      valid_from = character(), valid_to = character())
+  d <- .rows_table(acc, k, c("cvr", "unit_number", "participant_type",
+                             "participant_name", "body", "body_name", "role",
+                             "valid_from", "valid_to"))
   d$valid_from <- .reg_date(d$valid_from)
   d$valid_to <- .reg_date(d$valid_to)
   data.table::setorderv(d, c("cvr", "valid_from"), na.last = TRUE)
   d
 }
 
+# The first k gathered rows, each a character vector of the same length, as
+# a table of character columns.
+.rows_table <- function(acc, k, names) {
+  m <- matrix(as.character(unlist(acc[seq_len(k)], use.names = FALSE)),
+              ncol = length(names), byrow = TRUE)
+  d <- data.table::as.data.table(m)
+  data.table::setnames(d, names)
+  d
+}
+
 # The name in force: the one without an end date, else the last one.
 .latest_name <- function(navne) {
   if (!length(navne)) return(NA_character_)
+  if (length(navne) == 1L) return(.chr1(navne[[1]][["navn"]]))
   open <- vapply(navne, function(n) is.null(n[["periode"]][["gyldigTil"]]), NA)
   .chr1(navne[[if (any(open)) which(open)[length(which(open))] else length(navne)]][["navn"]])
 }
@@ -538,8 +568,8 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
 #' that both cover the date, the one that began last wins. Employment is
 #' matched by calendar year: the year of the date.
 #'
-#' Roles are not read: a company has many people at once, and they belong in
-#' a table of their own, not in a column.
+#' Roles and owners are not read: a company has many people at once, and
+#' they belong in tables of their own, not in a column.
 #'
 #' @param register A list of tables from [cvr_register_tables()]. Only the
 #'   tables in it are read, so a register built with `tables = "industries"`
@@ -610,7 +640,7 @@ cvr_register_at <- function(register, at, date = "period_end") {
   day <- as.numeric(when)
 
   cols <- list()
-  for (t in intersect(names(register), setdiff(.REGISTER_ALL, "roles"))) {
+  for (t in intersect(names(register), setdiff(.REGISTER_ALL, .REGISTER_PEOPLE))) {
     tab <- register[[t]]
     if (t == "employment") {
       i <- .match_year(tab, cvr, day)
@@ -674,4 +704,158 @@ cvr_register_at <- function(register, at, date = "period_end") {
   i <- last[match(suppressWarnings(as.numeric(cvr)) * 1e4 + year, key,
                   incomparables = NA)]
   i
+}
+
+# deltagerRelation again, now for the owners: an organisation whose members
+# carry EJERANDEL_PROCENT (the ownership share) or
+# EJERANDEL_STEMMERET_PROCENT (the voting share). Each value holds for a
+# period of its own, and the two change on different days, so an owner's
+# history is cut wherever either changes: one row per spell in which neither
+# did.
+#
+# One pass over the records gathers every value; the cutting is the only part
+# done owner by owner, and only for owners whose shares changed. Most owners
+# hold one share and one voting share over the same period, and those become
+# a row each on whole vectors.
+.owners <- function(x, cvr) {
+  own <- vector("list", 256L)                   # one row per owner
+  val <- vector("list", 1024L)                  # one row per share value
+  id <- 0L
+  k <- 0L
+  for (i in seq_along(x)) {
+    for (r in x[[i]][["deltagerRelation"]]) {
+      for (o in r[["organisationer"]]) {
+        found <- FALSE
+        for (m in o[["medlemsData"]]) for (a in m[["attributter"]]) {
+          ty <- a[["type"]]
+          what <- if (identical(ty, "EJERANDEL_PROCENT")) "share"
+                  else if (identical(ty, "EJERANDEL_STEMMERET_PROCENT")) "vote"
+                  else next
+          if (!found) {
+            found <- TRUE
+            id <- id + 1L
+          }
+          for (v in a[["vaerdier"]]) {
+            k <- k + 1L
+            if (k > length(val)) length(val) <- 2L * length(val)
+            val[[k]] <- c(id, what, .chr1(v[["vaerdi"]]),
+                          .chr1(v[["periode"]][["gyldigFra"]]),
+                          .chr1(v[["periode"]][["gyldigTil"]]))
+          }
+        }
+        if (!found) next
+        p <- r[["deltager"]]
+        type <- .chr1(p[["enhedstype"]])
+        if (id > length(own)) length(own) <- 2L * length(own)
+        own[[id]] <- c(cvr[[i]], .chr1(p[["enhedsNummer"]]),
+                       .latest_name(p[["navne"]]), type,
+                       if (identical(type, "VIRKSOMHED"))
+                         .chr1(p[["forretningsnoegle"]]) else NA_character_,
+                       .latest_name(o[["organisationsNavn"]]))
+      }
+    }
+  }
+
+  if (!id)
+    return(data.table::data.table(
+      cvr = character(), unit_number = character(), owner_name = character(),
+      owner_type = character(), owner_cvr = character(),
+      owner_register = character(), share = numeric(),
+      voting_share = numeric(), valid_from = as.Date(character()),
+      valid_to = as.Date(character())))
+
+  O <- .rows_table(own, id, c("cvr", "unit_number", "owner_name",
+                              "owner_type", "owner_cvr", "owner_register"))
+  O$owner <- seq_len(id)
+  V <- .rows_table(val, k, c("owner", "what", "value", "from", "to"))
+
+  owner <- as.integer(V$owner)
+  is_share <- V$what == "share"
+  value <- suppressWarnings(as.numeric(V$value))
+  from <- as.numeric(.reg_date(V$from))
+  to <- as.numeric(.reg_date(V$to))
+  from[is.na(from)] <- -.OPEN
+  to[is.na(to)] <- .OPEN
+
+  # The simple owners: at most one value of each kind, and where there are
+  # two, over the same period.
+  ns <- tabulate(owner[is_share], id)
+  nv <- tabulate(owner[!is_share], id)
+  si <- match(seq_len(id), owner[is_share]); si <- which(is_share)[si]
+  vi <- match(seq_len(id), owner[!is_share]); vi <- which(!is_share)[vi]
+  simple <- ns <= 1L & nv <= 1L
+  both <- ns == 1L & nv == 1L
+  simple[both] <- from[si[both]] == from[vi[both]] & to[si[both]] == to[vi[both]]
+  one <- ifelse(is.na(si), vi, si)               # the row giving the period
+
+  s <- which(simple)
+  seg <- list(data.table::data.table(
+    owner = s, share = value[si[s]], voting_share = value[vi[s]],
+    from = from[one[s]], to = to[one[s]]))
+
+  hard <- which(!simple)
+  if (length(hard)) {
+    rows <- split(seq_along(owner), owner)[as.character(hard)]
+    seg <- c(seg, lapply(seq_along(hard), function(k) {
+      j <- rows[[k]]
+      sh <- is_share[j]
+      d <- .cut_shares(value[j][sh], from[j][sh], to[j][sh],
+                       value[j][!sh], from[j][!sh], to[j][!sh])
+      if (!length(d$from)) return(NULL)
+      list(owner = rep.int(hard[k], length(d$from)), share = d$a,
+           voting_share = d$b, from = d$from, to = d$to)
+    }))
+  }
+  S <- data.table::rbindlist(seg)
+  S$from[S$from <= -.OPEN] <- NA
+  S$to[S$to >= .OPEN] <- NA
+
+  o <- match(S$owner, O$owner)
+  d <- data.table::data.table(
+    cvr = O$cvr[o], unit_number = O$unit_number[o],
+    owner_name = O$owner_name[o], owner_type = O$owner_type[o],
+    owner_cvr = O$owner_cvr[o], owner_register = O$owner_register[o],
+    share = S$share, voting_share = S$voting_share,
+    valid_from = as.Date(S$from), valid_to = as.Date(S$to))
+  data.table::setorderv(d, c("cvr", "owner_register", "unit_number",
+                             "valid_from"), na.last = TRUE)
+  d
+}
+
+# Days beyond any date: an open end, or a missing start.
+.OPEN <- 1e7
+
+# Two series of values in force over periods -> one series of spells in
+# which neither changed. The cuts are every start and every day after an
+# end; between two cuts, each series has one value (the one that began last,
+# where two overlap) or none. Spells with neither are dropped, and
+# neighbours with the same pair of values are joined again.
+.cut_shares <- function(a, a_from, a_to, b, b_from, b_to) {
+  cuts <- sort(unique(c(a_from, b_from, a_to + 1, b_to + 1)))
+  cuts <- cuts[cuts < .OPEN]
+  at <- function(v, f, t, day) {
+    ok <- which(f <= day & t >= day)
+    if (length(ok)) v[ok[which.max(f[ok])]] else NA_real_
+  }
+  va <- vapply(cuts, function(d) at(a, a_from, a_to, d), 0)
+  vb <- vapply(cuts, function(d) at(b, b_from, b_to, d), 0)
+  end <- c(cuts[-1] - 1, .OPEN)
+  keep <- !(is.na(va) & is.na(vb))
+  va <- va[keep]; vb <- vb[keep]; start <- cuts[keep]; end <- end[keep]
+  n <- length(start)
+  if (n > 1) {
+    eq <- function(u) {
+      e <- u[-1] == u[-n]
+      both_na <- is.na(u[-1]) & is.na(u[-n])
+      e[is.na(e)] <- both_na[is.na(e)]
+      e
+    }
+    same <- eq(va) & eq(vb) & start[-1] == end[-n] + 1
+    run <- cumsum(c(TRUE, !same))
+    first <- !duplicated(run)
+    last <- !duplicated(run, fromLast = TRUE)
+    va <- va[first]; vb <- vb[first]
+    start <- start[first]; end <- end[last]
+  }
+  list(a = va, b = vb, from = start, to = end)
 }
