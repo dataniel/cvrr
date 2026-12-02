@@ -95,8 +95,8 @@ as <code>"clean"</code>, <code>"qualified"</code>, <code>"adverse"</code> or <co
 <code>going_concern</code>, whether the auditor or the filing reports a material
 uncertainty about the company continuing; <code>auditor_signed</code>,
 <code>audit_exempt</code>.</p></li>
-</ul><p>Branch of industry is not in a filing, only in the CVR register. Join it on
-<code>cvr</code> from a register extract of your own.</p><ul><li><p>With <code>prose</code>: <code>activity</code>, <code>activity_source</code>, <code>development</code>,
+</ul><p>Branch of industry is not in a filing, only in the CVR register.
+<code><a href="cvr_register_at.html">cvr_register_at()</a></code> adds it, with the register's legal form and status.</p><ul><li><p>With <code>prose</code>: <code>activity</code>, <code>activity_source</code>, <code>development</code>,
 <code>development_source</code>, <code>events_after</code>, <code>expected_development</code>,
 <code>mortgages</code>, <code>contingent_liabilities</code>.</p></li>
 <li><p>With <code>persons</code>: <code>auditor_name</code>, <code>auditor_id</code>, <code>auditor_description</code>,
@@ -128,7 +128,8 @@ columns say which answered.</p>
 <p>The taxonomy has a place for it – <code>IndustrySectorForEconomicActivitiesOfEntity</code>
 – and <strong>not one filing of 4,304 uses it</strong>. Nor does any use
 <code>SizeOfReportingEntityBySector</code>. A company's industry has to come from the
-register instead, where it arrives as a code and a label in one field.
+register instead: <code><a href="cvr_register_at.html">cvr_register_at()</a></code> adds it to a panel as <code>industry_code</code>
+(DB07) and <code>industry</code>, as it stood on the day each accounting year ended.
 No column is returned for it here, because a column that is empty
 in every row is worse than an absent one: it invites the reader to conclude
 the industry is unknown rather than that it was never asked for.</p>
@@ -151,7 +152,8 @@ abbreviations are not: "ApS" as a syllable is a coincidence,
 "anpartsselskab" is not.</p>
 <p>It is a reading of the name, not a reported fact, and it is here because the
 alternative is every caller writing the same regular expression. Where it
-matters, the register is the authority.</p>
+matters, the register is the authority: <code><a href="cvr_register_at.html">cvr_register_at()</a></code> adds its
+<code>form_code</code> and <code>register_form</code> beside this one.</p>
     </div>
     <div class="section level2">
     <h2 id="the-activity-description-and-where-it-actually-sits">The activity description, and where it actually sits<a class="anchor" aria-label="anchor" href="#the-activity-description-and-where-it-actually-sits"></a></h2>

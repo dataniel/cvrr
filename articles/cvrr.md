@@ -495,6 +495,14 @@ beside its kind. A unit error shows only when a filing is set beside the
 one before it, because everything inside a single filing is consistent,
 so pass several years.
 
+The screen reads the filings and nothing else. Two faults show only
+against the register: a filing under a CVR number the register did not
+have on the day the accounting year ended, and a filing whose name says
+one legal form while the register says another.
+[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+puts the register beside each filing so you can check both (see [The
+register on a date](#the-register-on-a-date)).
+
 ### The cash flow statement, against the rest
 
 A cash flow statement can be wrong in a way its own arithmetic never
@@ -848,6 +856,17 @@ silently replacing the other. `alive` is `FALSE` for a filing dated
 outside every life span the register knows, which is worth a look: it is
 either a register gap or the wrong CVR number.
 
+``` r
+p[!p$alive %in% TRUE, c("cvr", "name", "period_end", "register_name")]
+table(filing = p$form, register = p$form_code, useNA = "ifany")
+```
+
+The filing’s `form` is read from the name, as “ApS” or “A/S”; the
+register’s is a code (`form_code`, 80 for ApS and 60 for A/S) and a
+description (`register_form`). Compare them with the code. A filing
+whose name has no form shows as `NA` in the first column and has its
+form only in the register.
+
 ### A year of the register
 
 A statistic is usually for a year, not a day.
@@ -903,6 +922,79 @@ No filing is dropped. `registered` says whether the company was in the
 register on the days `at` asks for, and a filing from a company the
 register does not have that year is worth a look of its own.
 
+### The register and the reports, year by year
+
+A statistic built on the annual reports needs both sides in one table:
+the population from the register, and whether each company filed.
+[`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md)
+gives one row per company and year for every company registered in the
+year, with the register as it stood at the end of it (legal form,
+industry, postcode, city, municipality, status, employment), whether a
+report ends in the year and its period, and whether the company was
+expected to file:
+
+``` r
+ids <- unique(register$lifespans$cvr)
+hits <- cvr_query(ids, "2020-01-01", "2024-12-31") |>   # at most 1000 per query
+  cvr_search(contact = "you@example.com", scroll = TRUE) |>
+  cvr_hits()
+
+f <- cvr_register_filings(register, hits, 2020:2024)
+attr(f, "coverage")       # per year: registered, expected, filed, missing, ...
+
+e <- f[f$expected, ]
+tapply(e$filed, list(e$year, e$form), mean)    # response by year and form
+```
+
+A company is expected to file for a year when it was registered all of
+it, its legal form on 31 December is one that must file (A/S, P/S, ApS
+and IVS by default, codes 60, 70, 80 and 81 in `form`), it was not in
+bankruptcy on 31 December, and it was not a Greenlandic company in a
+year before 2018. A bankrupt company stays registered until the estate
+is wound up, and the estate does not file; Greenland’s reports from
+before 2018 are not reachable under a CVR number. `exempt` and
+`before_cvr` say which rows that took out. A company that files without
+being expected, such as one founded during the year, still has `filed`
+`TRUE`.
+
+The figures go beside the frame from a panel. `period_end` is the end of
+the last report of the year, and a panel row is a company and a period
+end, so each row of the frame meets at most one filing, even in a year
+with two reports:
+
+``` r
+f <- merge(f, xbrl_panel(v), by = c("cvr", "period_end"), all.x = TRUE,
+           suffixes = c("", "_filing"))
+```
+
+### Reports that never came
+
+[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
+gives the rows of that table with `missing` `TRUE`: expected, and no
+report ending in the year:
+
+``` r
+m <- cvr_missing_filings(register, hits, 2020:2024)
+```
+
+Not every missing report is a fault. `long_first_year` marks a company
+founded after 30 June of the year before, whose first accounting period,
+up to 18 months, may end in the year after. `long_period` marks one with
+a filed report longer than a year that runs over New Year, which is a
+first year or a change of accounting year. `overdue` says whether 31 May
+of the year after has passed, the latest deadline. What is left are the
+companies that did not file, and the register’s `status` often says what
+followed:
+
+``` r
+m[m$overdue & !m$long_first_year & !m$long_period %in% TRUE,
+  c("cvr", "year", "name", "form", "status")]
+```
+
+A company whose reports were not fetched looks exactly like one that did
+not file, so query the reports for the same CVR numbers and years as the
+register. A year with no reports at all is warned about.
+
 ### Roles and owners
 
 `roles` are the people and companies attached to a company — board,
@@ -929,6 +1021,30 @@ bands — 5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 and 100 percent — and
 the register holds the lower bound, so `0.3333` is at least a third and
 less than a half. A sum of shares across owners is a lower bound too,
 and an owner below 5 percent need not be registered at all.
+
+For a statistic, the people are wanted year by year, like the companies.
+[`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+and
+[`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+give one row per company, year and person, in force on 31 December by
+default, or on 1 January (`at = "start"`), or on any day of the year
+(`at = "during"`). `body` keeps the bodies named, as the register writes
+them in `body_name`:
+
+``` r
+board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")
+owners <- cvr_register_owners(register, 2020:2024)
+
+# board members per company and year, beside the frame
+n <- aggregate(unit_number ~ cvr + year, board, function(x) length(unique(x)))
+f <- merge(f, n, by = c("cvr", "year"), all.x = TRUE)
+```
+
+They are keyed by `cvr` and `year`, the same two columns as
+[`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
+and
+[`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
+so a count per company and year joins straight onto either.
 
 Both tables name people, and the same goes for them as for
 `persons = TRUE` above: fetch them where there is a reason, and do not

@@ -115,8 +115,9 @@ a loss is not a percentage.</p>
 
 <p><code>group</code> names the panel's columns that make companies comparable. The
 default is the accounting class, because that is in every filing. A branch
-of industry is a better comparison and is not in a filing: join it to the
-panel on <code>cvr</code> and name its column here. For each group and year, the
+of industry is a better comparison and is not in a filing:
+<code><a href="cvr_register_at.html">cvr_register_at()</a></code> adds <code>industry_code</code> from the register, and that
+column, or a coarser one made from it, is named here. For each group and year, the
 median of <code>equity_ratio</code>, <code>operating_return</code>, <code>current_ratio</code> and
 <code>return_on_equity</code> is added, with each company's percentile rank among
 its peers (<code>*_pct</code>, 0 to 100). A group with fewer than <code>min_peers</code>
@@ -126,8 +127,8 @@ with no class stated are not a class.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="xbrl_panel.html">xbrl_panel()</a></code>, and <code><a href="xbrl_robustness.html">xbrl_robustness()</a></code> for how vulnerable a
-company is.</p>
+    <div class="dont-index"><p><code><a href="xbrl_panel.html">xbrl_panel()</a></code>, <code><a href="xbrl_robustness.html">xbrl_robustness()</a></code> for how vulnerable a
+company is, and <code><a href="cvr_register_at.html">cvr_register_at()</a></code> for the industry to compare by.</p>
 <p>Other taxonomy:
 <code><a href="add_taxonomy.html">add_taxonomy()</a></code>,
 <code><a href="check_breakdown.html">check_breakdown()</a></code>,
@@ -162,9 +163,13 @@ company is.</p>
 <span class="r-in"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu">xbrl_ratios</span><span class="op">(</span><span class="va">p</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">r</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span>, <span class="st">"equity_ratio"</span>, <span class="st">"equity_ratio_pct"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># against a branch of industry from a register extract of your own</span></span></span>
-<span class="r-in"><span><span class="va">p</span><span class="op">$</span><span class="va">branch</span> <span class="op">&lt;-</span> <span class="va">register</span><span class="op">$</span><span class="va">branch</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">cvr</span>, <span class="va">register</span><span class="op">$</span><span class="va">cvr</span><span class="op">)</span><span class="op">]</span></span></span>
-<span class="r-in"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu">xbrl_ratios</span><span class="op">(</span><span class="va">p</span>, group <span class="op">=</span> <span class="st">"branch"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># against the main group of the industry, from the register</span></span></span>
+<span class="r-in"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>cvr <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">cvr</span><span class="op">)</span>, tables <span class="op">=</span> <span class="st">"industries"</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="st">"industries"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="va">p</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">p</span><span class="op">$</span><span class="va">industry_group</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/substr.html" class="external-link">substr</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">industry_code</span>, <span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu">xbrl_ratios</span><span class="op">(</span><span class="va">p</span>, group <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"class"</span>, <span class="st">"industry_group"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

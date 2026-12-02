@@ -31,6 +31,13 @@
   : The register as it stood on a date
 - [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
   : Companies registered in a year
+- [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md)
+  : The register and the annual reports, company by company and year
+- [`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
+  : Companies that should have filed an annual report and did not
+- [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+  [`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+  : The people around a company, year by year
 
 ## Read the filings
 

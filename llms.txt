@@ -339,6 +339,9 @@ In the order the route runs.
 | [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md) | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
 | [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md) | The register as it stood on a date, for every company or for each row of a panel |
 | [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md) | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
+| [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md) | One row per company and year: the register at the end of the year, whether an annual report ends in it, and whether one was expected – the frame of a statistic on the reports |
+| [`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md) | The companies that should have filed an annual report for a year and did not, with what may explain it |
+| [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md), [`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md) | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |
 
 **Read, and divide up**
 
@@ -425,6 +428,13 @@ wrong the year they changed.
   : The register as it stood on a date
 - [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
   : Companies registered in a year
+- [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md)
+  : The register and the annual reports, company by company and year
+- [`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md)
+  : Companies that should have filed an annual report and did not
+- [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+  [`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md)
+  : The people around a company, year by year
 
 ## Read the filings
 

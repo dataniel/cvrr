@@ -67,8 +67,9 @@ itself. A field it does not state is `NA`.
   reports a material uncertainty about the company continuing;
   `auditor_signed`, `audit_exempt`.
 
-Branch of industry is not in a filing, only in the CVR register. Join it
-on `cvr` from a register extract of your own.
+Branch of industry is not in a filing, only in the CVR register.
+[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+adds it, with the register's legal form and status.
 
 - With `prose`: `activity`, `activity_source`, `development`,
   `development_source`, `events_after`, `expected_development`,
@@ -102,8 +103,10 @@ single element carries – both fall back to a second element, and the
 The taxonomy has a place for it –
 `IndustrySectorForEconomicActivitiesOfEntity` – and **not one filing of
 4,304 uses it**. Nor does any use `SizeOfReportingEntityBySector`. A
-company's industry has to come from the register instead, where it
-arrives as a code and a label in one field. No column is returned for it
+company's industry has to come from the register instead:
+[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+adds it to a panel as `industry_code` (DB07) and `industry`, as it stood
+on the day each accounting year ended. No column is returned for it
 here, because a column that is empty in every row is worse than an
 absent one: it invites the reader to conclude the industry is unknown
 rather than that it was never asked for.
@@ -128,7 +131,9 @@ the abbreviations are not: "ApS" as a syllable is a coincidence,
 
 It is a reading of the name, not a reported fact, and it is here because
 the alternative is every caller writing the same regular expression.
-Where it matters, the register is the authority.
+Where it matters, the register is the authority:
+[`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+adds its `form_code` and `register_form` beside this one.
 
 ## The activity description, and where it actually sits
 

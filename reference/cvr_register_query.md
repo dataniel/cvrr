@@ -93,7 +93,10 @@ else.
 [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
 
 Other cvr_register:
+[`cvr_missing_filings()`](https://dataniel.github.io/cvrr/reference/cvr_missing_filings.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
+[`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
 [`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md),
 [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
