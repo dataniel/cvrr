@@ -314,6 +314,7 @@ In the order the route runs.
 | `cvr_register_tables()` | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
 | `cvr_register_at()` | The register as it stood on a date, for every company or for each row of a panel |
 | `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
+| `cvr_missing_filings()` | The companies that should have filed an annual report for a year and did not, with what may explain it |
 
 **Read, and divide up**
 

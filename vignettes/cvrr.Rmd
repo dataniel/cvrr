@@ -877,6 +877,43 @@ No filing is dropped. `registered` says whether the company was in the
 register on the days `at` asks for, and a filing from a company the
 register does not have that year is worth a look of its own.
 
+### Reports that never came
+
+The opposite question: which companies should have filed and did not?
+`cvr_missing_filings()` takes the register and the reports of the same
+companies and years. A company is expected to file for a year when it
+was registered all of it, and its legal form on 31 December is one that
+must file: A/S, P/S, ApS and IVS by default (codes 60, 70, 80, 81 in
+`form`):
+
+```{r}
+ids <- unique(register$lifespans$cvr)
+hits <- cvr_query(ids, "2020-01-01", "2024-12-31") |>   # at most 1000 per query
+  cvr_search(contact = "you@example.com", scroll = TRUE) |>
+  cvr_hits()
+
+m <- cvr_missing_filings(register, hits, 2020:2024)
+attr(m, "coverage")       # per year: expected, filed, missing, missing_overdue
+```
+
+Not every missing report is a fault. `long_first_year` marks a company
+founded after 30 June of the year before, whose first accounting period,
+up to 18 months, may end in the year after. `long_period` marks one with
+a filed report longer than a year that runs over New Year, which is a
+first year or a change of accounting year. `overdue` says whether 31 May
+of the year after has passed, the latest deadline. What is left are the
+companies that did not file, and the register's `status` often says what
+followed:
+
+```{r}
+m[m$overdue & !m$long_first_year & !m$long_period %in% TRUE,
+  c("cvr", "year", "name", "form", "status")]
+```
+
+A company whose reports were not fetched looks exactly like one that did
+not file, so query the reports for the same CVR numbers and years as the
+register. A year with no reports at all is warned about.
+
 ### Roles and owners
 
 `roles` are the people and companies attached to a company — board,

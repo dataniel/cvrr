@@ -80,6 +80,7 @@ cvr_register_query(postcode = 3900:3999, year = 2025)
 \code{\link[=cvr_register_search]{cvr_register_search()}}, \code{\link[=cvr_register_tables]{cvr_register_tables()}}
 
 Other cvr_register:
+\code{\link[=cvr_missing_filings]{cvr_missing_filings()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},
 \code{\link[=cvr_register_tables]{cvr_register_tables()}},

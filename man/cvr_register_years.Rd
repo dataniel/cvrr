@@ -121,6 +121,7 @@ table(f$registered, f$industry_code)
 \code{\link[=cvr_register_query]{cvr_register_query()}} to fetch only the companies of a year.
 
 Other cvr_register:
+\code{\link[=cvr_missing_filings]{cvr_missing_filings()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
 \code{\link[=cvr_register_query]{cvr_register_query()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},

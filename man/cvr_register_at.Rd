@@ -62,6 +62,7 @@ table(p$industry_code, p$alive)
 \code{\link[=cvr_register_tables]{cvr_register_tables()}}, \code{\link[=xbrl_panel]{xbrl_panel()}}
 
 Other cvr_register:
+\code{\link[=cvr_missing_filings]{cvr_missing_filings()}},
 \code{\link[=cvr_register_query]{cvr_register_query()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},
 \code{\link[=cvr_register_tables]{cvr_register_tables()}},

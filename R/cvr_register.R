@@ -1042,17 +1042,17 @@ cvr_register_years <- function(register, year, at = c("during", "start", "end"),
 }
 
 # The column of `d` to use: the one named, or the first of `candidates` it
-# has.
-.pick_col <- function(d, given, candidates, arg) {
+# has. `of` is the argument `d` was passed as, for the messages.
+.pick_col <- function(d, given, candidates, arg, of = "year") {
   if (!is.null(given)) {
     if (!is.character(given) || length(given) != 1 || !given %in% names(d))
-      cli::cli_abort("{.arg {arg}} must name a column of {.arg year}.")
+      cli::cli_abort("{.arg {arg}} must name a column of {.arg {of}}.")
     return(given)
   }
   hit <- intersect(candidates, names(d))
   if (!length(hit))
     cli::cli_abort(c(
-      "{.arg year} has none of the columns {.field {candidates}}.",
+      "{.arg {of}} has none of the columns {.field {candidates}}.",
       "i" = "Name the column with {.arg {arg}}."
     ))
   hit[[1]]
