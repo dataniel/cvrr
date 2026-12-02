@@ -10,7 +10,7 @@ rec <- function(cvr, ...) c(list(cvrNummer = cvr), list(...))
 
 test_that("cvr_register_query() combines the filters it is given", {
   q <- cvr_register_query(cvr = "12345678", postcode = 3900:3901, form = 80)
-  f <- q$query$bool$filter
+  f <- q$query$bool$must
   expect_length(f, 3)
   expect_equal(f[[1]]$terms[["Vrvirksomhed.cvrNummer"]], I(12345678))
   expect_equal(f[[2]]$nested$path, "Vrvirksomhed.beliggenhedsadresse")
@@ -23,7 +23,7 @@ test_that("cvr_register_query() combines the filters it is given", {
 
 test_that("cvr_register_query(history = FALSE) matches the latest address only", {
   q <- cvr_register_query(postcode = 3900, history = FALSE)
-  expect_named(q$query$bool$filter[[1]]$terms,
+  expect_named(q$query$bool$must[[1]]$terms,
     "Vrvirksomhed.virksomhedMetadata.nyesteBeliggenhedsadresse.postnummer")
 })
 
@@ -40,7 +40,6 @@ test_that("cvr_register_query() asks only for the fields the tables use", {
 test_that("cvr_register_query() serialises to the JSON Elasticsearch expects", {
   json <- .cvr_json(cvr_register_query(postcode = 3900, tables = "statuses"))
   expect_match(json, 'postnummer":[3900]', fixed = TRUE)
-  expect_match(json, '"sort":["_doc"]', fixed = TRUE)
   expect_match(.cvr_json(cvr_register_query()), '"match_all":{}', fixed = TRUE)
 })
 
@@ -50,7 +49,7 @@ test_that("cvr_register_query() validates its input", {
   expect_error(cvr_register_query(postcode = "Nuuk"), "whole numbers")
   expect_error(cvr_register_query(postcode = 3900, history = NA), "history")
   expect_error(cvr_register_query(tables = "boards"), "boards")
-  expect_error(cvr_register_query(size = 20000), "size")
+  expect_error(cvr_register_query(size = 5000), "size")
 })
 
 # ---- the scroll loop --------------------------------------------------------

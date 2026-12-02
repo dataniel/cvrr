@@ -43,21 +43,29 @@ own key for a person), \code{participant_type}, latest \code{participant_name},
 the \code{body} it sits in and its \code{role}. Not fetched by default: it is by
 far the largest part of a record.
 \item \code{owners}: who owns the company, and how much, one row per owner and
-spell in which neither share changed. \code{owner_register} says which
-register the owner is in -- the register of legal owners
-(\code{EJERREGISTER}) or of beneficial owners (\verb{Reelle ejere}). \code{share} is
-the ownership share and \code{voting_share} the share of the votes, as
-fractions between 0 and 1. An owner that is itself a company has its
-CVR number in \code{owner_cvr}, which is how a chain of ownership is
-followed. Not fetched by default, for the same reason as \code{roles}.
+spell in which neither share changed. \code{owner_register} is the name of
+the register the owner is in, as the register writes it:
+\code{EJERREGISTER} for the legal owners. \code{share} is the ownership share
+and \code{voting_share} the share of the votes, as fractions between 0 and
+\enumerate{
+\item An owner that is itself a company has its CVR number in
+\code{owner_cvr}, which is how a chain of ownership is followed. Not
+fetched by default, for the same reason as \code{roles}.
+}
 }
 
 Shares are reported to the register in bands, not exactly, and the
 register holds the lower bound of the band: \code{0.3333} is a share of at
 least a third and less than a half. The bands are 5, 10, 15, 20, 25,
 33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
-therefore a lower bound too, and owners below 5 percent are not in the
-register at all.
+therefore a lower bound too. An owner below 5 percent need not be
+registered, and only some companies register them.
+
+Beneficial owners (\emph{reelle ejere}) have not been public since 1
+September 2025 (lov nr. 988 af 30. juni 2025); the register gives them
+only to authorities and to users with a contract for that access. With
+an ordinary access, expect the legal owners and no beneficial ones, and
+expect older pulls to differ from newer ones in this.
 
 The records can be ones saved from an earlier pull, including records
 fetched in full without \verb{_source} filtering.

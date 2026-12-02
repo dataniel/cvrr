@@ -33,7 +33,7 @@ against the company's latest legal form.}
 \code{\link[=cvr_register_tables]{cvr_register_tables()}}. Decides which fields the server sends. \code{"all"}
 fetches the whole record.}
 
-\item{size}{Records per scroll request.}
+\item{size}{Records per scroll request, at most 3000.}
 }
 \value{
 A nested list ready to be serialised as the JSON request body.

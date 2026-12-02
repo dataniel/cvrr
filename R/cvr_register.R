@@ -29,7 +29,7 @@
 #' @param tables The tables the records are fetched for; see
 #'   [cvr_register_tables()]. Decides which fields the server sends. `"all"`
 #'   fetches the whole record.
-#' @param size Records per scroll request.
+#' @param size Records per scroll request, at most 3000.
 #'
 #' @return A nested list ready to be serialised as the JSON request body.
 #'   The filters given are combined with AND; with none, the query matches
@@ -91,16 +91,18 @@ cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
   }
 
   if (!is.numeric(size) || length(size) != 1 || is.na(size) ||
-      size < 1 || size > 10000)
-    cli::cli_abort("{.arg size} must be a single number between 1 and 10000.")
+      size < 1 || size > 3000)
+    cli::cli_abort("{.arg size} must be a single number between 1 and 3000, the most the service returns at once.")
 
+  # The distribution service runs an old Elasticsearch (1.7, by the unofficial
+  # documentation of the service), and the query is written for it: a bool
+  # query with `must`, not the `filter` clause that came with 2.0, and no sort
+  # on `_doc`, which came with 2.1. Scoring a handful of exact matches costs
+  # nothing worth saving.
   q <- list(
-    query = if (length(filters)) list(bool = list(filter = filters))
+    query = if (length(filters)) list(bool = list(must = filters))
             else list(match_all = structure(list(), names = character())),
-    size = as.integer(size),
-    # Scroll order does not matter, and _doc is the order Elasticsearch can
-    # serve without sorting anything.
-    sort = I("_doc")
+    size = as.integer(size)
   )
   src <- .register_source(tables)
   if (!is.null(src)) q[["_source"]] <- I(src)
@@ -215,20 +217,26 @@ cvr_register_search <- function(query,
 #'   the `body` it sits in and its `role`. Not fetched by default: it is by
 #'   far the largest part of a record.
 #' * `owners`: who owns the company, and how much, one row per owner and
-#'   spell in which neither share changed. `owner_register` says which
-#'   register the owner is in -- the register of legal owners
-#'   (`EJERREGISTER`) or of beneficial owners (`Reelle ejere`). `share` is
-#'   the ownership share and `voting_share` the share of the votes, as
-#'   fractions between 0 and 1. An owner that is itself a company has its
-#'   CVR number in `owner_cvr`, which is how a chain of ownership is
-#'   followed. Not fetched by default, for the same reason as `roles`.
+#'   spell in which neither share changed. `owner_register` is the name of
+#'   the register the owner is in, as the register writes it:
+#'   `EJERREGISTER` for the legal owners. `share` is the ownership share
+#'   and `voting_share` the share of the votes, as fractions between 0 and
+#'   1. An owner that is itself a company has its CVR number in
+#'   `owner_cvr`, which is how a chain of ownership is followed. Not
+#'   fetched by default, for the same reason as `roles`.
 #'
 #' Shares are reported to the register in bands, not exactly, and the
 #' register holds the lower bound of the band: `0.3333` is a share of at
 #' least a third and less than a half. The bands are 5, 10, 15, 20, 25,
 #' 33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
-#' therefore a lower bound too, and owners below 5 percent are not in the
-#' register at all.
+#' therefore a lower bound too. An owner below 5 percent need not be
+#' registered, and only some companies register them.
+#'
+#' Beneficial owners (*reelle ejere*) have not been public since 1
+#' September 2025 (lov nr. 988 af 30. juni 2025); the register gives them
+#' only to authorities and to users with a contract for that access. With
+#' an ordinary access, expect the legal owners and no beneficial ones, and
+#' expect older pulls to differ from newer ones in this.
 #'
 #' The records can be ones saved from an earlier pull, including records
 #' fetched in full without `_source` filtering.

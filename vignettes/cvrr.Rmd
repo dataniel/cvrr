@@ -816,9 +816,11 @@ management, founders, auditors — one row per role and spell, with the
 participant's `unit_number` (*enhedsnummer*, the register's own key for
 a person) and the `body` it sits in.
 
-`owners` are who owns the company, and how much. `owner_register` says
-whether the owner is in the register of legal owners (`EJERREGISTER`)
-or of beneficial owners (`Reelle ejere`). `share` and `voting_share`
+`owners` are who owns the company, and how much. `owner_register` is the
+register the owner is in, as the register names it: `EJERREGISTER` for
+the legal owners. Beneficial owners (*reelle ejere*) have not been
+public since 1 September 2025, and an ordinary access to the register
+no longer includes them. `share` and `voting_share`
 change on different days, so an owner's history is one row per spell in
 which neither changed. An owner that is itself a company has its CVR
 number in `owner_cvr`, and that is how a chain of ownership is followed:
@@ -832,7 +834,7 @@ Read the shares as what they are. They are reported to the register in
 bands — 5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 and 100 percent — and
 the register holds the lower bound, so `0.3333` is at least a third and
 less than a half. A sum of shares across owners is a lower bound too,
-and an owner below 5 percent is not there at all.
+and an owner below 5 percent need not be registered at all.
 
 Both tables name people, and the same goes for them as for
 `persons = TRUE` above: fetch them where there is a reason, and do not
