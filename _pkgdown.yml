@@ -28,6 +28,13 @@ reference:
       - cvr_hits
       - cvr_download
 
+  - title: The company register
+    contents:
+      - cvr_register_query
+      - cvr_register_search
+      - cvr_register_tables
+      - cvr_register_at
+
   - title: Read the filings
     contents:
       - read_xbrl

@@ -1,0 +1,309 @@
+# Offline: the register needs credentials and must never be called from tests.
+# The scroll loop is tested through a fake `post`, the tables on records built
+# here in the shape cvr-permanent returns.
+
+per <- function(from, to = NULL) list(gyldigFra = from, gyldigTil = to)
+
+rec <- function(cvr, ...) c(list(cvrNummer = cvr), list(...))
+
+# ---- cvr_register_query() ---------------------------------------------------
+
+test_that("cvr_register_query() combines the filters it is given", {
+  q <- cvr_register_query(cvr = "12345678", postcode = 3900:3901, form = 80)
+  f <- q$query$bool$filter
+  expect_length(f, 3)
+  expect_equal(f[[1]]$terms[["Vrvirksomhed.cvrNummer"]], I(12345678))
+  expect_equal(f[[2]]$nested$path, "Vrvirksomhed.beliggenhedsadresse")
+  expect_equal(
+    f[[2]]$nested$query$terms[["Vrvirksomhed.beliggenhedsadresse.postnummer"]],
+    I(3900:3901))
+  expect_named(f[[3]]$terms,
+    "Vrvirksomhed.virksomhedMetadata.nyesteVirksomhedsform.virksomhedsformkode")
+})
+
+test_that("cvr_register_query(history = FALSE) matches the latest address only", {
+  q <- cvr_register_query(postcode = 3900, history = FALSE)
+  expect_named(q$query$bool$filter[[1]]$terms,
+    "Vrvirksomhed.virksomhedMetadata.nyesteBeliggenhedsadresse.postnummer")
+})
+
+test_that("cvr_register_query() asks only for the fields the tables use", {
+  q <- cvr_register_query(cvr = "12345678", tables = "names")
+  expect_setequal(unclass(q[["_source"]]), c(
+    "Vrvirksomhed.cvrNummer", "Vrvirksomhed.navne.navn",
+    "Vrvirksomhed.navne.periode.gyldigFra",
+    "Vrvirksomhed.navne.periode.gyldigTil"))
+  expect_null(cvr_register_query(cvr = "12345678", tables = "all")[["_source"]])
+  expect_false(any(grepl("deltagerRelation", cvr_register_query()[["_source"]])))
+})
+
+test_that("cvr_register_query() serialises to the JSON Elasticsearch expects", {
+  json <- .cvr_json(cvr_register_query(postcode = 3900, tables = "statuses"))
+  expect_match(json, 'postnummer":[3900]', fixed = TRUE)
+  expect_match(json, '"sort":["_doc"]', fixed = TRUE)
+  expect_match(.cvr_json(cvr_register_query()), '"match_all":{}', fixed = TRUE)
+})
+
+test_that("cvr_register_query() validates its input", {
+  expect_error(cvr_register_query(cvr = "1234567"), "8 digits")
+  expect_error(cvr_register_query(cvr = NA), "8 digits")
+  expect_error(cvr_register_query(postcode = "Nuuk"), "whole numbers")
+  expect_error(cvr_register_query(postcode = 3900, history = NA), "history")
+  expect_error(cvr_register_query(tables = "boards"), "boards")
+  expect_error(cvr_register_query(size = 20000), "size")
+})
+
+# ---- the scroll loop --------------------------------------------------------
+
+fake_server <- function(pages, total = sum(lengths(pages)), id = "abc") {
+  calls <- character()
+  i <- 0L
+  list(
+    post = function(url, body) {
+      calls <<- c(calls, url)
+      i <<- i + 1L
+      list(`_scroll_id` = id,
+           hits = list(total = total,
+                       hits = if (i <= length(pages)) pages[[i]] else list()))
+    },
+    calls = function() calls
+  )
+}
+
+test_that(".cvr_scroll() collects every batch and releases the context", {
+  srv <- fake_server(list(list(1, 2), list(3, 4), list(5)))
+  cleared <- NULL
+  s <- .cvr_scroll("http://h/idx/_search", list(query = list(), size = 2L),
+                   srv$post, clear = function(id) cleared <<- id, sleep = 0)
+  expect_equal(unlist(s$hits), 1:5)
+  expect_equal(s$requests, 3L)
+  expect_equal(cleared, "abc")
+  expect_match(srv$calls()[1], "idx/_search?scroll=5m", fixed = TRUE)
+  expect_match(srv$calls()[2], "^http://h/_search/scroll\\?scroll=5m&scroll_id=abc")
+})
+
+test_that(".cvr_scroll() stops at the announced total, and without one at an empty batch", {
+  srv <- fake_server(list(list(1, 2), list(3)))
+  s <- .cvr_scroll("http://h/_search", list(size = 2L), srv$post,
+                   clear = function(id) NULL, sleep = 0)
+  expect_length(srv$calls(), 2)
+
+  srv <- fake_server(list(list(1, 2), list(3)), total = NULL)
+  s <- .cvr_scroll("http://h/_search", list(size = 2L), srv$post,
+                   clear = function(id) NULL, sleep = 0)
+  expect_length(srv$calls(), 3)
+  expect_equal(unlist(s$hits), 1:3)
+})
+
+test_that(".cvr_scroll() reads the Elasticsearch 7 total and applies keep()", {
+  srv <- fake_server(list(list(1, 2)), total = list(value = 2, relation = "eq"))
+  s <- .cvr_scroll("http://h/_search", list(size = 2L), srv$post,
+                   clear = function(id) NULL, sleep = 0,
+                   keep = function(b) lapply(b, `*`, 10))
+  expect_equal(unlist(s$hits), c(10, 20))
+  expect_length(srv$calls(), 1)
+})
+
+test_that(".cvr_scroll() aborts without a scroll id", {
+  post <- function(url, body) list(hits = list(hits = list(1)))
+  expect_error(
+    .cvr_scroll("http://h/_search", list(), post, clear = function(id) NULL),
+    "no scroll id")
+})
+
+test_that(".cvr_scroll() releases the context when the loop aborts", {
+  n <- 0L
+  cleared <- FALSE
+  post <- function(url, body) {
+    n <<- n + 1L
+    if (n > 1) stop("connection reset")
+    list(`_scroll_id` = "x", hits = list(total = 10, hits = list(1)))
+  }
+  expect_error(.cvr_scroll("http://h/_search", list(size = 1L), post,
+                           clear = function(id) cleared <<- TRUE, sleep = 0),
+               "connection reset")
+  expect_true(cleared)
+})
+
+test_that("cvr_register_search() validates credentials before any request", {
+  q <- cvr_register_query(cvr = "12345678")
+  expect_error(cvr_register_search(q, username = "", password = "p"), "username")
+  expect_error(cvr_register_search(q, username = "u", password = NA_character_),
+               "password")
+  expect_error(cvr_register_search(list(), username = "u", password = "p"),
+               "query list")
+})
+
+# ---- cvr_register_tables() --------------------------------------------------
+
+recs <- list(
+  rec(12345678,
+      navne = list(list(navn = "Gamle Navn", periode = per("2001-01-01", "2009-12-31")),
+                   list(navn = "Nyt Navn", periode = per("2010-01-01"))),
+      beliggenhedsadresse = list(list(landekode = "GL", postnummer = 3900,
+                                      postdistrikt = "Nuuk",
+                                      kommune = list(kommuneKode = 956),
+                                      periode = per("2001-01-01"))),
+      virksomhedsform = list(list(virksomhedsformkode = 80,
+                                  langBeskrivelse = "Anpartsselskab",
+                                  periode = per("2001-01-01"))),
+      aarsbeskaeftigelse = list(list(aar = 2020, antalAnsatte = 4,
+                                     intervalKodeAntalAnsatte = "ANTAL_2_4"),
+                                list(aar = 2019, antalAnsatte = NULL,
+                                     intervalKodeAntalAnsatte = "ANTAL_1_1"))),
+  # a CVR number that as.character() would print as "1e+07"
+  rec(10000000,
+      navne = list(list(navn = "Ti Millioner", periode = per("2015-05-05"))),
+      # no postcode, no municipality
+      beliggenhedsadresse = list(list(landekode = "DK", periode = per("2015-05-05"))))
+)
+
+test_that("cvr_register_tables() builds one row per spell, keyed by cvr", {
+  r <- cvr_register_tables(recs)
+  expect_named(r, c("names", "lifespans", "addresses", "forms", "industries",
+                    "statuses", "employment"))
+  expect_s3_class(r$names, "tbl_df")
+  expect_equal(r$names$cvr, c("10000000", "12345678", "12345678"))
+  expect_equal(r$names$name, c("Ti Millioner", "Gamle Navn", "Nyt Navn"))
+  expect_equal(r$names$valid_to, as.Date(c(NA, "2009-12-31", NA)))
+  expect_named(r$names, c("cvr", "name", "valid_from", "valid_to"))
+})
+
+test_that("cvr_register_tables() keeps a missing field as NA", {
+  a <- cvr_register_tables(recs, "addresses")$addresses
+  expect_equal(a$postcode, c(NA, 3900L))
+  expect_equal(a$municipality, c(NA, 956L))
+  expect_equal(a$city, c(NA, "Nuuk"))
+  # tables with no entries at all are empty, with their columns
+  i <- cvr_register_tables(recs, "industries")$industries
+  expect_equal(nrow(i), 0)
+  expect_named(i, c("cvr", "industry_code", "industry", "valid_from", "valid_to"))
+})
+
+test_that("cvr_register_tables() reads employment by year", {
+  e <- cvr_register_tables(recs, "employment")$employment
+  expect_equal(e$year, c(2019L, 2020L))
+  expect_equal(e$employees, c(NA, 4))
+  expect_equal(e$employees_interval, c("ANTAL_1_1", "ANTAL_2_4"))
+})
+
+test_that("lifespans merge overlapping, nested and touching spells", {
+  x <- list(
+    rec(11111111, livsforloeb = list(              # given out of order
+      list(periode = per("2010-01-01", "2012-12-31")),
+      list(periode = per("2000-01-01", "2005-12-31")),
+      list(periode = per("2001-01-01", "2002-01-01")),  # inside the first
+      list(periode = per("2006-01-01", "2006-06-30")),  # touches: merged
+      list(periode = per("2013-01-02")))),              # after a gap, open
+    rec(22222222, livsforloeb = list(
+      list(periode = per("2000-01-01")),                 # open, covers all
+      list(periode = per("2003-01-01", "2004-01-01")))))
+  l <- cvr_register_tables(x, "lifespans")$lifespans
+  expect_equal(l$cvr, c("11111111", "11111111", "11111111", "22222222"))
+  expect_equal(l$spell, c(1L, 2L, 3L, 1L))
+  expect_equal(l$valid_from,
+               as.Date(c("2000-01-01", "2010-01-01", "2013-01-02", "2000-01-01")))
+  expect_equal(l$valid_to, as.Date(c("2006-06-30", "2012-12-31", NA, NA)))
+})
+
+test_that("roles are read from the participants' member data", {
+  x <- list(rec(12345678, deltagerRelation = list(list(
+    deltager = list(enhedsNummer = 4000000001, enhedstype = "PERSON",
+                    navne = list(list(navn = "Old", periode = per("2000-01-01", "2001-01-01")),
+                                 list(navn = "Anna", periode = per("2001-01-02")))),
+    organisationer = list(list(
+      hovedtype = "LEDELSESORGAN",
+      organisationsNavn = list(list(navn = "Bestyrelse", periode = per("2000-01-01"))),
+      medlemsData = list(list(attributter = list(
+        list(type = "VALGFORM", vaerdier = list(list(vaerdi = "Generalforsamling"))),
+        list(type = "FUNKTION", vaerdier = list(
+          list(vaerdi = "BESTYRELSESMEDLEM", periode = per("2000-01-01", "2004-12-31")),
+          list(vaerdi = "FORMAND", periode = per("2005-01-01")))))))))))))
+  r <- cvr_register_tables(x, "roles")$roles
+  expect_equal(r$unit_number, c("4000000001", "4000000001"))
+  expect_equal(r$participant_name, c("Anna", "Anna"))
+  expect_equal(r$body_name, c("Bestyrelse", "Bestyrelse"))
+  expect_equal(r$role, c("BESTYRELSESMEDLEM", "FORMAND"))
+  expect_equal(r$valid_to, as.Date(c("2004-12-31", NA)))
+
+  empty <- cvr_register_tables(recs, "roles")$roles
+  expect_equal(nrow(empty), 0)
+  expect_s3_class(empty$valid_from, "Date")
+})
+
+test_that("cvr_register_tables() accepts hits still in their envelope", {
+  hits <- lapply(recs, function(r) list(`_source` = list(Vrvirksomhed = r)))
+  expect_equal(cvr_register_tables(hits, "names"),
+               cvr_register_tables(recs, "names"))
+})
+
+test_that("cvr_register_tables() rejects unknown tables", {
+  expect_error(cvr_register_tables(recs, c("names", "owners")), "owners")
+  expect_error(cvr_register_tables("x"), "list of company records")
+})
+
+# ---- cvr_register_at() ------------------------------------------------------
+
+reg_recs <- list(
+  rec(12345678,
+      navne = list(list(navn = "Gamle Navn", periode = per("2001-01-01", "2009-12-31")),
+                   list(navn = "Nyt Navn", periode = per("2010-01-01"))),
+      livsforloeb = list(list(periode = per("2001-01-01", "2015-06-30"))),
+      hovedbranche = list(list(branchekode = "620100", branchetekst = "IT",
+                               periode = per("2001-01-01")),
+                          # overlaps the first: the later start wins
+                          list(branchekode = "561010", branchetekst = "Cafe",
+                               periode = per("2012-01-01", "2013-12-31"))),
+      aarsbeskaeftigelse = list(list(aar = 2012, antalAnsatte = 7))),
+  rec(87654321,
+      navne = list(list(navn = "Anden", periode = per("2011-01-01"))),
+      livsforloeb = list(list(periode = per("2011-01-01")))))
+
+reg <- cvr_register_tables(reg_recs)
+
+test_that("cvr_register_at() reads every company at a single date", {
+  s <- cvr_register_at(reg, "2012-06-30")
+  expect_s3_class(s, "tbl_df")
+  expect_equal(s$cvr, c("12345678", "87654321"))
+  expect_equal(s$date, as.Date(c("2012-06-30", "2012-06-30")))
+  expect_equal(s$name, c("Nyt Navn", "Anden"))
+  expect_equal(s$alive, c(TRUE, TRUE))
+  expect_equal(s$industry_code, c("561010", NA))
+  expect_equal(s$employees, c(7, NA))
+
+  s <- cvr_register_at(reg, as.Date("2016-01-01"))
+  expect_equal(s$alive, c(FALSE, TRUE))
+  expect_equal(s$industry_code, c("620100", NA))   # the cafe spell has ended
+})
+
+test_that("cvr_register_at() adds columns to a panel, row for row", {
+  p <- tibble::tibble(
+    cvr = c("87654321", "12345678", "12345678", "99999999", "12345678"),
+    name = "from the filing",
+    period_end = as.Date(c("2012-12-31", "2005-12-31", "2012-12-31",
+                           "2012-12-31", NA)))
+  out <- cvr_register_at(reg, p)
+  expect_equal(out[names(p)], p)
+  expect_equal(out$register_name, c("Anden", "Gamle Navn", "Nyt Navn", NA, NA))
+  expect_equal(out$alive, c(TRUE, TRUE, TRUE, FALSE, NA))
+  expect_equal(out$industry, c(NA, "IT", "Cafe", NA, NA))
+  expect_equal(out$employees, c(NA, NA, 7, NA, NA))
+})
+
+test_that("cvr_register_at() reads only the tables it is given", {
+  out <- cvr_register_at(reg["industries"], "2012-06-30")
+  expect_named(out, c("cvr", "date", "industry_code", "industry"))
+})
+
+test_that("cvr_register_at() takes the date column by name, and numeric cvr", {
+  p <- data.frame(cvr = 12345678, when = "2005-01-01")
+  out <- cvr_register_at(reg, p, date = "when")
+  expect_equal(out$name, "Gamle Navn")
+})
+
+test_that("cvr_register_at() explains what it needs", {
+  expect_error(cvr_register_at(reg$names, "2012-01-01"), "list of tables")
+  expect_error(cvr_register_at(reg, c("2012-01-01", "2013-01-01")), "single date")
+  expect_error(cvr_register_at(reg, "not a date"), "valid date")
+  expect_error(cvr_register_at(reg, data.frame(cvr = "12345678")), "period_end")
+})

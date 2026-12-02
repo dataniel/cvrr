@@ -37,6 +37,7 @@ Imports:
     utils,
     xml2
 Suggests:
+    RcppSimdJson,
     testthat (>= 3.0.0),
     withr,
     knitr,

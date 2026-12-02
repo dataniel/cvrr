@@ -153,26 +153,60 @@ cvr_search <- function(query, contact, scroll = FALSE, sleep = 1,
     return(parsed)
   }
 
-  # Scroll mode: fetch all hits in batches. The scroll context is kept alive
-  # for 5 minutes between calls; continuation requests go to /_search/scroll
-  # at the root of the host.
+  # Scroll mode: fetch all hits in batches.
   query$size <- if (isTRUE(scroll)) 500L else as.integer(scroll)
+  s <- .cvr_scroll(url, query, post,
+                   clear = function(id) .cvr_clear_scroll(url, id, contact, timeout),
+                   sleep = sleep)
 
-  parsed <- post(paste0(url, "?scroll=5m"), .cvr_json(query))
-  scroll_id <- parsed[["_scroll_id"]]
+  s$first$hits$hits <- s$hits
+  cli::cli_alert_success(
+    "CVR API scroll completed: {length(s$hits)} hit{?s} in {s$requests} request{?s}."
+  )
+  s$first
+}
+
+# Fetch every hit of `query` through the Elasticsearch scroll API.
+#
+# `post(url, body)` sends one request and returns the parsed response, so the
+# loop knows nothing of credentials or headers and a test can hand it a fake.
+# `keep(hits)` reduces each batch as it arrives -- the register search keeps
+# only the company record of each hit, and a pull of a hundred thousand
+# companies never holds the envelopes around them.
+#
+# Batches go into a list and are joined once at the end. Growing one vector
+# with c() copies everything fetched so far on every request, which is
+# quadratic: unnoticed at ten batches, minutes at a thousand.
+#
+# The scroll context is kept alive for 5 minutes between calls, and released
+# when the loop ends, also when it aborts. Contexts are a limited resource on
+# a service everyone shares.
+.cvr_scroll <- function(url, query, post, clear, sleep = 1, keep = identity,
+                        label = "hits") {
+  first <- post(paste0(url, "?scroll=5m"), .cvr_json(query))
+  scroll_id <- first[["_scroll_id"]]
   if (is.null(scroll_id))
     cli::cli_abort("The response contains no scroll id -- the endpoint may not support scrolling.")
+  on.exit(clear(scroll_id), add = TRUE)
 
-  # Release the server's scroll context even if the loop aborts. Contexts are
-  # a limited resource on a service everyone shares.
-  on.exit(.cvr_clear_scroll(url, scroll_id, contact, timeout), add = TRUE)
+  total <- first$hits$total
+  if (is.list(total)) total <- total$value       # Elasticsearch 7 and later
+  if (!is.numeric(total)) total <- NA
 
-  all_hits  <- parsed$hits$hits
-  batch     <- all_hits
-  n_batches <- 1L
-  cli::cli_progress_bar("Scrolling CVR hits", total = NA)
+  batches <- vector("list", 64L)
+  batch <- first$hits$hits
+  first$hits$hits <- NULL
+  n_req <- 1L
+  n_got <- 0L
+  cli::cli_progress_bar(paste("Scrolling CVR", label), total = total)
   while (length(batch) > 0) {
-    cli::cli_progress_update(status = paste0(length(all_hits), " hits"))
+    if (n_req > length(batches)) length(batches) <- 2L * length(batches)
+    batches[[n_req]] <- keep(batch)
+    n_got <- n_got + length(batch)
+    cli::cli_progress_update(set = n_got)
+    # Once the total the server announced is in, the next request could only
+    # return an empty batch. Without a total, ask until one comes back empty.
+    if (!is.na(total) && n_got >= total) break
     Sys.sleep(sleep)
     nxt <- post(
       paste0(.scroll_url(url), "?scroll=5m&scroll_id=",
@@ -181,16 +215,13 @@ cvr_search <- function(query, contact, scroll = FALSE, sleep = 1,
     )
     if (!is.null(nxt[["_scroll_id"]])) scroll_id <- nxt[["_scroll_id"]]
     batch <- nxt$hits$hits
-    all_hits <- c(all_hits, batch)
-    n_batches <- n_batches + 1L
+    n_req <- n_req + 1L
   }
   cli::cli_progress_done()
 
-  parsed$hits$hits <- all_hits
-  cli::cli_alert_success(
-    "CVR API scroll completed: {length(all_hits)} hit{?s} in {n_batches} request{?s}."
-  )
-  parsed
+  list(first = first,
+       hits = unlist(batches[seq_len(n_req)], recursive = FALSE),
+       requests = n_req)
 }
 
 #' Extract CVR search hits as a tibble
@@ -451,7 +482,8 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
 # POST `body` to `url` with the contact as User-Agent and return the parsed
 # JSON response. Transient failures are retried with an exponential backoff;
 # anything else aborts with the reason the API itself gave.
-.cvr_post <- function(url, body, contact, retries = 3, timeout = 120) {
+.cvr_post <- function(url, body, contact, retries = 3, timeout = 120,
+                      userpwd = NULL) {
   attempt <- 0L
   repeat {
     attempt <- attempt + 1L
@@ -464,6 +496,11 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
         "User-Agent"   = contact
       )
       curl::handle_setopt(h, postfields = body)
+      # Basic auth goes on every request, the scroll continuations included.
+      if (!is.null(userpwd))
+        curl::handle_setopt(h, httpauth = 1L, userpwd = userpwd)
+      # Let the server compress: a register pull is mostly repeated JSON keys.
+      curl::handle_setopt(h, accept_encoding = "gzip")
       curl::curl_fetch_memory(url, handle = h)
     }, error = function(e) e)
 
@@ -478,20 +515,38 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
     Sys.sleep(2^attempt)
   }
 
+  if (result$status_code == 401)
+    cli::cli_abort(c(
+      "The CVR API refused the credentials (HTTP 401).",
+      "i" = "Access to the register is granted by Erhvervsstyrelsen on request; check the username and password."
+    ))
   if (result$status_code != 200)
     cli::cli_abort(c(
       "The CVR API request failed with HTTP status {result$status_code}.",
       "x" = "{.val {substr(rawToChar(result$content), 1, 300)}}"
     ))
 
-  jsonlite::fromJSON(rawToChar(result$content), simplifyVector = FALSE)
+  .parse_json(result$content)
+}
+
+# Parse a JSON response to nested lists. RcppSimdJson does it several times
+# faster than jsonlite on the large responses a register scroll returns; it is
+# an optimisation, so it is suggested rather than imported.
+.parse_json <- function(raw) {
+  if (isTRUE(getOption("cvrr.simdjson", TRUE)) &&
+      requireNamespace("RcppSimdJson", quietly = TRUE))
+    return(RcppSimdJson::fparse(raw, max_simplify_lvl = "list",
+                                single_null = NULL, int64_policy = "double"))
+  jsonlite::fromJSON(rawToChar(raw), simplifyVector = FALSE)
 }
 
 # Tell the server we are done with a scroll context instead of leaving it to
 # time out. Best effort: failing to clean up must not fail the pull.
-.cvr_clear_scroll <- function(url, scroll_id, contact, timeout) {
+.cvr_clear_scroll <- function(url, scroll_id, contact, timeout, userpwd = NULL) {
   tryCatch({
     h <- curl::new_handle(timeout = timeout, customrequest = "DELETE")
+    if (!is.null(userpwd))
+      curl::handle_setopt(h, httpauth = 1L, userpwd = userpwd)
     curl::handle_setheaders(h, "Content-Type" = "application/json",
                             "User-Agent" = contact)
     curl::handle_setopt(h, postfields = .cvr_json(list(scroll_id = I(scroll_id))))
