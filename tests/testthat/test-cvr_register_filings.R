@@ -16,7 +16,7 @@ rf_co <- function(cvr, code, from, to = NULL, pn = 3900, cc = "GL",
                                 periode = per(from))),
        virksomhedsstatus = status)
 
-rf_reg <- cvr_register_tables(list(
+rf_reg <- .register_tables(list(
   rf_co(11111111, 80, "2010-01-01"),
   # bankrupt from June 2021, wound up March 2024
   rf_co(22222222, 80, "2010-01-01", "2024-03-01", status = list(

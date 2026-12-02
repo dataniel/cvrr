@@ -73,13 +73,24 @@
 #'   for a report of the year (five months after an accounting year that ends
 #'   on 31 December). Before that, a missing report may simply not be due yet.
 #'
-#' `long_period` explains a missing report too, and [cvr_missing_filings()]
-#' returns the missing rows alone.
+#' `long_period` explains a missing report too. The rows that remain once the
+#' explanations are taken out -- the deadline passed, no first year that may
+#' run past the year, no long period over New Year -- are the companies that
+#' did not file:
 #'
-#' @param register A list of tables from [cvr_register_tables()], with
-#'   `lifespans` among them; `forms` unless `form` is `NULL`, `statuses`
-#'   unless `exempt_status` is `NULL`, and `addresses` for `before_cvr`.
-#'   The other tables add their columns, as in [cvr_register_at()].
+#' ```r
+#' f[f$missing & f$overdue & !f$long_first_year & !f$long_period %in% TRUE, ]
+#' ```
+#'
+#' It is the fault no check of a filing can find, because the filing is not
+#' there to check. The register's `status` on 31 December often says what
+#' followed: a company that does not file is in time compulsorily dissolved
+#' (*tvangsopløst*).
+#'
+#' @param register A register from [cvr_register()]. It needs `lifespans`;
+#'   `forms` unless `form` is `NULL`, `statuses` unless `exempt_status` is
+#'   `NULL`, and `addresses` for `before_cvr`. The other tables add their
+#'   columns, as in [cvr_register_at()].
 #' @param filings The annual reports: the hits from [cvr_hits()] (one row per
 #'   document; repeated rows are fine), a panel from [xbrl_panel()], or any
 #'   data frame with a CVR number and the end of the accounting period on each
@@ -110,9 +121,8 @@
 #'
 #' @examples
 #' \dontrun{
-#' register <- cvr_register_query(postcode = 3900:3999, year = 2020:2024) |>
-#'   cvr_register_search() |>
-#'   cvr_register_tables()
+#' register <- cvr_register_fetch(postcode = 3900:3999, year = 2020:2024) |>
+#'   cvr_register()
 #'
 #' # The reports of the same companies and years, 1000 CVR numbers at a time
 #' ids <- unique(register$lifespans$cvr)
@@ -136,9 +146,9 @@
 #'            suffixes = c("", "_filing"))
 #' }
 #'
-#' @seealso [cvr_missing_filings()] for the missing rows alone,
-#'   [cvr_register_years()] for the register of a year, and [cvr_query()]
-#'   for the filings.
+#' @seealso [cvr_register_years()] for the register of a year,
+#'   [cvr_register_join()] for the register beside each filing, and
+#'   [cvr_query()] for the filings.
 #' @family cvr_register
 #' @export
 cvr_register_filings <- function(register, filings, year,
@@ -146,16 +156,14 @@ cvr_register_filings <- function(register, filings, year,
                                  exempt_status = "UNDER KONKURS",
                                  as_of = Sys.Date(),
                                  cvr = NULL, start = NULL, end = NULL) {
-  if (!is.list(register) || is.data.frame(register) ||
-      !all(names(register) %in% .REGISTER_ALL))
-    cli::cli_abort("{.arg register} must be a list of tables from {.fn cvr_register_tables}.")
+  .check_register(register)
   need <- c("lifespans", if (!is.null(form)) "forms",
             if (length(exempt_status)) "statuses")
   lacking <- setdiff(need, names(register))
   if (length(lacking))
     cli::cli_abort(c(
       "{.arg register} has no {.field {lacking}} table{?s}.",
-      "i" = "Build the tables with {.arg tables} including {.val {need}}; or set {.code form = NULL} to expect every form, {.code exempt_status = NULL} to exempt none."
+      "i" = "Pass the whole register from {.fn cvr_register}; or set {.code form = NULL} to expect every form, {.code exempt_status = NULL} to exempt none."
     ))
   if (!is.data.frame(filings))
     cli::cli_abort("{.arg filings} must be a data frame of annual reports, such as the hits from {.fn cvr_hits}.")
@@ -199,7 +207,7 @@ cvr_register_filings <- function(register, filings, year,
   agg$pe <- agg$e
 
   # ---- the register's companies of the years ------------------------------
-  out <- cvr_register_years(register, years)
+  out <- cvr_register_years(register, years, when = "during")
   key <- paste(out$cvr, out$year)
   i <- match(key, paste(agg$id, agg$y))
 
@@ -255,45 +263,6 @@ cvr_register_filings <- function(register, filings, year,
   # Reports of a year from companies not among the register's rows for it.
   outside <- fy$y[!fk %in% key]
   attr(out, "coverage") <- .coverage(out, years, outside)
-  out
-}
-
-#' Companies that should have filed an annual report and did not
-#'
-#' The missing reports from [cvr_register_filings()]: the companies that
-#' were expected to file for a year and have no report ending in it. It is
-#' the fault no check of a filing can find, because the filing is not there
-#' to check. Who is expected, and what may still explain a missing report,
-#' is described there.
-#'
-#' The rows that remain once the explanations are taken out -- the deadline
-#' passed, no first year that may run past the year, no long period over New
-#' Year -- are the companies that did not file. The register's `status` on 31
-#' December often says what followed: a company that does not file is in time
-#' compulsorily dissolved (*tvangsopløst*).
-#'
-#' @inheritParams cvr_register_filings
-#' @param ... Passed to [cvr_register_filings()]: `form`, `exempt_status`,
-#'   `as_of`, `cvr`, `start`, `end`.
-#'
-#' @return The rows of [cvr_register_filings()] with `missing` `TRUE`, and
-#'   its `coverage` attribute.
-#'
-#' @examples
-#' \dontrun{
-#' m <- cvr_missing_filings(register, hits, 2020:2024)
-#' attr(m, "coverage")
-#' m[m$overdue & !m$long_first_year & !m$long_period %in% TRUE,
-#'   c("cvr", "year", "name", "form", "status")]
-#' }
-#'
-#' @seealso [cvr_register_filings()]
-#' @family cvr_register
-#' @export
-cvr_missing_filings <- function(register, filings, year, ...) {
-  x <- cvr_register_filings(register, filings, year, ...)
-  out <- x[x$missing, ]
-  attr(out, "coverage") <- attr(x, "coverage")
   out
 }
 

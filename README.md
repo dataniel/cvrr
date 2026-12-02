@@ -268,19 +268,20 @@ Erhvervsstyrelsen issues on request; put them in `.Renviron` as
 `CVR_USERNAME` and `CVR_PASSWORD`.
 
 ```r
-register <- cvr_register_query(postcode = 3900:3999) |>   # ever in Greenland
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register_fetch(postcode = 3900:3999) |>   # ever in Greenland
+  cvr_register()
 
 # the register on the day each accounting year ended
-p <- cvr_register_at(register, xbrl_panel(x))
+p <- xbrl_panel(x) |>
+  cvr_register_join(register)
 ```
 
-The query asks the server only for the fields the tables use, a small
+The fetch asks the server only for the fields the tables use, a small
 part of a company record: the people attached to a company are the
-bulk of it, and are fetched only when `tables` includes `"roles"` or
-`"owners"`. Ownership shares are the lower bound of the band they were
-reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).
+bulk of it, and are fetched only with `people = TRUE`. A pull saved with
+`saveRDS()` is read again with `cvr_register("pull.rds")`. Ownership
+shares are the lower bound of the band they were reported in (5, 10, 15,
+20, 25, 33.33, 50, 66.67, 90 or 100 percent).
 
 ## Using the service well
 
@@ -309,13 +310,12 @@ In the order the route runs.
 
 | Function | Description |
 |----------|-------------|
-| `cvr_register_query()` | Build a query for companies in the register, by CVR number, postcode or legal form |
-| `cvr_register_search()` | Fetch every matching company record, with credentials |
-| `cvr_register_tables()` | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
-| `cvr_register_at()` | The register as it stood on a date, for every company or for each row of a panel |
-| `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
-| `cvr_register_filings()` | One row per company and year: the register at the end of the year, whether an annual report ends in it, and whether one was expected -- the frame of a statistic on the reports |
-| `cvr_missing_filings()` | The companies that should have filed an annual report for a year and did not, with what may explain it |
+| `cvr_register_fetch()` | Fetch every company in the register matching a CVR number, postcode, legal form or year, with credentials |
+| `cvr_register()` | The register as tables -- names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell -- from a fetch or a saved pull |
+| `cvr_register_at()` | Every company as it stood on a date |
+| `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day |
+| `cvr_register_join()` | The register beside each row of a panel or the hits, read on each row's own day and measured over its own accounting period |
+| `cvr_register_filings()` | One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing -- the frame of a statistic on the reports |
 | `cvr_register_roles()`, `cvr_register_owners()` | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |
 
 **Read, and divide up**

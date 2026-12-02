@@ -8,19 +8,19 @@
 cvr_register_roles(
   register,
   year,
-  at = c("end", "start", "during"),
+  when = c("end", "start", "during"),
   body = NULL
 )
 
-cvr_register_owners(register, year, at = c("end", "start", "during"))
+cvr_register_owners(register, year, when = c("end", "start", "during"))
 }
 \arguments{
-\item{register}{A list of tables from \code{\link[=cvr_register_tables]{cvr_register_tables()}}, built with
-\code{tables = "all"} or with \code{"roles"} or \code{"owners"} among the tables.}
+\item{register}{A register from \code{\link[=cvr_register]{cvr_register()}}, of records fetched
+with \code{people = TRUE}.}
 
 \item{year}{The years, such as \code{2024} or \code{2020:2024}.}
 
-\item{at}{Which spells count: those in force at the \code{"end"} of the year
+\item{when}{Which spells count: those in force at the \code{"end"} of the year
 (default), at its \code{"start"}, or on any day \code{"during"} it.}
 
 \item{body}{Optional names of bodies, such as \code{"Bestyrelse"}, matched
@@ -32,7 +32,7 @@ then the columns of the \code{roles} or \code{owners} table, sorted by \code{cvr
 \code{year}.
 }
 \description{
-The \code{roles} and \code{owners} tables of \code{\link[=cvr_register_tables]{cvr_register_tables()}} for given
+The \code{roles} and \code{owners} tables of \code{\link[=cvr_register]{cvr_register()}} for given
 years: the board, the management, the auditors and the owners each
 company had, one row per company, year and person. Pass several years,
 such as \code{2020:2024}, and every year comes in one table, with \code{year}
@@ -50,7 +50,7 @@ and year and joined to those tables on the same two columns.
 
 \section{Which day}{
 
-A year is 1 January to 31 December, as in \code{\link[=cvr_register_years]{cvr_register_years()}}. \code{at}
+A year is 1 January to 31 December, as in \code{\link[=cvr_register_years]{cvr_register_years()}}. \code{when}
 decides which spells count:
 \itemize{
 \item \code{"end"} (default): the ones in force on 31 December -- the board and
@@ -78,7 +78,7 @@ bodies named, matched on \code{body_name} without regard to case.
 \section{Owners}{
 
 \code{share} and \code{voting_share} are the lower bound of the band the owner
-reported in, as in \code{\link[=cvr_register_tables]{cvr_register_tables()}}: \code{0.3333} is at least a third
+reported in, as in \code{\link[=cvr_register]{cvr_register()}}: \code{0.3333} is at least a third
 and less than a half. An owner that is itself a company has its CVR
 number in \code{owner_cvr}. Beneficial owners (\emph{reelle ejere}) have not been
 public since 1 September 2025, so a register fetched after that date has
@@ -90,9 +90,8 @@ reason to, and do not pass the names on casually.
 
 \examples{
 \dontrun{
-register <- cvr_register_query(postcode = 3900:3999, tables = "all") |>
-  cvr_register_search() |>
-  cvr_register_tables("all")
+register <- cvr_register_fetch(postcode = 3900:3999, people = TRUE) |>
+  cvr_register()
 
 # The boards at the end of each year
 board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")
@@ -115,16 +114,15 @@ o[!is.na(o$owner_cvr), c("cvr", "year", "owner_cvr", "share")]
 
 }
 \seealso{
-\code{\link[=cvr_register_tables]{cvr_register_tables()}} for the tables themselves, and
+\code{\link[=cvr_register]{cvr_register()}} for the tables themselves, and
 \code{\link[=cvr_register_years]{cvr_register_years()}} for the companies of a year.
 
 Other cvr_register:
-\code{\link[=cvr_missing_filings]{cvr_missing_filings()}},
+\code{\link[=cvr_register]{cvr_register()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
+\code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
-\code{\link[=cvr_register_query]{cvr_register_query()}},
-\code{\link[=cvr_register_search]{cvr_register_search()}},
-\code{\link[=cvr_register_tables]{cvr_register_tables()}},
+\code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

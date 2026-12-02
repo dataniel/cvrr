@@ -47,7 +47,7 @@ uncertainty about the company continuing; \code{auditor_signed},
 }
 
 Branch of industry is not in a filing, only in the CVR register.
-\code{\link[=cvr_register_at]{cvr_register_at()}} adds it, with the register's legal form and status.
+\code{\link[=cvr_register_join]{cvr_register_join()}} adds it, with the register's legal form and status.
 \itemize{
 \item With \code{prose}: \code{activity}, \code{activity_source}, \code{development},
 \code{development_source}, \code{events_after}, \code{expected_development},
@@ -87,7 +87,7 @@ columns say which answered.
 The taxonomy has a place for it -- \code{IndustrySectorForEconomicActivitiesOfEntity}
 -- and \strong{not one filing of 4,304 uses it}. Nor does any use
 \code{SizeOfReportingEntityBySector}. A company's industry has to come from the
-register instead: \code{\link[=cvr_register_at]{cvr_register_at()}} adds it to a panel as \code{industry_code}
+register instead: \code{\link[=cvr_register_join]{cvr_register_join()}} adds it to a panel as \code{industry_code}
 (DB07) and \code{industry}, as it stood on the day each accounting year ended.
 No column is returned for it here, because a column that is empty
 in every row is worse than an absent one: it invites the reader to conclude
@@ -113,7 +113,7 @@ abbreviations are not: "ApS" as a syllable is a coincidence,
 
 It is a reading of the name, not a reported fact, and it is here because the
 alternative is every caller writing the same regular expression. Where it
-matters, the register is the authority: \code{\link[=cvr_register_at]{cvr_register_at()}} adds its
+matters, the register is the authority: \code{\link[=cvr_register_join]{cvr_register_join()}} adds its
 \code{form_code} and \code{register_form} beside this one.
 }
 

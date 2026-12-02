@@ -1,6 +1,6 @@
 #' The people around a company, year by year
 #'
-#' The `roles` and `owners` tables of [cvr_register_tables()] for given
+#' The `roles` and `owners` tables of [cvr_register()] for given
 #' years: the board, the management, the auditors and the owners each
 #' company had, one row per company, year and person. Pass several years,
 #' such as `2020:2024`, and every year comes in one table, with `year`
@@ -15,7 +15,7 @@
 #' and year and joined to those tables on the same two columns.
 #'
 #' @section Which day:
-#' A year is 1 January to 31 December, as in [cvr_register_years()]. `at`
+#' A year is 1 January to 31 December, as in [cvr_register_years()]. `when`
 #' decides which spells count:
 #'
 #' * `"end"` (default): the ones in force on 31 December -- the board and
@@ -38,7 +38,7 @@
 #'
 #' @section Owners:
 #' `share` and `voting_share` are the lower bound of the band the owner
-#' reported in, as in [cvr_register_tables()]: `0.3333` is at least a third
+#' reported in, as in [cvr_register()]: `0.3333` is at least a third
 #' and less than a half. An owner that is itself a company has its CVR
 #' number in `owner_cvr`. Beneficial owners (*reelle ejere*) have not been
 #' public since 1 September 2025, so a register fetched after that date has
@@ -47,10 +47,10 @@
 #' Both tables name private persons. Fetch and keep them where there is a
 #' reason to, and do not pass the names on casually.
 #'
-#' @param register A list of tables from [cvr_register_tables()], built with
-#'   `tables = "all"` or with `"roles"` or `"owners"` among the tables.
+#' @param register A register from [cvr_register()], of records fetched
+#'   with `people = TRUE`.
 #' @param year The years, such as `2024` or `2020:2024`.
-#' @param at Which spells count: those in force at the `"end"` of the year
+#' @param when Which spells count: those in force at the `"end"` of the year
 #'   (default), at its `"start"`, or on any day `"during"` it.
 #' @param body Optional names of bodies, such as `"Bestyrelse"`, matched
 #'   on `body_name` without regard to case. `NULL` keeps every body.
@@ -61,9 +61,8 @@
 #'
 #' @examples
 #' \dontrun{
-#' register <- cvr_register_query(postcode = 3900:3999, tables = "all") |>
-#'   cvr_register_search() |>
-#'   cvr_register_tables("all")
+#' register <- cvr_register_fetch(postcode = 3900:3999, people = TRUE) |>
+#'   cvr_register()
 #'
 #' # The boards at the end of each year
 #' board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")
@@ -84,12 +83,12 @@
 #' o[!is.na(o$owner_cvr), c("cvr", "year", "owner_cvr", "share")]
 #' }
 #'
-#' @seealso [cvr_register_tables()] for the tables themselves, and
+#' @seealso [cvr_register()] for the tables themselves, and
 #'   [cvr_register_years()] for the companies of a year.
 #' @family cvr_register
 #' @export
 cvr_register_roles <- function(register, year,
-                               at = c("end", "start", "during"),
+                               when = c("end", "start", "during"),
                                body = NULL) {
   r <- .people_table(register, "roles")
   if (!is.null(body)) {
@@ -100,26 +99,24 @@ cvr_register_roles <- function(register, year,
       ))
     r <- r[tolower(r$body_name) %in% tolower(body), ]
   }
-  .spells_in_years(r, .years_arg(year), match.arg(at))
+  .spells_in_years(r, .years_arg(year), match.arg(when))
 }
 
 #' @rdname cvr_register_roles
 #' @export
 cvr_register_owners <- function(register, year,
-                                at = c("end", "start", "during")) {
+                                when = c("end", "start", "during")) {
   o <- .people_table(register, "owners")
-  .spells_in_years(o, .years_arg(year), match.arg(at))
+  .spells_in_years(o, .years_arg(year), match.arg(when))
 }
 
 # The roles or owners table of a register, or a message saying how to get it.
 .people_table <- function(register, table) {
-  if (!is.list(register) || is.data.frame(register) ||
-      !all(names(register) %in% .REGISTER_ALL))
-    cli::cli_abort("{.arg register} must be a list of tables from {.fn cvr_register_tables}.")
+  .check_register(register)
   if (!table %in% names(register))
     cli::cli_abort(c(
       "{.arg register} has no {.field {table}} table.",
-      "i" = "It is not built by default: use {.code cvr_register_tables(x, \"all\")}, and fetch the records with {.code tables = \"all\"} in {.fn cvr_register_query}."
+      "i" = "The people are fetched only when asked for: {.code cvr_register_fetch(..., people = TRUE)}."
     ))
   register[[table]]
 }

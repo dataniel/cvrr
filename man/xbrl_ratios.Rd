@@ -69,7 +69,7 @@ a loss is not a percentage.
 \code{group} names the panel's columns that make companies comparable. The
 default is the accounting class, because that is in every filing. A branch
 of industry is a better comparison and is not in a filing:
-\code{\link[=cvr_register_at]{cvr_register_at()}} adds \code{industry_code} from the register, and that
+\code{\link[=cvr_register_join]{cvr_register_join()}} adds \code{industry_code} from the register, and that
 column, or a coarser one made from it, is named here. For each group and year, the
 median of \code{equity_ratio}, \code{operating_return}, \code{current_ratio} and
 \code{return_on_equity} is added, with each company's percentile rank among
@@ -86,10 +86,8 @@ r <- xbrl_ratios(p)
 r[c("cvr", "period_end", "equity_ratio", "equity_ratio_pct")]
 
 # against the main group of the industry, from the register
-register <- cvr_register_query(cvr = unique(p$cvr), tables = "industries") |>
-  cvr_register_search() |>
-  cvr_register_tables("industries")
-p <- cvr_register_at(register, p)
+register <- cvr_register(cvr_register_fetch(cvr = unique(p$cvr)))
+p <- cvr_register_join(p, register)
 p$industry_group <- substr(p$industry_code, 1, 2)
 r <- xbrl_ratios(p, group = c("class", "industry_group"))
 }
@@ -97,7 +95,7 @@ r <- xbrl_ratios(p, group = c("class", "industry_group"))
 }
 \seealso{
 \code{\link[=xbrl_panel]{xbrl_panel()}}, \code{\link[=xbrl_robustness]{xbrl_robustness()}} for how vulnerable a
-company is, and \code{\link[=cvr_register_at]{cvr_register_at()}} for the industry to compare by.
+company is, and \code{\link[=cvr_register_join]{cvr_register_join()}} for the industry to compare by.
 
 Other taxonomy:
 \code{\link[=add_taxonomy]{add_taxonomy()}},

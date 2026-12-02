@@ -1,22 +1,35 @@
-#' Build a query for companies in the CVR register
+#' Fetch company records from the CVR register
 #'
-#' Constructs the query body used by [cvr_register_search()] to fetch
-#' company records from the CVR register (`cvr-permanent`) in
-#' Erhvervsstyrelsens distribution service. Where [cvr_query()] finds the
-#' annual reports a company has published, this finds the company itself:
-#' its names, addresses, legal form, industry, status and people over time.
+#' Fetches every company in the CVR register (`cvr-permanent`, in
+#' Erhvervsstyrelsens distribution service) that matches the filters given:
+#' its names, addresses, legal form, industry, status, employment and, if
+#' asked for, its people, every one of them with the dates it held. Where
+#' [cvr_query()] finds the annual reports a company has published, this
+#' finds the company itself. [cvr_register()] turns the records into tables.
 #'
-#' The function is pure: it builds a nested list and makes no network call.
+#' The register, unlike the published reports, requires a username and
+#' password, which Erhvervsstyrelsen issues on request. Keep them out of
+#' scripts: put `CVR_USERNAME` and `CVR_PASSWORD` in `.Renviron`
+#' (`usethis::edit_r_environ()`), and the defaults pick them up.
 #'
-#' A company record in the register is large. Most of it is the people
-#' attached to the company and their own names and addresses over time, and
-#' a query that asks for the whole record moves tens of times more data than
-#' the tables in [cvr_register_tables()] use. The query therefore names the
-#' fields it needs (Elasticsearch `_source` filtering), chosen by `tables`,
-#' and the server sends nothing else.
+#' @section Ask only for what is used:
+#' A company record is large, and most of it is the people attached to the
+#' company -- every board member, director and owner, each with their own
+#' names and addresses over time. By default the server is asked for the
+#' fields the tables of [cvr_register()] read and nothing else
+#' (Elasticsearch `_source` filtering), about an eighth of the whole record.
+#' `people = TRUE` fetches the whole record instead: the `roles` and
+#' `owners` tables need it, and a saved pull of whole records can be read
+#' again for any table later.
 #'
-#' @param cvr Optional vector of CVR numbers (8 digits each). Use
-#'   [clean_cvr()] first for numbers with a `DK` prefix, spaces or dashes.
+#' Every matching record is fetched, in batches through the Elasticsearch
+#' scroll API, whatever their number. Each batch is reduced to the company
+#' records as it arrives, so the response envelopes are never held in
+#' memory together.
+#'
+#' @param cvr Optional vector of CVR numbers (8 digits each), any number of
+#'   them. Use [clean_cvr()] first for numbers with a `DK` prefix, spaces or
+#'   dashes.
 #' @param postcode Optional vector of postcodes, e.g. `3900:3999` for
 #'   Greenland.
 #' @param history How `postcode` is matched. `TRUE` (default) matches a
@@ -31,32 +44,315 @@
 #'   year is 1 January to 31 December, the same window [cvr_query()] uses
 #'   for the accounting periods ending in it, so register year 2025 and the
 #'   annual reports of 2025 cover the same companies.
-#' @param tables The tables the records are fetched for; see
-#'   [cvr_register_tables()]. Decides which fields the server sends. `"all"`
-#'   fetches the whole record.
+#' @param people `FALSE` (default) fetches the fields of the company itself;
+#'   `TRUE` fetches whole records, the people attached to the company
+#'   included. See the section above.
+#' @param username,password Credentials for the register.
+#' @param contact Sent as the `User-Agent` header.
+#' @param sleep Seconds to wait between scroll requests.
+#' @param retries,timeout As in [cvr_search()].
 #' @param size Records per scroll request, at most 3000.
+#' @param url The register's search endpoint.
 #'
-#' @return A nested list ready to be serialised as the JSON request body.
-#'   The filters given are combined with AND; with none, the query matches
-#'   the whole register.
+#' @return A list with one company record (`Vrvirksomhed`) per company, named
+#'   by CVR number, of class `cvr_records`. It remembers the day it was
+#'   fetched, the filters and whether the people were fetched, and
+#'   [cvr_register()] reads them from it. Save it with [saveRDS()] to build
+#'   the tables again without a new pull. The filters given are combined with
+#'   AND; with none, the whole register is fetched.
 #'
 #' @examples
-#' # Every company that has had a Greenlandic address, for the default tables
-#' q <- cvr_register_query(postcode = 3900:3999)
-#' str(q, max.level = 2)
+#' \dontrun{
+#' # Every company that has had a Greenlandic address
+#' records <- cvr_register_fetch(postcode = 3900:3999)
+#' register <- cvr_register(records)
 #'
 #' # Named companies, with the people attached to them
-#' cvr_register_query(c("12345678", "87654321"), tables = "roles")
+#' cvr_register_fetch(c("12345678", "87654321"), people = TRUE)
 #'
 #' # Every Greenlandic company registered at some point in 2025
-#' cvr_register_query(postcode = 3900:3999, year = 2025)
+#' cvr_register_fetch(postcode = 3900:3999, year = 2025)
+#' }
 #'
-#' @seealso [cvr_register_search()], [cvr_register_tables()]
+#' @seealso [cvr_register()] for the tables.
 #' @family cvr_register
 #' @export
-cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
-                               form = NULL, year = NULL,
-                               tables = .REGISTER_DEFAULT, size = 2000) {
+cvr_register_fetch <- function(cvr = NULL, postcode = NULL, history = TRUE,
+                               form = NULL, year = NULL, people = FALSE,
+                               username = Sys.getenv("CVR_USERNAME"),
+                               password = Sys.getenv("CVR_PASSWORD"),
+                               contact = "cvrr", sleep = 1, retries = 3,
+                               timeout = 300, size = 2000,
+                               url = "http://distribution.virk.dk/cvr-permanent/virksomhed/_search") {
+  query <- .register_query(cvr = cvr, postcode = postcode, history = history,
+                           form = form, year = year, people = people,
+                           size = size)
+  for (a in c("username", "password", "contact")) {
+    v <- get(a)
+    if (!is.character(v) || length(v) != 1 || is.na(v) || !nzchar(v))
+      cli::cli_abort(c(
+        "{.arg {a}} must be a single non-empty string.",
+        "i" = if (a != "contact")
+          "Set {.envvar CVR_USERNAME} and {.envvar CVR_PASSWORD} in {.file .Renviron}, or pass them here."
+      ))
+  }
+
+  userpwd <- paste0(username, ":", password)
+  post <- function(u, body)
+    .cvr_post(u, body, contact, retries, timeout, userpwd = userpwd)
+
+  t0 <- Sys.time()
+  s <- .cvr_scroll(
+    url, query, post,
+    clear = function(id)
+      .cvr_clear_scroll(url, id, contact, timeout, userpwd = userpwd),
+    sleep = sleep, keep = .register_records, label = "companies"
+  )
+  out <- s$hits
+  if (length(out))
+    names(out) <- vapply(out, function(r) .chr1(r[["cvrNummer"]]), "")
+
+  elapsed <- .format_elapsed(Sys.time() - t0)
+  cli::cli_alert_success(
+    "Fetched {length(out)} compan{?y/ies} from the CVR register in {s$requests} request{?s} ({elapsed})."
+  )
+  structure(out, class = "cvr_records", fetched = Sys.Date(),
+            filter = .register_filter(cvr, postcode, history, form, year),
+            people = people)
+}
+
+#' The CVR register as tables
+#'
+#' Builds the register from company records: one table per kind of
+#' information, one row per spell -- a name, an address or a legal form, from
+#' the date it took effect to the date it ended. The records can come
+#' straight from [cvr_register_fetch()], or from a pull saved earlier, as an
+#' `.rds` file or already read.
+#'
+#' Every table opens with `cvr`, and `valid_from` and `valid_to` close it.
+#' `valid_to` is `NA` while the spell is still running.
+#'
+#' * `names`: `name`.
+#' * `lifespans`: the periods the company existed. The register can hold
+#'   overlapping or back-to-back periods for one company; they are merged,
+#'   so two spells are separated by at least one day without the company.
+#'   `spell` numbers them.
+#' * `addresses`: `country`, `postcode`, `city` and `municipality`.
+#' * `forms`: legal form, `form_code` and `form`.
+#' * `industries`: main industry, `industry_code` (DB07) and `industry`.
+#' * `statuses`: `status`, e.g. `NORMAL` or `OPHOERT`.
+#' * `employment`: annual employment, one row per `year`, with `employees`
+#'   and `fte` (full-time equivalents) and the interval codes the register
+#'   gives where the exact numbers are confidential.
+#' * `roles`: the people and companies attached to the company -- board,
+#'   management, founders, auditors, owners -- one row per role and spell,
+#'   with the participant's `unit_number` (enhedsnummer, the register's
+#'   own key for a person), `participant_type`, latest `participant_name`,
+#'   the `body` it sits in and its `role`. Only when the people were
+#'   fetched; see [cvr_register_roles()].
+#' * `owners`: who owns the company, and how much, one row per owner and
+#'   spell in which neither share changed. `owner_register` is the name of
+#'   the register the owner is in, as the register writes it:
+#'   `EJERREGISTER` for the legal owners. `share` is the ownership share
+#'   and `voting_share` the share of the votes, as fractions between 0 and
+#'   1. An owner that is itself a company has its CVR number in
+#'   `owner_cvr`, which is how a chain of ownership is followed. Only when
+#'   the people were fetched; see [cvr_register_owners()].
+#'
+#' @section Shares and beneficial owners:
+#' Shares are reported to the register in bands, not exactly, and the
+#' register holds the lower bound of the band: `0.3333` is a share of at
+#' least a third and less than a half. The bands are 5, 10, 15, 20, 25,
+#' 33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
+#' therefore a lower bound too. An owner below 5 percent need not be
+#' registered, and only some companies register them.
+#'
+#' Beneficial owners (*reelle ejere*) have not been public since 1
+#' September 2025 (lov nr. 988 af 30. juni 2025); the register gives them
+#' only to authorities and to users with a contract for that access. With
+#' an ordinary access, expect the legal owners and no beneficial ones, and
+#' expect older pulls to differ from newer ones in this.
+#'
+#' @section Saved pulls:
+#' Any list of company records the register has sent can be read: the
+#' records from [cvr_register_fetch()], records saved by an earlier version
+#' of the package, records fetched whole without `_source` filtering, and
+#' hits still in their Elasticsearch envelope. `roles` and `owners` are built
+#' when the records hold the people: when they were fetched with
+#' `people = TRUE`, or, for records saved without that note, when any record
+#' has its `deltagerRelation`.
+#'
+#' A list of tables saved by an earlier version of the package is taken as
+#' it is.
+#'
+#' The day the records were fetched is kept with the register. Records from
+#' [cvr_register_fetch()] carry it; for a file without it, the day the file
+#' was last modified is used. Give `fetched` where neither is right.
+#'
+#' @param x Company records from [cvr_register_fetch()], the path of an
+#'   `.rds` file holding saved records, or a list of tables saved earlier.
+#' @param fetched The day the records were fetched, if not the one they
+#'   carry; see the section above.
+#'
+#' @return A named list of tibbles of class `cvr_register`. It prints as a
+#'   summary, and every table is at hand as `register$names` and so on.
+#'   [cvr_register_at()], [cvr_register_years()], [cvr_register_join()],
+#'   [cvr_register_filings()], [cvr_register_roles()] and
+#'   [cvr_register_owners()] read it.
+#'
+#' @examples
+#' \dontrun{
+#' register <- cvr_register_fetch(postcode = 3900:3999) |>
+#'   cvr_register()
+#' register
+#' register$industries
+#'
+#' # A pull saved earlier
+#' register <- cvr_register("data/all_vks_02.rds")
+#' }
+#'
+#' @seealso [cvr_register_fetch()] for the records.
+#' @family cvr_register
+#' @export
+cvr_register <- function(x, fetched = NULL) {
+  file <- NULL
+  if (is.character(x) && length(x) == 1 && !is.na(x)) {
+    if (!file.exists(x))
+      cli::cli_abort("There is no file {.file {x}}.")
+    file <- x
+    x <- readRDS(file)
+  }
+  if (!is.list(x) || is.data.frame(x))
+    cli::cli_abort(
+      "{.arg x} must be company records from {.fn cvr_register_fetch}, or the path of an {.file .rds} file holding them.")
+
+  if (is.null(fetched)) {
+    fetched <- attr(x, "fetched")
+    if (is.null(fetched) && !is.null(file))
+      fetched <- as.Date(file.mtime(file))
+  }
+  fetched <- if (is.null(fetched)) as.Date(NA) else .parse_date(fetched, "fetched")
+  filter <- attr(x, "filter")
+
+  if (.is_tables(x)) {
+    tables <- lapply(unclass(x), tibble::as_tibble)
+  } else {
+    people <- attr(x, "people")
+    x <- unclass(x)
+    # Records straight from a hit still wear the envelope; accept them too.
+    if (length(x) && !is.null(x[[1]][["_source"]])) x <- .register_records(x)
+    if (is.null(people))
+      people <- any(vapply(x, function(r) !is.null(r[["deltagerRelation"]]), NA))
+    tables <- .register_tables(
+      x, if (isTRUE(people)) .REGISTER_ALL else .REGISTER_DEFAULT)
+  }
+  .new_register(tables, fetched, filter)
+}
+
+#' @export
+print.cvr_register <- function(x, ...) {
+  n <- length(unique(unlist(lapply(unclass(x), `[[`, "cvr"), use.names = FALSE)))
+  fetched <- attr(x, "fetched")
+  cat("<cvr_register> ", format(n, big.mark = ","), " compan",
+      if (n == 1) "y" else "ies",
+      if (length(fetched) && !is.na(fetched))
+        paste0(", fetched ", format(fetched)),
+      "\n", sep = "")
+  f <- .describe_filter(attr(x, "filter"))
+  if (length(f)) cat("Selected by ", paste(f, collapse = "; "), "\n", sep = "")
+  if (length(x)) {
+    rows <- vapply(unclass(x), nrow, 1L)
+    cat(sprintf("  %-11s %s rows\n", names(x),
+                format(rows, big.mark = ",")), sep = "")
+  }
+  invisible(x)
+}
+
+#' @export
+print.cvr_records <- function(x, ...) {
+  fetched <- attr(x, "fetched")
+  cat("<cvr_records> ", format(length(x), big.mark = ","), " company record",
+      if (length(x) != 1) "s",
+      if (length(fetched) && !is.na(fetched))
+        paste0(", fetched ", format(fetched)),
+      if (isTRUE(attr(x, "people"))) ", whole records with the people"
+      else if (isFALSE(attr(x, "people"))) ", without the people",
+      "\n", sep = "")
+  f <- .describe_filter(attr(x, "filter"))
+  if (length(f)) cat("Selected by ", paste(f, collapse = "; "), "\n", sep = "")
+  cat("Build the tables with cvr_register().\n")
+  invisible(x)
+}
+
+#' @export
+`[.cvr_register` <- function(x, i) {
+  .new_register(unclass(x)[i], attr(x, "fetched"), attr(x, "filter"))
+}
+
+.new_register <- function(tables, fetched = as.Date(NA), filter = NULL) {
+  structure(tables, class = "cvr_register", fetched = fetched, filter = filter)
+}
+
+# A list of tables rather than of records: every element a data frame, named
+# after a table. Records are named by CVR number, so the two never meet.
+.is_tables <- function(x) {
+  length(x) > 0 && !is.null(names(x)) && all(names(x) %in% .REGISTER_ALL) &&
+    all(vapply(x, is.data.frame, NA))
+}
+
+# A register as the reading functions take it: the object from
+# cvr_register(), or a plain list of its tables, such as one saved by an
+# earlier version.
+.check_register <- function(register) {
+  if (!is.list(register) || is.data.frame(register) || !length(register) ||
+      is.null(names(register)) || !all(names(register) %in% .REGISTER_ALL))
+    cli::cli_abort(c(
+      "{.arg register} must be a register from {.fn cvr_register}.",
+      "i" = "Pass the whole register, not one table from it."
+    ))
+  invisible(register)
+}
+
+# The filters of a fetch, kept with the records so the register can say what
+# it holds.
+.register_filter <- function(cvr, postcode, history, form, year) {
+  f <- list(cvr = if (!is.null(cvr)) unique(as.character(cvr)),
+            postcode = if (!is.null(postcode)) .whole_numbers(postcode, "postcode"),
+            history = history,
+            form = if (!is.null(form)) .whole_numbers(form, "form"),
+            year = if (!is.null(year)) .years_arg(year))
+  f[!vapply(f, is.null, NA)]
+}
+
+.describe_filter <- function(f) {
+  if (!length(f)) return(character())
+  c(if (length(f$cvr))
+      paste(format(length(f$cvr), big.mark = ","),
+            if (length(f$cvr) == 1) "CVR number" else "CVR numbers"),
+    if (length(f$postcode))
+      paste0("postcode ", .ranges(f$postcode),
+             if (isFALSE(f$history)) " (latest address)" else " (at any time)"),
+    if (length(f$form))
+      paste0("legal form ", .ranges(f$form), " (latest)"),
+    if (length(f$year))
+      paste0("registered in ", .ranges(f$year)))
+}
+
+# Whole numbers as runs: 3900:3999 is "3900-3999", c(60, 80) is "60, 80".
+.ranges <- function(x) {
+  x <- sort(unique(x))
+  run <- cumsum(c(TRUE, diff(x) != 1))
+  paste(vapply(split(x, run), function(r)
+    if (length(r) == 1) as.character(r) else paste0(r[1], "-", r[length(r)]),
+    ""), collapse = ", ")
+}
+
+# The query body for the register: the filters combined with AND, and the
+# fields the tables read unless the whole record is asked for. Pure; no
+# network.
+.register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
+                            form = NULL, year = NULL, people = FALSE,
+                            size = 2000) {
   filters <- list()
 
   if (!is.null(cvr)) {
@@ -101,6 +397,9 @@ cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
   if (!is.null(year))
     filters <- c(filters, list(.year_filter(.years_arg(year))))
 
+  if (!isTRUE(people) && !isFALSE(people))
+    cli::cli_abort("{.arg people} must be `TRUE` or `FALSE`.")
+
   if (!is.numeric(size) || length(size) != 1 || is.na(size) ||
       size < 1 || size > 3000)
     cli::cli_abort("{.arg size} must be a single number between 1 and 3000, the most the service returns at once.")
@@ -115,181 +414,21 @@ cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
             else list(match_all = structure(list(), names = character())),
     size = as.integer(size)
   )
-  src <- .register_source(tables)
-  if (!is.null(src)) q[["_source"]] <- I(src)
+  if (!people) q[["_source"]] <- I(.register_source(.REGISTER_DEFAULT))
   q
 }
 
-#' Fetch company records from the CVR register
-#'
-#' Sends a query from [cvr_register_query()] to the CVR register in
-#' Erhvervsstyrelsens distribution service and returns every matching
-#' company record. The register, unlike the published reports, requires a
-#' username and password, which Erhvervsstyrelsen issues on request.
-#'
-#' Every matching record is fetched, in batches through the Elasticsearch
-#' scroll API, whatever their number. Each batch is reduced to the company
-#' records as it arrives, so the response envelopes are never held in
-#' memory together.
-#'
-#' Credentials are best kept out of scripts: put `CVR_USERNAME` and
-#' `CVR_PASSWORD` in `.Renviron` (`usethis::edit_r_environ()`), and the
-#' defaults pick them up.
-#'
-#' @param query A query list, typically from [cvr_register_query()].
-#' @param username,password Credentials for the register.
-#' @param contact Sent as the `User-Agent` header.
-#' @param sleep Seconds to wait between scroll requests.
-#' @param retries,timeout As in [cvr_search()].
-#' @param url The register's search endpoint.
-#'
-#' @return A list with one element per company, named by CVR number. Each
-#'   element is the company record (`Vrvirksomhed`) as the register holds
-#'   it, cut to the fields the query asked for. Saved with [saveRDS()] it
-#'   can be read again and passed to [cvr_register_tables()] without a new
-#'   pull.
-#'
-#' @examples
-#' \dontrun{
-#' greenland <- cvr_register_query(postcode = 3900:3999) |>
-#'   cvr_register_search()
-#'
-#' register <- cvr_register_tables(greenland)
-#' }
-#'
-#' @seealso [cvr_register_query()], [cvr_register_tables()]
-#' @family cvr_register
-#' @export
-cvr_register_search <- function(query,
-                                username = Sys.getenv("CVR_USERNAME"),
-                                password = Sys.getenv("CVR_PASSWORD"),
-                                contact = "cvrr", sleep = 1, retries = 3,
-                                timeout = 300,
-                                url = "http://distribution.virk.dk/cvr-permanent/virksomhed/_search") {
-  for (a in c("username", "password", "contact")) {
-    v <- get(a)
-    if (!is.character(v) || length(v) != 1 || is.na(v) || !nzchar(v))
-      cli::cli_abort(c(
-        "{.arg {a}} must be a single non-empty string.",
-        "i" = if (a != "contact")
-          "Set {.envvar CVR_USERNAME} and {.envvar CVR_PASSWORD} in {.file .Renviron}, or pass them here."
-      ))
-  }
-  if (!is.list(query) || is.null(query$query))
-    cli::cli_abort("{.arg query} must be a query list, e.g. from {.fn cvr_register_query}.")
-  if (is.null(query$size)) query$size <- 2000L
-
-  userpwd <- paste0(username, ":", password)
-  post <- function(u, body)
-    .cvr_post(u, body, contact, retries, timeout, userpwd = userpwd)
-
-  t0 <- Sys.time()
-  s <- .cvr_scroll(
-    url, query, post,
-    clear = function(id)
-      .cvr_clear_scroll(url, id, contact, timeout, userpwd = userpwd),
-    sleep = sleep, keep = .register_records, label = "companies"
-  )
-  out <- s$hits
-  if (length(out))
-    names(out) <- vapply(out, function(r) .chr1(r[["cvrNummer"]]), "")
-
-  elapsed <- .format_elapsed(Sys.time() - t0)
-  cli::cli_alert_success(
-    "Fetched {length(out)} compan{?y/ies} from the CVR register in {s$requests} request{?s} ({elapsed})."
-  )
-  out
-}
-
-#' Tables from CVR register records
-#'
-#' Turns company records from [cvr_register_search()] into tables, one row
-#' per spell: a name, an address or a legal form, from the date it took
-#' effect to the date it ended. Each table opens with `cvr`, and
-#' `valid_from` and `valid_to` close it. `valid_to` is `NA` while the spell
-#' is still running.
-#'
-#' * `names`: `name`.
-#' * `lifespans`: the periods the company existed. The register can hold
-#'   overlapping or back-to-back periods for one company; they are merged,
-#'   so two spells are separated by at least one day without the company.
-#'   `spell` numbers them.
-#' * `addresses`: `country`, `postcode`, `city` and `municipality`.
-#' * `forms`: legal form, `form_code` and `form`.
-#' * `industries`: main industry, `industry_code` (DB07) and `industry`.
-#' * `statuses`: `status`, e.g. `NORMAL` or `OPHOERT`.
-#' * `employment`: annual employment, one row per `year`, with `employees`
-#'   and `fte` (full-time equivalents) and the interval codes the register
-#'   gives where the exact numbers are confidential.
-#' * `roles`: the people and companies attached to the company -- board,
-#'   management, founders, auditors, owners -- one row per role and spell,
-#'   with the participant's `unit_number` (enhedsnummer, the register's
-#'   own key for a person), `participant_type`, latest `participant_name`,
-#'   the `body` it sits in and its `role`. Not fetched by default: it is by
-#'   far the largest part of a record.
-#' * `owners`: who owns the company, and how much, one row per owner and
-#'   spell in which neither share changed. `owner_register` is the name of
-#'   the register the owner is in, as the register writes it:
-#'   `EJERREGISTER` for the legal owners. `share` is the ownership share
-#'   and `voting_share` the share of the votes, as fractions between 0 and
-#'   1. An owner that is itself a company has its CVR number in
-#'   `owner_cvr`, which is how a chain of ownership is followed. Not
-#'   fetched by default, for the same reason as `roles`.
-#'
-#' Shares are reported to the register in bands, not exactly, and the
-#' register holds the lower bound of the band: `0.3333` is a share of at
-#' least a third and less than a half. The bands are 5, 10, 15, 20, 25,
-#' 33.33, 50, 66.67, 90 and 100 percent. A sum of shares across owners is
-#' therefore a lower bound too. An owner below 5 percent need not be
-#' registered, and only some companies register them.
-#'
-#' Beneficial owners (*reelle ejere*) have not been public since 1
-#' September 2025 (lov nr. 988 af 30. juni 2025); the register gives them
-#' only to authorities and to users with a contract for that access. With
-#' an ordinary access, expect the legal owners and no beneficial ones, and
-#' expect older pulls to differ from newer ones in this.
-#'
-#' The records can be ones saved from an earlier pull, including records
-#' fetched in full without `_source` filtering.
-#'
-#' @param x A list of company records from [cvr_register_search()].
-#' @param tables Which tables to build. Defaults to every table but
-#'   `roles` and `owners`.
-#'
-#' @return A named list of tibbles.
-#'
-#' @examples
-#' \dontrun{
-#' register <- cvr_register_query(postcode = 3900:3999) |>
-#'   cvr_register_search() |>
-#'   cvr_register_tables()
-#'
-#' register$industries
-#' }
-#'
-#' @seealso [cvr_register_query()], [cvr_register_search()]
-#' @family cvr_register
-#' @export
-cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
-  if (!is.list(x))
-    cli::cli_abort("{.arg x} must be a list of company records from {.fn cvr_register_search}.")
+# The tables named, built from records without their envelope.
+.register_tables <- function(x, tables = .REGISTER_DEFAULT) {
   tables <- .register_tables_arg(tables)
-
-  # Records straight from a hit still wear the envelope; accept them too.
-  if (length(x) && !is.null(x[[1]][["_source"]])) x <- .register_records(x)
-
   cvr <- vapply(x, function(r) .chr1(r[["cvrNummer"]]), "")
   if (anyNA(cvr) && !is.null(names(x)))
     cvr[is.na(cvr)] <- names(x)[is.na(cvr)]
 
-  out <- lapply(tables, function(t) {
-    d <- .REGISTER_BUILD[[t]](x, cvr)
-    tibble::as_tibble(d)
-  })
+  out <- lapply(tables, function(t) tibble::as_tibble(.REGISTER_BUILD[[t]](x, cvr)))
   names(out) <- tables
   out
 }
-
 
 # ---- what each table reads -------------------------------------------------
 
@@ -574,167 +713,6 @@ cvr_register_tables <- function(x, tables = .REGISTER_DEFAULT) {
   unique(as.integer(y))
 }
 
-#' The register as it stood on a date
-#'
-#' Reads the tables from [cvr_register_tables()] at given dates: the name,
-#' address, legal form, industry and status in force, whether the company
-#' existed, and its employment that year. It is how the register meets the
-#' accounts -- a panel from [xbrl_panel()] has a `cvr` and a `period_end` on
-#' every row, and the register is read as it stood on that day.
-#'
-#' A spell is in force on a date when it began on or before it and has not
-#' ended before it. Where the register holds two spells of the same kind
-#' that both cover the date, the one that began last wins. Employment is
-#' matched by calendar year: the year of the date.
-#'
-#' Roles and owners are not read: a company has many people at once, and
-#' they belong in tables of their own, not in a column.
-#'
-#' @param register A list of tables from [cvr_register_tables()]. Only the
-#'   tables in it are read, so a register built with `tables = "industries"`
-#'   adds only the industry.
-#' @param at Either a single date, for a snapshot of every company in the
-#'   register, or a data frame with a `cvr` column and a date column, such as
-#'   a panel.
-#' @param date The name of the date column in `at`, when `at` is a data
-#'   frame.
-#'
-#' @return With a data frame, `at` with the register's columns added, row for
-#'   row and in the same order. A column whose name `at` already uses -- a
-#'   panel has its own `name` and `form` -- is added with a `register_`
-#'   prefix. With a single date, a tibble with one row per company: `cvr`,
-#'   `date`, and the same columns. Where no spell covers a date, the columns
-#'   are `NA`; `alive` is `FALSE`.
-#'
-#' @examples
-#' \dontrun{
-#' register <- cvr_register_query(postcode = 3900:3999) |>
-#'   cvr_register_search() |>
-#'   cvr_register_tables()
-#'
-#' # Every company as it stood at the end of 2023
-#' cvr_register_at(register, "2023-12-31")
-#'
-#' # The register on the day each accounting year ended
-#' p <- xbrl_panel(read_xbrl("materiale/xbrl"))
-#' p <- cvr_register_at(register, p)
-#' table(p$industry_code, p$alive)
-#' }
-#'
-#' @seealso [cvr_register_tables()], [xbrl_panel()]
-#' @family cvr_register
-#' @export
-cvr_register_at <- function(register, at, date = "period_end") {
-  if (!is.list(register) || is.data.frame(register) ||
-      !length(register) || !all(names(register) %in% .REGISTER_ALL))
-    cli::cli_abort(c(
-      "{.arg register} must be a list of tables from {.fn cvr_register_tables}.",
-      "i" = "Pass the whole list, not one table from it."
-    ))
-
-  snapshot <- !is.data.frame(at)
-  if (snapshot) {
-    if (length(at) != 1)
-      cli::cli_abort(c(
-        "{.arg at} must be a single date or a data frame.",
-        "i" = "For one date per company, pass a data frame with {.field cvr} and a date column."
-      ))
-    d <- .parse_date(at, "at")
-    cvr <- sort(unique(unlist(lapply(register, `[[`, "cvr"), use.names = FALSE)))
-    when <- rep(d, length(cvr))
-  } else {
-    if (!is.character(date) || length(date) != 1)
-      cli::cli_abort("{.arg date} must be a single column name.")
-    missing_cols <- setdiff(c("cvr", date), names(at))
-    if (length(missing_cols))
-      cli::cli_abort(c(
-        "{.arg at} has no {cli::qty(length(missing_cols))}column{?s} {.field {missing_cols}}.",
-        "i" = if (date %in% missing_cols)
-          "Name the date column with {.arg date}."
-      ))
-    cvr <- clean_cvr(at$cvr)
-    when <- tryCatch(as.Date(at[[date]]), error = function(e)
-      cli::cli_abort("Column {.field {date}} of {.arg at} must hold dates."))
-  }
-  cols <- .register_state(register, cvr, as.numeric(when))
-
-  if (snapshot)
-    return(tibble::as_tibble(c(list(cvr = cvr, date = when), cols)))
-  .add_columns(at, cols)
-}
-
-# The register's columns for each (cvr, day): the spell in force from each
-# table, `alive` from the life spans, employment by the day's year.
-.register_state <- function(register, cvr, day) {
-  cols <- list()
-  for (t in intersect(names(register), setdiff(.REGISTER_ALL, .REGISTER_PEOPLE))) {
-    tab <- register[[t]]
-    if (t == "employment") {
-      i <- .match_year(tab, cvr, day)
-      for (v in c("employees", "fte", "employees_interval", "fte_interval"))
-        cols[[v]] <- tab[[v]][i]
-      next
-    }
-    i <- .spell_at(tab, cvr, day)
-    if (t == "lifespans") {
-      cols$alive <- !is.na(i)
-      cols$alive[is.na(day)] <- NA
-      next
-    }
-    for (v in setdiff(names(tab), c("cvr", "valid_from", "valid_to")))
-      cols[[v]] <- tab[[v]][i]
-  }
-  cols
-}
-
-# Add columns to a data frame of the user's, row for row. A name it already
-# uses gets a register_ prefix rather than replacing its column.
-.add_columns <- function(at, cols) {
-  for (v in names(cols)) {
-    nm <- if (v %in% names(at)) paste0("register_", v) else v
-    at[[nm]] <- cols[[v]]
-  }
-  at
-}
-
-# For each (cvr, day), the row of `tab` whose spell covers the day; NA where
-# none does. An interval join: every spell is an interval, every query a
-# point, and foverlaps() finds them all in one sorted pass. Keyed by start,
-# the last match is the spell that began last.
-.spell_at <- function(tab, cvr, day) {
-  out <- rep(NA_integer_, length(cvr))
-  s <- as.numeric(tab$valid_from)
-  e <- as.numeric(tab$valid_to)
-  s[is.na(s)] <- -1e7                   # no start: in force from the start
-  e[is.na(e)] <- 1e7                    # no end: still in force
-  keep <- which(s <= e)                 # an end before its start is no spell
-  q <- which(!is.na(cvr) & !is.na(day))
-  if (!length(keep) || !length(q)) return(out)
-
-  y <- data.table::data.table(cvr = as.character(tab$cvr[keep]),
-                              s = s[keep], e = e[keep], row = keep)
-  data.table::setkeyv(y, c("cvr", "s", "e"))
-  x <- data.table::data.table(cvr = cvr[q], s = day[q], e = day[q])
-  hit <- data.table::foverlaps(x, y, by.x = c("cvr", "s", "e"),
-                               type = "within", mult = "last",
-                               which = TRUE, nomatch = NA)
-  out[q] <- y$row[hit]
-  out
-}
-
-# For each (cvr, day), the employment row of that calendar year. The key is a
-# number, cvr * 10000 + year: building 200,000 year strings with format() and
-# paste() took three seconds, the arithmetic takes none.
-.match_year <- function(tab, cvr, day) {
-  year <- as.POSIXlt(as.Date(day))$year + 1900
-  key <- suppressWarnings(as.numeric(tab$cvr)) * 1e4 + tab$year
-  # a year reported twice: the later row
-  last <- length(key) + 1L - match(key, rev(key))
-  i <- last[match(suppressWarnings(as.numeric(cvr)) * 1e4 + year, key,
-                  incomparables = NA)]
-  i
-}
-
 # deltagerRelation again, now for the owners: an organisation whose members
 # carry EJERANDEL_PROCENT (the ownership share) or
 # EJERANDEL_STEMMERET_PROCENT (the voting share). Each value holds for a
@@ -887,246 +865,6 @@ cvr_register_at <- function(register, at, date = "period_end") {
     start <- start[first]; end <- end[last]
   }
   list(a = va, b = vb, from = start, to = end)
-}
-
-#' Companies registered in a year
-#'
-#' The register for a year: every company that was registered at some
-#' point in it, or the ones registered on its first or its last day, one row
-#' per company and year. Each row says when in the year the company existed,
-#' whether it was there all year, whether it was founded or ceased in it, and
-#' how the register stood for it.
-#'
-#' @section The year:
-#' A year is 1 January to 31 December. That is the window [cvr_query()]
-#' uses for the annual reports of a year -- the accounting periods that end
-#' in it -- and the year every function after it reads from `period_end`.
-#' So `year = 2025` here and the reports of 2025 belong to the same year.
-#'
-#' @section Which companies:
-#' `at` decides who is counted and on which day the register is read:
-#'
-#' * `"during"` (default): every company registered on at least one day of
-#'   the year -- the population for business demography, where a company
-#'   founded in May and one closed in March both count. The register is
-#'   read on the last day of the year the company existed.
-#' * `"start"`: the companies registered on 1 January (*primo*), read on
-#'   that day.
-#' * `"end"`: the companies registered on 31 December (*ultimo*), read on
-#'   that day.
-#'
-#' @section Beside the accounts:
-#' For a statistic built on the annual reports, the population is the
-#' companies that filed, not the register. Pass the filings instead of
-#' years -- a panel from [xbrl_panel()], or the hits from [cvr_hits()] -- and
-#' each row is measured over its own accounting period, which need not be a
-#' calendar year: one from 1 July 2024 to 30 June 2025 is a report of 2025,
-#' and "all year" means all of that period. `at` then decides the day the
-#' register is read: the last day of the period the company existed, the
-#' period's first, or its last. No row is dropped; `registered` says
-#' whether the company was registered on the days `at` asks for.
-#'
-#' A company is registered while one of its life spans runs (the
-#' `lifespans` table of [cvr_register_tables()]). The register is read as in
-#' [cvr_register_at()].
-#'
-#' @param register A list of tables from [cvr_register_tables()], with
-#'   `lifespans` among them.
-#' @param year Either years, such as `2025` or `2015:2024`, or a data frame
-#'   of filings with a CVR number and an accounting period on each row.
-#' @param at Which companies, and the day the register is read: `"during"`,
-#'   `"start"` or `"end"` of the year. See the sections above.
-#' @param cvr,start,end The columns of `year` holding the CVR number and
-#'   the period, when it is a data frame. By default the first of `cvr` and
-#'   `cvrnummer`, of `period_start` and `startdato`, and of `period_end`
-#'   and `slutdato` that it has -- the names in a panel and in the hits.
-#'
-#' @return With years, a tibble with one row per company and year: `cvr`,
-#'   `year`, then
-#'   * `first_day`, `last_day`: the first and the last day of the year the
-#'     company was registered,
-#'   * `days`: the number of days it was registered,
-#'   * `active_all_year`: registered every day of the year,
-#'   * `new`: founded in the year -- its first life span began in it,
-#'   * `ceased`: registered in the year, and not on its last day,
-#'
-#'   and the register's columns, as in [cvr_register_at()]. With a data
-#'   frame, the data frame with `registered` and the same columns added, row
-#'   for row, each measured over the row's own period. A row whose company
-#'   was not registered on the days `at` asks for has `registered` `FALSE`
-#'   and the register's columns `NA`; `days` 0 says it was not registered in
-#'   the period at all.
-#'
-#' @examples
-#' \dontrun{
-#' register <- cvr_register_query(postcode = 3900:3999, year = 2025) |>
-#'   cvr_register_search() |>
-#'   cvr_register_tables()
-#'
-#' y <- cvr_register_years(register, year = 2025)
-#' table(new = y$new, ceased = y$ceased)
-#'
-#' # The register at the start and at the end of the year
-#' nrow(cvr_register_years(register, 2025, at = "start"))
-#' nrow(cvr_register_years(register, 2025, at = "end"))
-#'
-#' # The companies that filed for 2025, over their own accounting years
-#' hits <- cvr_query(greenland_cvrs, "2025-01-01", "2025-12-31") |>
-#'   cvr_search(contact = "you@example.com") |>
-#'   cvr_hits()
-#' f <- cvr_register_years(register, hits[!duplicated(hits[c("cvrnummer", "slutdato")]), ])
-#' table(f$registered, f$industry_code)
-#' }
-#'
-#' @seealso [cvr_register_at()] for one date, and the `year` of
-#'   [cvr_register_query()] to fetch only the companies of a year.
-#' @family cvr_register
-#' @export
-cvr_register_years <- function(register, year, at = c("during", "start", "end"),
-                               cvr = NULL, start = NULL, end = NULL) {
-  if (!is.list(register) || is.data.frame(register) ||
-      !all(names(register) %in% .REGISTER_ALL))
-    cli::cli_abort("{.arg register} must be a list of tables from {.fn cvr_register_tables}.")
-  if (!"lifespans" %in% names(register))
-    cli::cli_abort(c(
-      "{.arg register} has no {.field lifespans} table.",
-      "i" = "Whether a company was registered is read from its life spans; build the tables with {.arg tables} including {.val lifespans}."
-    ))
-  at <- match.arg(at)
-  L <- register$lifespans
-  state <- register[setdiff(names(register), "lifespans")]
-
-  if (is.data.frame(year)) {
-    cvr   <- .pick_col(year, cvr, c("cvr", "cvrnummer"), "cvr")
-    start <- .pick_col(year, start, c("period_start", "startdato"), "start")
-    end   <- .pick_col(year, end, c("period_end", "slutdato"), "end")
-    id <- clean_cvr(year[[cvr]])
-    S <- as.numeric(.as_day(year[[start]], start))
-    E <- as.numeric(.as_day(year[[end]], end))
-    a <- .activity(L, id, S, E)
-    registered <- switch(at,
-      during = a$days > 0,
-      start  = a$days > 0 & as.numeric(a$first_day) == S,
-      end    = a$days > 0 & as.numeric(a$last_day) == E)
-    day <- switch(at,
-      during = as.numeric(a$last_day),
-      start = S, end = E)
-    # The register describes the company on a day it was registered; a name
-    # or an address that outlived the company is not read.
-    day[!registered %in% TRUE] <- NA
-    cols <- c(list(registered = registered), a, .register_state(state, id, day))
-    return(.add_columns(year, cols))
-  }
-
-  years <- .years_arg(year)
-  ids <- sort(unique(as.character(L$cvr)))
-  jan <- as.numeric(as.Date(sprintf("%d-01-01", years)))
-  dec <- as.numeric(as.Date(sprintf("%d-12-31", years)))
-  n <- length(ids)
-  id <- rep(ids, each = length(years))
-  y <- rep(years, n)
-  S <- rep(jan, n)
-  E <- rep(dec, n)
-  a <- .activity(L, id, S, E)
-
-  k <- switch(at,
-    during = which(a$days > 0),
-    start  = which(a$days > 0 & as.numeric(a$first_day) == S),
-    end    = which(a$days > 0 & as.numeric(a$last_day) == E))
-  a <- lapply(a, `[`, k)
-  day <- switch(at,
-    during = as.numeric(a$last_day),
-    start = S[k], end = E[k])
-  tibble::as_tibble(c(list(cvr = id[k], year = y[k]), a,
-                      .register_state(state, id[k], day)))
-}
-
-# The column of `d` to use: the one named, or the first of `candidates` it
-# has. `of` is the argument `d` was passed as, for the messages.
-.pick_col <- function(d, given, candidates, arg, of = "year") {
-  if (!is.null(given)) {
-    if (!is.character(given) || length(given) != 1 || !given %in% names(d))
-      cli::cli_abort("{.arg {arg}} must name a column of {.arg {of}}.")
-    return(given)
-  }
-  hit <- intersect(candidates, names(d))
-  if (!length(hit))
-    cli::cli_abort(c(
-      "{.arg {of}} has none of the columns {.field {candidates}}.",
-      "i" = "Name the column with {.arg {arg}}."
-    ))
-  hit[[1]]
-}
-
-# Dates from a column: Date, or text that starts "YYYY-MM-DD", as the hits'
-# dates do ("2024-12-31T00:00:00.000Z").
-.as_day <- function(x, col) {
-  if (inherits(x, "Date")) return(x)
-  d <- .reg_date(as.character(x))
-  if (all(is.na(d)) && any(!is.na(x)))
-    cli::cli_abort("Column {.field {col}} must hold dates.")
-  d
-}
-
-# For each (cvr, period), how the company's life spans fall in it: one
-# interval join of the periods against the spans, then one pass over the
-# overlaps sorted by period. A period no span reaches has `days` 0; a row
-# without a valid period is NA throughout.
-.activity <- function(L, cvr, S, E) {
-  n <- length(cvr)
-  first <- last <- rep(NA_real_, n)
-  days <- rep(NA_integer_, n)
-  new <- rep(NA, n)
-  ok <- which(!is.na(cvr) & !is.na(S) & !is.na(E) & S <= E)
-  days[ok] <- 0L
-  new[ok] <- FALSE
-
-  from <- as.numeric(L$valid_from)
-  to <- as.numeric(L$valid_to)
-  to[is.na(to)] <- .OPEN
-  keep <- which(!is.na(from) & from <= to)
-  if (length(ok) && length(keep)) {
-    y <- data.table::data.table(cvr = as.character(L$cvr[keep]),
-                                s = from[keep], e = to[keep], row = keep)
-    data.table::setkeyv(y, c("cvr", "s", "e"))
-    x <- data.table::data.table(cvr = cvr[ok], s = S[ok], e = E[ok], id = ok)
-    m <- data.table::foverlaps(x, y, by.x = c("cvr", "s", "e"), type = "any",
-                               which = TRUE, nomatch = NULL)
-    if (nrow(m)) {
-      xi <- x$id[m$xid]
-      yi <- y$row[m$yid]
-      lo <- pmax(from[yi], S[xi])
-      hi <- pmin(to[yi], E[xi])
-      o <- order(xi, lo)
-      xi <- xi[o]; yi <- yi[o]; lo <- lo[o]; hi <- hi[o]
-      g <- c(TRUE, xi[-1] != xi[-length(xi)])
-      u <- xi[g]
-      first[u] <- lo[g]
-      days[u] <- as.integer(rowsum(hi - lo + 1, xi, reorder = FALSE)[, 1])
-      # Founded in the period: the company's first life span began in it.
-      born <- L$spell[yi] == 1L & from[yi] >= S[xi]
-      new[u] <- rowsum(as.integer(born), xi, reorder = FALSE)[, 1] > 0
-      o <- order(xi, hi)
-      endrow <- c(g[-1], TRUE)              # g is the same after either sort
-      last[xi[o][endrow]] <- hi[o][endrow]
-    }
-  }
-  list(
-    first_day = as.Date(first),
-    last_day = as.Date(last),
-    days = days,
-    active_all_year = days == E - S + 1,
-    new = new,
-    ceased = days > 0 & last < E
-  )
-}
-
-# Years as whole numbers, sorted, each once.
-.years_arg <- function(year) {
-  y <- suppressWarnings(as.numeric(year))
-  if (!length(y) || anyNA(y) || any(y != round(y)) || any(y < 1000 | y > 9999))
-    cli::cli_abort("{.arg year} must be years, such as {.code 2025} or {.code 2015:2024}.")
-  sort(unique(as.integer(y)))
 }
 
 # The query part for "registered on at least one day of one of `years`": a

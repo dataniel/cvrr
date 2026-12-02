@@ -24,7 +24,7 @@
 #' The taxonomy has a place for it -- `IndustrySectorForEconomicActivitiesOfEntity`
 #' -- and **not one filing of 4,304 uses it**. Nor does any use
 #' `SizeOfReportingEntityBySector`. A company's industry has to come from the
-#' register instead: [cvr_register_at()] adds it to a panel as `industry_code`
+#' register instead: [cvr_register_join()] adds it to a panel as `industry_code`
 #' (DB07) and `industry`, as it stood on the day each accounting year ended.
 #' No column is returned for it here, because a column that is empty
 #' in every row is worse than an absent one: it invites the reader to conclude
@@ -48,7 +48,7 @@
 #'
 #' It is a reading of the name, not a reported fact, and it is here because the
 #' alternative is every caller writing the same regular expression. Where it
-#' matters, the register is the authority: [cvr_register_at()] adds its
+#' matters, the register is the authority: [cvr_register_join()] adds its
 #' `form_code` and `register_form` beside this one.
 #'
 #' @section The activity description, and where it actually sits:
@@ -120,7 +120,7 @@
 #'   `audit_exempt`.
 #'
 #' Branch of industry is not in a filing, only in the CVR register.
-#' [cvr_register_at()] adds it, with the register's legal form and status.
+#' [cvr_register_join()] adds it, with the register's legal form and status.
 #' * With `prose`: `activity`, `activity_source`, `development`,
 #'   `development_source`, `events_after`, `expected_development`,
 #'   `mortgages`, `contingent_liabilities`.

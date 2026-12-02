@@ -17,10 +17,10 @@ cvr_register_filings(
 )
 }
 \arguments{
-\item{register}{A list of tables from \code{\link[=cvr_register_tables]{cvr_register_tables()}}, with
-\code{lifespans} among them; \code{forms} unless \code{form} is \code{NULL}, \code{statuses}
-unless \code{exempt_status} is \code{NULL}, and \code{addresses} for \code{before_cvr}.
-The other tables add their columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}.}
+\item{register}{A register from \code{\link[=cvr_register]{cvr_register()}}. It needs \code{lifespans};
+\code{forms} unless \code{form} is \code{NULL}, \code{statuses} unless \code{exempt_status} is
+\code{NULL}, and \code{addresses} for \code{before_cvr}. The other tables add their
+columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}.}
 
 \item{filings}{The annual reports: the hits from \code{\link[=cvr_hits]{cvr_hits()}} (one row per
 document; repeated rows are fine), a panel from \code{\link[=xbrl_panel]{xbrl_panel()}}, or any
@@ -139,15 +139,24 @@ for a report of the year (five months after an accounting year that ends
 on 31 December). Before that, a missing report may simply not be due yet.
 }
 
-\code{long_period} explains a missing report too, and \code{\link[=cvr_missing_filings]{cvr_missing_filings()}}
-returns the missing rows alone.
+\code{long_period} explains a missing report too. The rows that remain once the
+explanations are taken out -- the deadline passed, no first year that may
+run past the year, no long period over New Year -- are the companies that
+did not file:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{f[f$missing & f$overdue & !f$long_first_year & !f$long_period \%in\% TRUE, ]
+}\if{html}{\out{</div>}}
+
+It is the fault no check of a filing can find, because the filing is not
+there to check. The register's \code{status} on 31 December often says what
+followed: a company that does not file is in time compulsorily dissolved
+(\emph{tvangsopløst}).
 }
 
 \examples{
 \dontrun{
-register <- cvr_register_query(postcode = 3900:3999, year = 2020:2024) |>
-  cvr_register_search() |>
-  cvr_register_tables()
+register <- cvr_register_fetch(postcode = 3900:3999, year = 2020:2024) |>
+  cvr_register()
 
 # The reports of the same companies and years, 1000 CVR numbers at a time
 ids <- unique(register$lifespans$cvr)
@@ -173,17 +182,16 @@ f <- merge(f, p, by = c("cvr", "period_end"), all.x = TRUE,
 
 }
 \seealso{
-\code{\link[=cvr_missing_filings]{cvr_missing_filings()}} for the missing rows alone,
-\code{\link[=cvr_register_years]{cvr_register_years()}} for the register of a year, and \code{\link[=cvr_query]{cvr_query()}}
-for the filings.
+\code{\link[=cvr_register_years]{cvr_register_years()}} for the register of a year,
+\code{\link[=cvr_register_join]{cvr_register_join()}} for the register beside each filing, and
+\code{\link[=cvr_query]{cvr_query()}} for the filings.
 
 Other cvr_register:
-\code{\link[=cvr_missing_filings]{cvr_missing_filings()}},
+\code{\link[=cvr_register]{cvr_register()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
-\code{\link[=cvr_register_query]{cvr_register_query()}},
+\code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
+\code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},
-\code{\link[=cvr_register_search]{cvr_register_search()}},
-\code{\link[=cvr_register_tables]{cvr_register_tables()}},
 \code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

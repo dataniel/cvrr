@@ -20,7 +20,7 @@ share <- function(id, name, ..., type = "PERSON", key = NULL)
          medlemsData = list(list(attributter = list(
            list(type = "EJERANDEL_PROCENT", vaerdier = list(...))))))))
 
-pp_reg <- cvr_register_tables(list(
+pp_reg <- .register_tables(list(
   list(cvrNummer = 22222222, deltagerRelation = list(
     role(1, "Anna", "Bestyrelse", val("FORMAND", "2015-01-01")),
     role(2, "Bo", "Direktion", val("DIREKTOER", "2015-01-01")))),
@@ -51,12 +51,12 @@ test_that("cvr_register_roles() gives the roles at the end of each year", {
 })
 
 test_that("cvr_register_roles() reads the start of the year, or all of it", {
-  s <- cvr_register_roles(pp_reg, 2021, at = "start", body = "Bestyrelse")
+  s <- cvr_register_roles(pp_reg, 2021, when = "start", body = "Bestyrelse")
   expect_equal(s$participant_name[s$cvr == "11111111"], c("Anna", "Dan"))
   expect_equal(s$role[s$participant_name == "Anna" & s$cvr == "11111111"],
                "BESTYRELSESMEDLEM")
 
-  d <- cvr_register_roles(pp_reg, 2021, at = "during", body = "Bestyrelse")
+  d <- cvr_register_roles(pp_reg, 2021, when = "during", body = "Bestyrelse")
   d <- d[d$cvr == "11111111", ]
   expect_equal(nrow(d), 4)                   # Anna twice: member, then chair
   expect_equal(sort(unique(d$participant_name)), c("Anna", "Cai", "Dan"))
@@ -75,7 +75,7 @@ test_that("cvr_register_owners() gives the owners of each year", {
   expect_equal(o$owner_name, c("Holding ApS", "Eva", "Eva"))
   expect_equal(o$owner_cvr, c("33333333", NA, NA))
 
-  d <- cvr_register_owners(pp_reg, 2021, at = "during")
+  d <- cvr_register_owners(pp_reg, 2021, when = "during")
   expect_equal(d$share, c(1, 0.5))
 })
 
@@ -91,8 +91,8 @@ test_that("cvr_register_roles() and _owners() explain what they need", {
   no_people <- pp_reg[c("names", "lifespans")]
   expect_error(cvr_register_roles(no_people, 2021), "no .*roles.* table")
   expect_error(cvr_register_owners(no_people, 2021), "no .*owners.* table")
-  expect_error(cvr_register_roles(pp_reg$roles, 2021), "list of tables")
+  expect_error(cvr_register_roles(pp_reg$roles, 2021), "register from")
   expect_error(cvr_register_roles(pp_reg, "last year"), "must be years")
-  expect_error(cvr_register_roles(pp_reg, 2021, at = "midway"), "should be one of")
+  expect_error(cvr_register_roles(pp_reg, 2021, when = "midway"), "should be one of")
   expect_error(cvr_register_roles(pp_reg, 2021, body = 1), "names of bodies")
 })
