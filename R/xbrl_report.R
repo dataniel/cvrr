@@ -332,10 +332,10 @@ print.cvrr_report_data <- function(x, ...) {
   m <- x$meta
   yrs <- paste(unique(format(m$years, "%Y")), collapse = "-")
   cat(cli::rule(left = cli::style_bold(paste("cvrr report:", x$type)),
-                right = sprintf("%d compan%s  ·  %s", m$companies,
+                right = sprintf("%d compan%s  \u00b7  %s", m$companies,
                                 if (m$companies == 1) "y" else "ies", yrs)),
       "\n", sep = "")
-  for (s in x$highlights) cat("  • ", s, "\n", sep = "")
+  for (s in x$highlights) cat("  \u2022 ", s, "\n", sep = "")
   tabs <- setdiff(names(x), c("type", "meta", "highlights", "panel", "validation"))
   cat("  ", cli::col_grey(paste("Tables:", paste(tabs, collapse = ", "))), "\n", sep = "")
   invisible(x)
@@ -350,10 +350,10 @@ print.cvrr_report_data <- function(x, ...) {
   da <- c(audit = "revision", "extended review" = "udvidet gennemgang",
           review = "review", compilation = "assistance (uden sikkerhed)",
           none = "ingen", clean = "uden forbehold", qualified = "med forbehold",
-          adverse = "afkræftende", disclaimer = "ingen konklusion",
+          adverse = "afkr\u00e6ftende", disclaimer = "ingen konklusion",
           auditor = "revisor", "balance sheet" = "balance",
-          "income statement" = "resultatopgørelse", "cash flow" = "pengestrøm",
-          "between filings" = "mellem årsrapporter",
+          "income statement" = "resultatopg\u00f8relse", "cash flow" = "pengestr\u00f8m",
+          "between filings" = "mellem \u00e5rsrapporter",
           high = "alvorlig", medium = "middel", low = "lav")
   ifelse(!is.na(v) & v %in% names(da), da[v], v)
 }
@@ -362,17 +362,17 @@ print.cvrr_report_data <- function(x, ...) {
 .finding_words <- function(finding, tr) {
   if (identical(tr[["dec"]], ".")) return(finding)
   da <- c("sides differ" = "balancens sider er forskellige",
-          "a line stated with two amounts" = "en linje er oplyst med to beløb",
-          "step unsolved" = "et trin i resultatopgørelsen går ikke op",
-          "step unexplained" = "et trin i resultatopgørelsen er uforklaret",
-          "activities differs" = "aktiviteterne summer ikke til ændringen i likvider",
+          "a line stated with two amounts" = "en linje er oplyst med to bel\u00f8b",
+          "step unsolved" = "et trin i resultatopg\u00f8relsen g\u00e5r ikke op",
+          "step unexplained" = "et trin i resultatopg\u00f8relsen er uforklaret",
+          "activities differs" = "aktiviteterne summer ikke til \u00e6ndringen i likvider",
           "rollforward differs" = "likviderne ruller ikke frem",
-          "cash vs balance differs" = "pengestrømmens likvider er ikke balancens",
-          "borrowed more than owed" = "der er lånt mere, end balancen skylder",
+          "cash vs balance differs" = "pengestr\u00f8mmens likvider er ikke balancens",
+          "borrowed more than owed" = "der er l\u00e5nt mere, end balancen skylder",
           "written in the other unit" = "et tal er skrevet i forkert enhed",
-          "restated" = "en balancepost er ændret mellem to årsrapporter",
+          "restated" = "en balancepost er \u00e6ndret mellem to \u00e5rsrapporter",
           "qualified opinion" = "konklusion med forbehold",
-          "adverse opinion" = "afkræftende konklusion", "no opinion" = "ingen konklusion",
+          "adverse opinion" = "afkr\u00e6ftende konklusion", "no opinion" = "ingen konklusion",
           "going concern uncertainty" = "usikkerhed om fortsat drift")
   ifelse(finding %in% names(da), da[finding], finding)
 }
@@ -382,14 +382,14 @@ print.cvrr_report_data <- function(x, ...) {
 .detail_words <- function(detail, tr) {
   if (identical(tr[["dec"]], ".") || !length(detail)) return(detail)
   d <- detail
-  d <- sub("^(\\d+) of (\\d+) figures differ; largest ", "\\1 af \\2 tal afviger; størst ", d)
-  d <- sub(" \\(most of the filing\\)$", " (det meste af årsrapporten)", d)
+  d <- sub("^(\\d+) of (\\d+) figures differ; largest ", "\\1 af \\2 tal afviger; st\u00f8rst ", d)
+  d <- sub(" \\(most of the filing\\)$", " (det meste af \u00e5rsrapporten)", d)
   d <- sub("^debit (.*), credit ", "debet \\1, kredit ", d)
-  d <- sub("^borrowed (.*), debt moved ", "lånt \\1, gælden ændret ", d)
+  d <- sub("^borrowed (.*), debt moved ", "l\u00e5nt \\1, g\u00e6lden \u00e6ndret ", d)
   d <- sub("^other half: ", "modposten: ", d)
   d <- sub("^to ", "til ", d)
   d <- sub("^material uncertainty about the company continuing$",
-           "væsentlig usikkerhed om fortsat drift", d)
+           "v\u00e6sentlig usikkerhed om fortsat drift", d)
   d
 }
 
@@ -397,7 +397,7 @@ print.cvrr_report_data <- function(x, ...) {
   if (length(v) == 0 || is.na(v)) return("-")
   s <- formatC(v, format = "f", digits = digits, big.mark = tr[["big"]],
                decimal.mark = tr[["dec"]])
-  sub("^-", "−", s)
+  sub("^-", "\u2212", s)
 }
 .fmt_pct <- function(v, tr) {
   if (length(v) == 0 || is.na(v)) return("-")
@@ -411,32 +411,32 @@ print.cvrr_report_data <- function(x, ...) {
     class = "Regnskabsklasse", employees = "Ansatte", founded = "Stiftet",
     assurance = "Revisors bistand", opinion = "Revisors konklusion", group = "Koncern",
     group_accounts = "Koncernregnskab", in_group = "Del af en koncern", no = "Nej",
-    op_qualified = "taget forbehold", op_adverse = "givet en afkræftende konklusion",
+    op_qualified = "taget forbehold", op_adverse = "givet en afkr\u00e6ftende konklusion",
     op_disclaimer = "ikke kunnet give en konklusion",
     h_opinion = "Revisor har %s.",
-    h_going = "Revisor eller selskabet oplyser væsentlig usikkerhed om fortsat drift.",
+    h_going = "Revisor eller selskabet oplyser v\u00e6sentlig usikkerhed om fortsat drift.",
     h_findings = "Regnskabet har %d alvorlige fund i kontrollen: %s.",
     h_finding1 = "Regnskabet har et alvorligt fund i kontrollen: %s.",
-    h_loss = "Årets resultat er et underskud på %s.",
-    h_loss2 = "Årets resultat er et underskud på %s, for andet år i træk.",
+    h_loss = "\u00c5rets resultat er et underskud p\u00e5 %s.",
+    h_loss2 = "\u00c5rets resultat er et underskud p\u00e5 %s, for andet \u00e5r i tr\u00e6k.",
     h_negeq = "Egenkapitalen er negativ (%s).",
     h_caplost = "Egenkapitalen er under halvdelen af selskabskapitalen (kapitaltab).",
     h_eq_down = "Soliditeten faldt fra %s til %s.",
     h_eq_up = "Soliditeten steg fra %s til %s.",
-    h_gp_down = "Bruttofortjenesten faldt %s fra sidste år.",
-    h_gp_up = "Bruttofortjenesten steg %s fra sidste år.",
-    h_buffer = "Bruttofortjenesten kan kun falde %s, før driften giver underskud.",
-    h_oploss = "Driften giver underskud før finansielle poster.",
-    h_cash = "Likviderne dækker %s måneders løn.",
+    h_gp_down = "Bruttofortjenesten faldt %s fra sidste \u00e5r.",
+    h_gp_up = "Bruttofortjenesten steg %s fra sidste \u00e5r.",
+    h_buffer = "Bruttofortjenesten kan kun falde %s, f\u00f8r driften giver underskud.",
+    h_oploss = "Driften giver underskud f\u00f8r finansielle poster.",
+    h_cash = "Likviderne d\u00e6kker %s m\u00e5neders l\u00f8n.",
     h_peer_eq = "Soliditeten er blandt de laveste 10 % i sammenligningsgruppen.",
     h_peer_ret = "Afkastet af driften er blandt de laveste 10 % i sammenligningsgruppen.",
-    h_factors = "Selskabet har %d af de kendte faresignaler for finansiel sårbarhed.",
+    h_factors = "Selskabet har %d af de kendte faresignaler for finansiel s\u00e5rbarhed.",
     h_none = "Intet i regnskabet skiller sig ud.",
     p_count = "%d virksomheder og %d regnskaber, %s-%s.",
     p_negeq = "%d af %d virksomheder (%s) har negativ egenkapital i %s.",
-    p_three = "%d virksomheder (%s) har tre eller flere faresignaler i det seneste år.",
+    p_three = "%d virksomheder (%s) har tre eller flere faresignaler i det seneste \u00e5r.",
     p_eq_trend = "Den typiske soliditet gik fra %s i %s til %s i %s.",
-    p_opinion = "%d regnskaber har en revisorkonklusion med forbehold, afkræftende eller ingen.",
+    p_opinion = "%d regnskaber har en revisorkonklusion med forbehold, afkr\u00e6ftende eller ingen.",
     p_findings = "%d regnskaber har et alvorligt fund i kontrollen af tallene.")
   en <- c(
     big = ",", dec = ".", pct = "%",

@@ -171,7 +171,7 @@ xbrl_validate <- function(x) {
 #' @export
 print.cvrr_validated <- function(x, ...) {
   ok <- !is.null(.validated(x))
-  head <- sprintf("%s filings  ·  %s",
+  head <- sprintf("%s filings  \u00b7  %s",
                   format(length(unique(x$file)), big.mark = ","),
                   if (ok) "validated" else "changed since validation")
   cat(cli::rule(left = cli::style_bold("cvrr facts"), right = head), "\n", sep = "")

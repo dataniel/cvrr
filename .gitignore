@@ -29,6 +29,8 @@ CVRudtr*
 
 # Taxonomy packages: kept beside the repo, never in it
 *.zip
+# ...except the tests' own: a synthetic 4 KB taxonomy, not one of Erhvervsstyrelsen's
+!tests/testthat/fixtures/*.zip
 
 # Personal walkthroughs, not part of the package: the demo scripts and the
 # taxonomy investigation they came out of. Build-ignored as well, so neither

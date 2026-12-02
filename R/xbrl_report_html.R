@@ -36,9 +36,9 @@ xbrl_report <- function(d, file, title = NULL, ...) {
   title <- title %||% if (d$type %in% c("filing", "company"))
     d$profile$value[1] else sprintf(if (d$meta$lang == "da") "%d virksomheder"
                                     else "%d companies", d$meta$companies)
-  yrs <- paste(unique(format(d$meta$years, "%Y")), collapse = "–")
+  yrs <- paste(unique(format(d$meta$years, "%Y")), collapse = "\u2013")
   sub <- paste(c(if (d$type %in% c("filing", "company")) paste("CVR", d$profile$value[2]),
-                 yrs, lab[[paste0("type_", d$type)]]), collapse = "  ·  ")
+                 yrs, lab[[paste0("type_", d$type)]]), collapse = "  \u00b7  ")
 
   sec <- function(head, body) if (is.null(body)) "" else
     sprintf("<section><h2>%s</h2>%s</section>", .esc(head), body)
@@ -127,8 +127,8 @@ xbrl_report <- function(d, file, title = NULL, ...) {
 
 # One cell, formatted by what its column is.
 .cell <- function(v, v_name, tr) {
-  if (length(v) == 0 || (length(v) == 1 && is.na(v))) return("<span class='na'>–</span>")
-  if (is.logical(v)) return(if (v) "<span class='yes'>●</span>" else "·")
+  if (length(v) == 0 || (length(v) == 1 && is.na(v))) return("<span class='na'>\u2013</span>")
+  if (is.logical(v)) return(if (v) "<span class='yes'>\u25cf</span>" else "\u00b7")
   if (inherits(v, "Date")) return(.esc(format(v)))
   if (!is.numeric(v)) return(.esc(as.character(v)))
   if (grepl("_pct$", v_name)) return(.fmt_num(v, tr, 0))
@@ -148,37 +148,37 @@ xbrl_report <- function(d, file, title = NULL, ...) {
 
 .report_labels <- function(lang) {
   da <- list(
-    type_filing = "ét regnskab", type_company = "tidsserie",
-    type_cross_section = "tværsnit", type_panel = "panel",
-    highlights = "Det væsentligste", profile = "Virksomheden",
-    figures = "Regnskabet", ratios = "Nøgletal", robustness = "Robusthed",
-    findings = "Fund i kontrollen", composition = "Sammensætning",
-    distribution = "Fordeling af nøgletal", vulnerable = "De mest sårbare",
-    technical = "Rettet før analysen",
-    technical_note = "Tal tagget i forkert enhed eller med fortegnet den forkerte vej, rettet før beregningerne. Det oprindelige tal står ved siden af.",
-    footer = "Lavet med cvrr %s af de offentliggjorte årsrapporter. Et fund er en grund til at læse rapporten, ikke en konklusion om den.",
-    item = "", value = "", year = "År", n = "Antal", class = "Regnskabsklasse",
+    type_filing = "\u00e9t regnskab", type_company = "tidsserie",
+    type_cross_section = "tv\u00e6rsnit", type_panel = "panel",
+    highlights = "Det v\u00e6sentligste", profile = "Virksomheden",
+    figures = "Regnskabet", ratios = "N\u00f8gletal", robustness = "Robusthed",
+    findings = "Fund i kontrollen", composition = "Sammens\u00e6tning",
+    distribution = "Fordeling af n\u00f8gletal", vulnerable = "De mest s\u00e5rbare",
+    technical = "Rettet f\u00f8r analysen",
+    technical_note = "Tal tagget i forkert enhed eller med fortegnet den forkerte vej, rettet f\u00f8r beregningerne. Det oprindelige tal st\u00e5r ved siden af.",
+    footer = "Lavet med cvrr %s af de offentliggjorte \u00e5rsrapporter. Et fund er en grund til at l\u00e6se rapporten, ikke en konklusion om den.",
+    item = "", value = "", year = "\u00c5r", n = "Antal", class = "Regnskabsklasse",
     form = "Virksomhedsform", assurance = "Revisors bistand",
-    revenue = "Nettoomsætning", gross_profit = "Bruttofortjeneste",
+    revenue = "Nettooms\u00e6tning", gross_profit = "Bruttofortjeneste",
     staff_costs = "Personaleomkostninger", depreciation = "Afskrivninger",
-    operating_profit = "Resultat af primær drift", net_financials = "Finansielle poster, netto",
-    tax = "Skat", profit = "Årets resultat", assets = "Aktiver", equity = "Egenkapital",
-    longterm_debt = "Langfristet gæld", shortterm_debt = "Kortfristet gæld",
+    operating_profit = "Resultat af prim\u00e6r drift", net_financials = "Finansielle poster, netto",
+    tax = "Skat", profit = "\u00c5rets resultat", assets = "Aktiver", equity = "Egenkapital",
+    longterm_debt = "Langfristet g\u00e6ld", shortterm_debt = "Kortfristet g\u00e6ld",
     cash = "Likvide beholdninger", employees = "Ansatte",
     equity_ratio = "Soliditetsgrad", operating_return = "Afkast af driften",
     return_on_assets = "Afkastningsgrad", return_on_equity = "Egenkapitalens forrentning",
-    current_ratio = "Likviditetsgrad", staff_share = "Lønkvote",
-    gross_profit_growth = "Vækst i bruttofortjeneste", equity_ratio_change = "Ændring i soliditet",
+    current_ratio = "Likviditetsgrad", staff_share = "L\u00f8nkvote",
+    gross_profit_growth = "V\u00e6kst i bruttofortjeneste", equity_ratio_change = "\u00c6ndring i soliditet",
     equity_ratio_pct = "Soliditet, percentil", operating_return_pct = "Afkast, percentil",
     current_ratio_pct = "Likviditet, percentil",
     negative_equity = "Negativ egenkapital", capital_lost = "Kapitaltab",
-    thin_equity = "Soliditet under 15 %", two_losses = "To underskud i træk",
-    shortterm_heavy = "Kortfristet gæld over halvdelen", weak_interest_cover = "Svag rentedækning",
-    weak_return = "Svagt afkast mod gruppen", young = "Under fem år",
+    thin_equity = "Soliditet under 15 %", two_losses = "To underskud i tr\u00e6k",
+    shortterm_heavy = "Kortfristet g\u00e6ld over halvdelen", weak_interest_cover = "Svag rented\u00e6kning",
+    weak_return = "Svagt afkast mod gruppen", young = "Under fem \u00e5r",
     going_concern_factor = "Usikkerhed om fortsat drift", n_factors = "Antal faresignaler",
-    gross_profit_buffer = "Buffer i bruttofortjeneste", cash_months = "Måneders løn i kassen",
+    gross_profit_buffer = "Buffer i bruttofortjeneste", cash_months = "M\u00e5neders l\u00f8n i kassen",
     period_end = "Periode slut", check = "Kontrol", finding = "Fund", severity = "Alvor",
-    share = "Andel af aktiver", detail = "Detalje", ratio = "Nøgletal",
+    share = "Andel af aktiver", detail = "Detalje", ratio = "N\u00f8gletal",
     q1 = "1. kvartil", median = "Median", q3 = "3. kvartil", companies = "Virksomheder",
     three_or_more = "Tre eller flere faresignaler", cvr = "CVR", name = "Navn",
     kind = "Art", elementid = "Element", period = "Dato", value_tagged = "Tagget",

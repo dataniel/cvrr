@@ -263,7 +263,7 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
 print.cvrr_panel <- function(x, ...) {
   if (!all(c("cvr", "period_end") %in% names(x))) return(invisible(NextMethod()))
   yrs <- range(x$period_end, na.rm = TRUE)
-  head <- sprintf("%s rows  ·  %s companies  ·  %s",
+  head <- sprintf("%s rows  \u00b7  %s companies  \u00b7  %s",
                   format(nrow(x), big.mark = ","),
                   format(length(unique(x$cvr)), big.mark = ","),
                   if (all(is.finite(yrs))) paste(unique(format(yrs, "%Y")), collapse = "-") else "")

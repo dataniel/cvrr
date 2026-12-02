@@ -274,7 +274,7 @@ print.cvrr_screen <- function(x, n = 10, ...) {
   files <- unique(x$file)
   n_sev <- vapply(sev, function(s) length(unique(x$file[x$severity == s])),
                   integer(1))
-  head <- sprintf("%s screened  ·  %s with a finding",
+  head <- sprintf("%s screened  \u00b7  %s with a finding",
                   format(attr(x, "screened"), big.mark = ","),
                   format(length(files), big.mark = ","))
   # cli::rule() rather than cli_rule(): a print method writes to stdout.
@@ -285,7 +285,7 @@ print.cvrr_screen <- function(x, n = 10, ...) {
     return(invisible(x))
   }
   cat("  ", paste(sprintf("%s %s", format(n_sev, big.mark = ","), sev),
-                  collapse = "  ·  "),
+                  collapse = "  \u00b7  "),
       cli::col_grey("  (filings, by their most serious finding)"), "\n\n",
       sep = "")
 
