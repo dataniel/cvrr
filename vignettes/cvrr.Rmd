@@ -467,6 +467,13 @@ whether it belongs to a group, so a finding can be set beside its kind. A unit e
 only when a filing is set beside the one before it, because everything
 inside a single filing is consistent, so pass several years.
 
+The screen reads the filings and nothing else. Two faults show only
+against the register: a filing under a CVR number the register did not
+have on the day the accounting year ended, and a filing whose name says
+one legal form while the register says another. `cvr_register_at()`
+puts the register beside each filing so you can check both (see
+[The register on a date](#the-register-on-a-date)).
+
 ### The cash flow statement, against the rest
 
 A cash flow statement can be wrong in a way its own arithmetic never
@@ -808,6 +815,17 @@ and `register_employees`, so the two can be compared rather than one
 silently replacing the other. `alive` is `FALSE` for a filing dated
 outside every life span the register knows, which is worth a look: it is
 either a register gap or the wrong CVR number.
+
+```{r}
+p[!p$alive %in% TRUE, c("cvr", "name", "period_end", "register_name")]
+table(filing = p$form, register = p$form_code, useNA = "ifany")
+```
+
+The filing's `form` is read from the name, as "ApS" or "A/S"; the
+register's is a code (`form_code`, 80 for ApS and 60 for A/S) and a
+description (`register_form`). Compare them with the code. A filing
+whose name has no form shows as `NA` in the first column and has its
+form only in the register.
 
 ### A year of the register
 

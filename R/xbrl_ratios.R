@@ -43,8 +43,9 @@
 #' @section Among peers:
 #' `group` names the panel's columns that make companies comparable. The
 #' default is the accounting class, because that is in every filing. A branch
-#' of industry is a better comparison and is not in a filing: join it to the
-#' panel on `cvr` and name its column here. For each group and year, the
+#' of industry is a better comparison and is not in a filing:
+#' [cvr_register_at()] adds `industry_code` from the register, and that
+#' column, or a coarser one made from it, is named here. For each group and year, the
 #' median of `equity_ratio`, `operating_return`, `current_ratio` and
 #' `return_on_equity` is added, with each company's percentile rank among
 #' its peers (`*_pct`, 0 to 100). A group with fewer than `min_peers`
@@ -66,13 +67,17 @@
 #' r <- xbrl_ratios(p)
 #' r[c("cvr", "period_end", "equity_ratio", "equity_ratio_pct")]
 #'
-#' # against a branch of industry from a register extract of your own
-#' p$branch <- register$branch[match(p$cvr, register$cvr)]
-#' r <- xbrl_ratios(p, group = "branch")
+#' # against the main group of the industry, from the register
+#' register <- cvr_register_query(cvr = unique(p$cvr), tables = "industries") |>
+#'   cvr_register_search() |>
+#'   cvr_register_tables("industries")
+#' p <- cvr_register_at(register, p)
+#' p$industry_group <- substr(p$industry_code, 1, 2)
+#' r <- xbrl_ratios(p, group = c("class", "industry_group"))
 #' }
 #'
-#' @seealso [xbrl_panel()], and [xbrl_robustness()] for how vulnerable a
-#'   company is.
+#' @seealso [xbrl_panel()], [xbrl_robustness()] for how vulnerable a
+#'   company is, and [cvr_register_at()] for the industry to compare by.
 #' @family taxonomy
 #'
 #' @importFrom cli cli_abort
