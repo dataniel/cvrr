@@ -848,6 +848,61 @@ silently replacing the other. `alive` is `FALSE` for a filing dated
 outside every life span the register knows, which is worth a look: it is
 either a register gap or the wrong CVR number.
 
+### A year of the register
+
+A statistic is usually for a year, not a day.
+[`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
+gives the companies registered in a year, one row per company and year,
+with when in the year each existed, whether it was there all year, and
+whether it was founded or ceased in it:
+
+``` r
+register <- cvr_register_query(postcode = 3900:3999, year = 2025) |>
+  cvr_register_search() |>
+  cvr_register_tables()
+
+y <- cvr_register_years(register, year = 2025)
+table(new = y$new, ceased = y$ceased)
+```
+
+A year is 1 January to 31 December — the same window
+[`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md)
+uses for the annual reports of a year, so the register of 2025 and the
+reports of 2025 are the same year. The `year` of
+[`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md)
+uses it too, and has the server send only the companies registered in
+it.
+
+Who is counted is `at`. The default, `"during"`, is every company
+registered on at least one day of the year, with the register read on
+the last day it existed — the population for business demography.
+`"start"` and `"end"` are the stock on 1 January and on 31 December,
+*primo* and *ultimo*, read on that day:
+
+``` r
+nrow(cvr_register_years(register, 2025, at = "start"))   # primo
+nrow(cvr_register_years(register, 2025, at = "end"))     # ultimo
+```
+
+The two differ by the companies founded and ceased in the year. A
+company whose last life span ends on 31 December was registered on that
+day: it is in the stock ultimo and has not ceased in that year.
+
+For a statistic of the annual reports the population is a third one: the
+companies that filed. Pass the filings — a panel, or the hits from
+[`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md) —
+and each is measured over its own accounting year, which for a broken
+financial year is not the calendar year:
+
+``` r
+f <- cvr_register_years(register, xbrl_panel(v))
+f[!f$active_all_year, c("cvr", "period_start", "period_end", "days", "ceased")]
+```
+
+No filing is dropped. `registered` says whether the company was in the
+register on the days `at` asks for, and a filing from a company the
+register does not have that year is worth a look of its own.
+
 ### Roles and owners
 
 `roles` are the people and companies attached to a company — board,

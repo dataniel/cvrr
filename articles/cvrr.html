@@ -831,6 +831,50 @@ register knows, which is worth a look: it is either a register gap or
 the wrong CVR number.</p>
 </div>
 <div class="section level3">
+<h3 id="a-year-of-the-register">A year of the register<a class="anchor" aria-label="anchor" href="#a-year-of-the-register"></a>
+</h3>
+<p>A statistic is usually for a year, not a day.
+<code><a href="../reference/cvr_register_years.html">cvr_register_years()</a></code> gives the companies registered in a
+year, one row per company and year, with when in the year each existed,
+whether it was there all year, and whether it was founded or ceased in
+it:</p>
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span>, year <span class="op">=</span> <span class="fl">2025</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, year <span class="op">=</span> <span class="fl">2025</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span>new <span class="op">=</span> <span class="va">y</span><span class="op">$</span><span class="va">new</span>, ceased <span class="op">=</span> <span class="va">y</span><span class="op">$</span><span class="va">ceased</span><span class="op">)</span></span></code></pre></div>
+<p>A year is 1 January to 31 December — the same window
+<code><a href="../reference/cvr_query.html">cvr_query()</a></code> uses for the annual reports of a year, so the
+register of 2025 and the reports of 2025 are the same year. The
+<code>year</code> of <code><a href="../reference/cvr_register_query.html">cvr_register_query()</a></code> uses it too, and
+has the server send only the companies registered in it.</p>
+<p>Who is counted is <code>at</code>. The default,
+<code>"during"</code>, is every company registered on at least one day
+of the year, with the register read on the last day it existed — the
+population for business demography. <code>"start"</code> and
+<code>"end"</code> are the stock on 1 January and on 31 December,
+<em>primo</em> and <em>ultimo</em>, read on that day:</p>
+<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, at <span class="op">=</span> <span class="st">"start"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># primo</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, at <span class="op">=</span> <span class="st">"end"</span><span class="op">)</span><span class="op">)</span>     <span class="co"># ultimo</span></span></code></pre></div>
+<p>The two differ by the companies founded and ceased in the year. A
+company whose last life span ends on 31 December was registered on that
+day: it is in the stock ultimo and has not ceased in that year.</p>
+<p>For a statistic of the annual reports the population is a third one:
+the companies that filed. Pass the filings — a panel, or the hits from
+<code><a href="../reference/cvr_hits.html">cvr_hits()</a></code> — and each is measured over its own accounting
+year, which for a broken financial year is not the calendar year:</p>
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">f</span><span class="op">[</span><span class="op">!</span><span class="va">f</span><span class="op">$</span><span class="va">active_all_year</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_start"</span>, <span class="st">"period_end"</span>, <span class="st">"days"</span>, <span class="st">"ceased"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<p>No filing is dropped. <code>registered</code> says whether the
+company was in the register on the days <code>at</code> asks for, and a
+filing from a company the register does not have that year is worth a
+look of its own.</p>
+</div>
+<div class="section level3">
 <h3 id="roles-and-owners">Roles and owners<a class="anchor" aria-label="anchor" href="#roles-and-owners"></a>
 </h3>
 <p><code>roles</code> are the people and companies attached to a company
@@ -848,7 +892,7 @@ on different days, so an owner’s history is one row per spell in which
 neither changed. An owner that is itself a company has its CVR number in
 <code>owner_cvr</code>, and that is how a chain of ownership is
 followed:</p>
-<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o</span> <span class="op">&lt;-</span> <span class="va">register</span><span class="op">$</span><span class="va">owners</span></span>
 <span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="va">o</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">owner_cvr</span><span class="op">)</span> <span class="op">&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">valid_to</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"owner_cvr"</span>, <span class="st">"share"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>Read the shares as what they are. They are reported to the register

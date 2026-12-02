@@ -54,6 +54,7 @@ its names, addresses, legal form, industry, status and people over time.</p>
 <span>  postcode <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  history <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  form <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  year <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  tables <span class="op">=</span> <span class="va">.REGISTER_DEFAULT</span>,</span>
 <span>  size <span class="op">=</span> <span class="fl">2000</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -84,6 +85,14 @@ away is still found. <code>FALSE</code> matches only the latest address.</p></dd
 <dd><p>Optional vector of legal-form codes
 (<code>virksomhedsformkode</code>), e.g. <code>c(60, 80)</code> for A/S and ApS. Matched
 against the company's latest legal form.</p></dd>
+
+
+<dt id="arg-year">year<a class="anchor" aria-label="anchor" href="#arg-year"></a></dt>
+<dd><p>Optional vector of years. Matches a company that was
+registered on at least one day of one of them, by its life spans. A
+year is 1 January to 31 December, the same window <code><a href="cvr_query.html">cvr_query()</a></code> uses
+for the accounting periods ending in it, so register year 2025 and the
+annual reports of 2025 cover the same companies.</p></dd>
 
 
 <dt id="arg-tables">tables<a class="anchor" aria-label="anchor" href="#arg-tables"></a></dt>
@@ -118,7 +127,8 @@ and the server sends nothing else.</p>
 <p>Other cvr_register:
 <code><a href="cvr_register_at.html">cvr_register_at()</a></code>,
 <code><a href="cvr_register_search.html">cvr_register_search()</a></code>,
-<code><a href="cvr_register_tables.html">cvr_register_tables()</a></code></p></div>
+<code><a href="cvr_register_tables.html">cvr_register_tables()</a></code>,
+<code><a href="cvr_register_years.html">cvr_register_years()</a></code></p></div>
     </div>
 
     <div class="section level2">
@@ -158,6 +168,117 @@ and the server sends nothing else.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [5] "Vrvirksomhed.deltagerRelation.organisationer.hovedtype"        </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [6] "Vrvirksomhed.deltagerRelation.organisationer.organisationsNavn"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [7] "Vrvirksomhed.deltagerRelation.organisationer.medlemsData"      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Every Greenlandic company registered at some point in 2025</span></span></span>
+<span class="r-in"><span><span class="fu">cvr_register_query</span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span>, year <span class="op">=</span> <span class="fl">2025</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]$nested</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]$nested$path</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Vrvirksomhed.beliggenhedsadresse"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]$nested$query</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]$nested$query$terms</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[1]]$nested$query$terms$Vrvirksomhed.beliggenhedsadresse.postnummer</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [1] 3900 3901 3902 3903 3904 3905 3906 3907 3908 3909 3910 3911 3912 3913 3914</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [16] 3915 3916 3917 3918 3919 3920 3921 3922 3923 3924 3925 3926 3927 3928 3929</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [31] 3930 3931 3932 3933 3934 3935 3936 3937 3938 3939 3940 3941 3942 3943 3944</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [46] 3945 3946 3947 3948 3949 3950 3951 3952 3953 3954 3955 3956 3957 3958 3959</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [61] 3960 3961 3962 3963 3964 3965 3966 3967 3968 3969 3970 3971 3972 3973 3974</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [76] 3975 3976 3977 3978 3979 3980 3981 3982 3983 3984 3985 3986 3987 3988 3989</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [91] 3990 3991 3992 3993 3994 3995 3996 3997 3998 3999</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$path</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Vrvirksomhed.livsforloeb"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$must</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$must[[1]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$must[[1]]$range</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$must[[1]]$range$Vrvirksomhed.livsforloeb.periode.gyldigFra</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$must[[1]]$range$Vrvirksomhed.livsforloeb.periode.gyldigFra$lte</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2025-12-31"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[1]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[1]]$range</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[1]]$range$Vrvirksomhed.livsforloeb.periode.gyldigTil</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[1]]$range$Vrvirksomhed.livsforloeb.periode.gyldigTil$gte</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2025-01-01"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]$bool</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]$bool$must_not</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]$bool$must_not[[1]]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]$bool$must_not[[1]]$exists</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$should[[2]]$bool$must_not[[1]]$exists$field</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Vrvirksomhed.livsforloeb.periode.gyldigTil"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $query$bool$must[[2]]$nested$query$bool$minimum_should_match</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $size</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 2000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $`_source`</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1] "Vrvirksomhed.cvrNummer"                                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [2] "Vrvirksomhed.navne.navn"                                   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [3] "Vrvirksomhed.navne.periode.gyldigFra"                      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [4] "Vrvirksomhed.navne.periode.gyldigTil"                      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [5] "Vrvirksomhed.livsforloeb.periode.gyldigFra"                </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [6] "Vrvirksomhed.livsforloeb.periode.gyldigTil"                </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [7] "Vrvirksomhed.beliggenhedsadresse.landekode"                </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [8] "Vrvirksomhed.beliggenhedsadresse.postnummer"               </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [9] "Vrvirksomhed.beliggenhedsadresse.postdistrikt"             </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [10] "Vrvirksomhed.beliggenhedsadresse.kommune.kommuneKode"      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [11] "Vrvirksomhed.beliggenhedsadresse.periode.gyldigFra"        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [12] "Vrvirksomhed.beliggenhedsadresse.periode.gyldigTil"        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [13] "Vrvirksomhed.virksomhedsform.virksomhedsformkode"          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [14] "Vrvirksomhed.virksomhedsform.langBeskrivelse"              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [15] "Vrvirksomhed.virksomhedsform.periode.gyldigFra"            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [16] "Vrvirksomhed.virksomhedsform.periode.gyldigTil"            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [17] "Vrvirksomhed.hovedbranche.branchekode"                     </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [18] "Vrvirksomhed.hovedbranche.branchetekst"                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [19] "Vrvirksomhed.hovedbranche.periode.gyldigFra"               </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [20] "Vrvirksomhed.hovedbranche.periode.gyldigTil"               </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [21] "Vrvirksomhed.virksomhedsstatus.status"                     </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [22] "Vrvirksomhed.virksomhedsstatus.periode.gyldigFra"          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [23] "Vrvirksomhed.virksomhedsstatus.periode.gyldigTil"          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [24] "Vrvirksomhed.aarsbeskaeftigelse.aar"                       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [25] "Vrvirksomhed.aarsbeskaeftigelse.antalAnsatte"              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [26] "Vrvirksomhed.aarsbeskaeftigelse.antalAarsvaerk"            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [27] "Vrvirksomhed.aarsbeskaeftigelse.intervalKodeAntalAnsatte"  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [28] "Vrvirksomhed.aarsbeskaeftigelse.intervalKodeAntalAarsvaerk"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

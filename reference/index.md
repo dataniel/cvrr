@@ -29,6 +29,8 @@
   : Tables from CVR register records
 - [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
   : The register as it stood on a date
+- [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
+  : Companies registered in a year
 
 ## Read the filings
 

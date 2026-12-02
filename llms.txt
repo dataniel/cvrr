@@ -338,6 +338,7 @@ In the order the route runs.
 | [`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md) | Fetch every matching company record, with credentials |
 | [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md) | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
 | [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md) | The register as it stood on a date, for every company or for each row of a panel |
+| [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md) | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
 
 **Read, and divide up**
 
@@ -422,6 +423,8 @@ wrong the year they changed.
   : Tables from CVR register records
 - [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
   : The register as it stood on a date
+- [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
+  : Companies registered in a year
 
 ## Read the filings
 
