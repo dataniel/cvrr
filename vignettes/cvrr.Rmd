@@ -18,7 +18,9 @@ library(cvrr)
 
 The `cvr_*` functions fetch published annual reports from
 Erhvervsstyrelsens distribution service, and `read_xbrl()` turns the
-machine-readable ones into data. The service is official, free, and built
+machine-readable ones into data. The `cvr_register_*` functions fetch
+the register from the same service — who the companies are, where, in
+what industry, owned by whom — and put it beside the accounts. The service is official, free, and built
 for system-to-system access, and annual reports are public documents by
 law. Using it is legitimate. Using it *well* is a matter of a few habits,
 and this article is as much about those as about the function calls.
@@ -294,8 +296,9 @@ attr(r, "validation")    # each factor against the companies that stopped filing
 ```
 
 Comparable means the same accounting class unless told otherwise. A branch
-of industry is better and is not in a filing; join it on `cvr` and pass its
-column as `group`.
+of industry is better and is not in a filing; `cvr_register_at()` adds it
+from the register (see [The register on a date](#the-register-on-a-date)),
+and its column is then passed as `group`.
 
 ### A report
 
@@ -634,8 +637,8 @@ Two things are worth knowing before relying on it.
 
 **The industry is not in the filing.** The taxonomy has a place for it
 and not one filing of 4,304 uses it. A company's industry has to come
-from the register, where it arrives as a code and a label in a single
-field. No empty column is returned
+from the register — `cvr_register_at()`, below, brings it as a code and
+a label for the day each accounting year ended. No empty column is returned
 for it here, because an always-`NA` column reads as "unknown" rather
 than "never asked for".
 
@@ -690,6 +693,161 @@ xbrl_company(x, persons = TRUE)[c("auditor_name", "executive_board")]
 Use it where there is a reason, and remember the result then carries
 names that should not be redistributed casually.
 
+## The company register
+
+The annual reports are one half of what the distribution service holds.
+The other is the CVR register itself: each company's names, addresses,
+legal form, industry, status, employment, and the people and companies
+attached to it, every one of them with the dates it held. It is where
+the industry and the authoritative legal form come from, and it knows
+about companies in years they filed nothing.
+
+The register needs a username and password, which Erhvervsstyrelsen
+issues on request. Keep them out of scripts: put them in `.Renviron`,
+
+```
+CVR_USERNAME=...
+CVR_PASSWORD=...
+```
+
+and `cvr_register_search()` reads them from there. The route is three
+calls, the same shape as for the reports:
+
+```{r}
+register <- cvr_register_query(postcode = 3900:3999) |>
+  cvr_register_search() |>
+  cvr_register_tables()
+```
+
+- `cvr_register_query()` selects companies by CVR number, postcode or
+  legal form, combined with AND (pure, no network). It takes any number
+  of CVR numbers; the limit of 1000 belongs to the reports.
+- `cvr_register_search()` fetches every matching company record, in
+  batches through the scroll API, and returns them as a list named by
+  CVR number.
+- `cvr_register_tables()` turns the records into tables.
+
+A postcode matches every company that has *ever* had an address there,
+which is what a panel over several years needs: a company that moved
+from Nuuk to Aarhus in 2019 is still found for 2016. `history = FALSE`
+matches the latest address only. A legal form is matched against the
+latest form.
+
+### Ask only for what is used
+
+A company record is large, and most of it is the people around the
+company — every board member, director and owner, each with their own
+names and addresses over time. The query therefore names the fields
+the tables need, and the server sends nothing else: for the default
+tables, in a simulation, about an eighth of the full record. The people
+are fetched only when they are asked for:
+
+```{r}
+board <- cvr_register_query(cvr = my_cvrs, tables = c("roles", "owners")) |>
+  cvr_register_search() |>
+  cvr_register_tables(c("roles", "owners"))
+```
+
+`tables = "all"` fetches and builds everything. A pull is worth
+keeping: `saveRDS()` the list from `cvr_register_search()`, and
+`cvr_register_tables()` can read it again, or read it for a table that
+was not built the first time, without a new pull — as long as the
+fields were fetched.
+
+### Spells
+
+Every table but `employment` has one row per spell: a name, an address,
+a legal form, from the date it took effect to the date it ended. Each
+opens with `cvr` and closes with `valid_from` and `valid_to`, and
+`valid_to` is `NA` while the spell is still running:
+
+```{r}
+register$industries
+```
+
+`lifespans` are the periods the company existed. The register can hold
+overlapping or back-to-back periods for one company; they are merged, so
+two spells of a company are always separated by at least a day without
+it. `employment` is one row per year, with the exact numbers where the
+register has them and the interval codes it gives where they are
+confidential.
+
+### The register on a date
+
+Spells are what the register holds; an analysis usually wants a state.
+`cvr_register_at()` reads the tables as they stood on a date. Given one
+date, it returns every company:
+
+```{r}
+cvr_register_at(register, "2023-12-31")
+```
+
+Given a panel, it reads the register on the day each row's accounting
+year ended, and adds the columns to the panel row for row:
+
+```{r}
+p <- cvr_register_at(register, xbrl_panel(v))
+p[c("cvr", "period_end", "industry_code", "status", "alive",
+    "employees", "register_employees")]
+```
+
+That is the branch of industry the filings do not have. Peers by the
+main group of DB07 instead of by accounting class:
+
+```{r}
+p$industry_group <- substr(p$industry_code, 1, 2)
+xbrl_ratios(p, group = c("class", "industry_group"))
+```
+
+A spell covers a date when it began on or before it and had not ended
+before it; where two of the same kind cover it, the one that began last
+counts. Employment is matched by calendar year. A panel already has a
+`name`, a `form` and `employees` of its own, read from the filing, and
+the register's arrive beside them as `register_name`, `register_form`
+and `register_employees`, so the two can be compared rather than one
+silently replacing the other. `alive` is `FALSE` for a filing dated
+outside every life span the register knows, which is worth a look: it is
+either a register gap or the wrong CVR number.
+
+### Roles and owners
+
+`roles` are the people and companies attached to a company — board,
+management, founders, auditors — one row per role and spell, with the
+participant's `unit_number` (*enhedsnummer*, the register's own key for
+a person) and the `body` it sits in.
+
+`owners` are who owns the company, and how much. `owner_register` says
+whether the owner is in the register of legal owners (`EJERREGISTER`)
+or of beneficial owners (`Reelle ejere`). `share` and `voting_share`
+change on different days, so an owner's history is one row per spell in
+which neither changed. An owner that is itself a company has its CVR
+number in `owner_cvr`, and that is how a chain of ownership is followed:
+
+```{r}
+o <- register$owners
+parents <- o[!is.na(o$owner_cvr) & is.na(o$valid_to), c("cvr", "owner_cvr", "share")]
+```
+
+Read the shares as what they are. They are reported to the register in
+bands — 5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 and 100 percent — and
+the register holds the lower bound, so `0.3333` is at least a third and
+less than a half. A sum of shares across owners is a lower bound too,
+and an owner below 5 percent is not there at all.
+
+Both tables name people, and the same goes for them as for
+`persons = TRUE` above: fetch them where there is a reason, and do not
+pass the names on casually.
+
+### Volume
+
+A register pull is one request per 2000 companies, with a second
+between them: tens of thousands of companies are tens of requests. The
+records then take a few seconds per ten thousand companies to become
+tables; `roles` and `owners`, which walk every person attached to every
+company, take longest. If the package `RcppSimdJson` is installed, the
+responses are read with it, which is faster than `jsonlite` and the
+more so the larger the records.
+
 ## The legal frame
 
 Annual reports are public by law, and the distribution service is the
@@ -700,3 +858,9 @@ paragraf 19): data on protected companies must not be used for direct
 marketing. For statistical and analytical use of financial statements,
 that restriction is irrelevant, but if your use case ever drifts toward
 contacting the companies, check it.
+
+The register is not a set of public documents in the same way: access
+to it is granted, and its terms come with the username. Its `roles` and
+`owners` name private persons, which makes a table of them personal data
+under the GDPR whatever the source; the register being public does not
+lift that.
