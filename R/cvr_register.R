@@ -26,6 +26,11 @@
 #' @param form Optional vector of legal-form codes
 #'   (`virksomhedsformkode`), e.g. `c(60, 80)` for A/S and ApS. Matched
 #'   against the company's latest legal form.
+#' @param year Optional vector of years. Matches a company that was
+#'   registered on at least one day of one of them, by its life spans. A
+#'   year is 1 January to 31 December, the same window [cvr_query()] uses
+#'   for the accounting periods ending in it, so register year 2025 and the
+#'   annual reports of 2025 cover the same companies.
 #' @param tables The tables the records are fetched for; see
 #'   [cvr_register_tables()]. Decides which fields the server sends. `"all"`
 #'   fetches the whole record.
@@ -43,12 +48,15 @@
 #' # Named companies, with the people attached to them
 #' cvr_register_query(c("12345678", "87654321"), tables = "roles")
 #'
+#' # Every Greenlandic company registered at some point in 2025
+#' cvr_register_query(postcode = 3900:3999, year = 2025)
+#'
 #' @seealso [cvr_register_search()], [cvr_register_tables()]
 #' @family cvr_register
 #' @export
 cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
-                               form = NULL, tables = .REGISTER_DEFAULT,
-                               size = 2000) {
+                               form = NULL, year = NULL,
+                               tables = .REGISTER_DEFAULT, size = 2000) {
   filters <- list()
 
   if (!is.null(cvr)) {
@@ -89,6 +97,9 @@ cvr_register_query <- function(cvr = NULL, postcode = NULL, history = TRUE,
       "Vrvirksomhed.virksomhedMetadata.nyesteVirksomhedsform.virksomhedsformkode" =
         I(form)))))
   }
+
+  if (!is.null(year))
+    filters <- c(filters, list(.year_filter(.years_arg(year))))
 
   if (!is.numeric(size) || length(size) != 1 || is.na(size) ||
       size < 1 || size > 3000)
@@ -645,8 +656,16 @@ cvr_register_at <- function(register, at, date = "period_end") {
     when <- tryCatch(as.Date(at[[date]]), error = function(e)
       cli::cli_abort("Column {.field {date}} of {.arg at} must hold dates."))
   }
-  day <- as.numeric(when)
+  cols <- .register_state(register, cvr, as.numeric(when))
 
+  if (snapshot)
+    return(tibble::as_tibble(c(list(cvr = cvr, date = when), cols)))
+  .add_columns(at, cols)
+}
+
+# The register's columns for each (cvr, day): the spell in force from each
+# table, `alive` from the life spans, employment by the day's year.
+.register_state <- function(register, cvr, day) {
   cols <- list()
   for (t in intersect(names(register), setdiff(.REGISTER_ALL, .REGISTER_PEOPLE))) {
     tab <- register[[t]]
@@ -665,10 +684,12 @@ cvr_register_at <- function(register, at, date = "period_end") {
     for (v in setdiff(names(tab), c("cvr", "valid_from", "valid_to")))
       cols[[v]] <- tab[[v]][i]
   }
+  cols
+}
 
-  if (snapshot)
-    return(tibble::as_tibble(c(list(cvr = cvr, date = when), cols)))
-
+# Add columns to a data frame of the user's, row for row. A name it already
+# uses gets a register_ prefix rather than replacing its column.
+.add_columns <- function(at, cols) {
   for (v in names(cols)) {
     nm <- if (v %in% names(at)) paste0("register_", v) else v
     at[[nm]] <- cols[[v]]
@@ -866,4 +887,272 @@ cvr_register_at <- function(register, at, date = "period_end") {
     start <- start[first]; end <- end[last]
   }
   list(a = va, b = vb, from = start, to = end)
+}
+
+#' Companies registered in a year
+#'
+#' The register for a year: every company that was registered at some
+#' point in it, or the ones registered on its first or its last day, one row
+#' per company and year. Each row says when in the year the company existed,
+#' whether it was there all year, whether it was founded or ceased in it, and
+#' how the register stood for it.
+#'
+#' @section The year:
+#' A year is 1 January to 31 December. That is the window [cvr_query()]
+#' uses for the annual reports of a year -- the accounting periods that end
+#' in it -- and the year every function after it reads from `period_end`.
+#' So `year = 2025` here and the reports of 2025 belong to the same year.
+#'
+#' @section Which companies:
+#' `at` decides who is counted and on which day the register is read:
+#'
+#' * `"during"` (default): every company registered on at least one day of
+#'   the year -- the population for business demography, where a company
+#'   founded in May and one closed in March both count. The register is
+#'   read on the last day of the year the company existed.
+#' * `"start"`: the companies registered on 1 January (*primo*), read on
+#'   that day.
+#' * `"end"`: the companies registered on 31 December (*ultimo*), read on
+#'   that day.
+#'
+#' @section Beside the accounts:
+#' For a statistic built on the annual reports, the population is the
+#' companies that filed, not the register. Pass the filings instead of
+#' years -- a panel from [xbrl_panel()], or the hits from [cvr_hits()] -- and
+#' each row is measured over its own accounting period, which need not be a
+#' calendar year: one from 1 July 2024 to 30 June 2025 is a report of 2025,
+#' and "all year" means all of that period. `at` then decides the day the
+#' register is read: the last day of the period the company existed, the
+#' period's first, or its last. No row is dropped; `registered` says
+#' whether the company was registered on the days `at` asks for.
+#'
+#' A company is registered while one of its life spans runs (the
+#' `lifespans` table of [cvr_register_tables()]). The register is read as in
+#' [cvr_register_at()].
+#'
+#' @param register A list of tables from [cvr_register_tables()], with
+#'   `lifespans` among them.
+#' @param year Either years, such as `2025` or `2015:2024`, or a data frame
+#'   of filings with a CVR number and an accounting period on each row.
+#' @param at Which companies, and the day the register is read: `"during"`,
+#'   `"start"` or `"end"` of the year. See the sections above.
+#' @param cvr,start,end The columns of `year` holding the CVR number and
+#'   the period, when it is a data frame. By default the first of `cvr` and
+#'   `cvrnummer`, of `period_start` and `startdato`, and of `period_end`
+#'   and `slutdato` that it has -- the names in a panel and in the hits.
+#'
+#' @return With years, a tibble with one row per company and year: `cvr`,
+#'   `year`, then
+#'   * `first_day`, `last_day`: the first and the last day of the year the
+#'     company was registered,
+#'   * `days`: the number of days it was registered,
+#'   * `active_all_year`: registered every day of the year,
+#'   * `new`: founded in the year -- its first life span began in it,
+#'   * `ceased`: registered in the year, and not on its last day,
+#'
+#'   and the register's columns, as in [cvr_register_at()]. With a data
+#'   frame, the data frame with `registered` and the same columns added, row
+#'   for row, each measured over the row's own period. A row whose company
+#'   was not registered on the days `at` asks for has `registered` `FALSE`
+#'   and the register's columns `NA`; `days` 0 says it was not registered in
+#'   the period at all.
+#'
+#' @examples
+#' \dontrun{
+#' register <- cvr_register_query(postcode = 3900:3999, year = 2025) |>
+#'   cvr_register_search() |>
+#'   cvr_register_tables()
+#'
+#' y <- cvr_register_years(register, year = 2025)
+#' table(new = y$new, ceased = y$ceased)
+#'
+#' # The register at the start and at the end of the year
+#' nrow(cvr_register_years(register, 2025, at = "start"))
+#' nrow(cvr_register_years(register, 2025, at = "end"))
+#'
+#' # The companies that filed for 2025, over their own accounting years
+#' hits <- cvr_query(greenland_cvrs, "2025-01-01", "2025-12-31") |>
+#'   cvr_search(contact = "you@example.com") |>
+#'   cvr_hits()
+#' f <- cvr_register_years(register, hits[!duplicated(hits[c("cvrnummer", "slutdato")]), ])
+#' table(f$registered, f$industry_code)
+#' }
+#'
+#' @seealso [cvr_register_at()] for one date, and the `year` of
+#'   [cvr_register_query()] to fetch only the companies of a year.
+#' @family cvr_register
+#' @export
+cvr_register_years <- function(register, year, at = c("during", "start", "end"),
+                               cvr = NULL, start = NULL, end = NULL) {
+  if (!is.list(register) || is.data.frame(register) ||
+      !all(names(register) %in% .REGISTER_ALL))
+    cli::cli_abort("{.arg register} must be a list of tables from {.fn cvr_register_tables}.")
+  if (!"lifespans" %in% names(register))
+    cli::cli_abort(c(
+      "{.arg register} has no {.field lifespans} table.",
+      "i" = "Whether a company was registered is read from its life spans; build the tables with {.arg tables} including {.val lifespans}."
+    ))
+  at <- match.arg(at)
+  L <- register$lifespans
+  state <- register[setdiff(names(register), "lifespans")]
+
+  if (is.data.frame(year)) {
+    cvr   <- .pick_col(year, cvr, c("cvr", "cvrnummer"), "cvr")
+    start <- .pick_col(year, start, c("period_start", "startdato"), "start")
+    end   <- .pick_col(year, end, c("period_end", "slutdato"), "end")
+    id <- clean_cvr(year[[cvr]])
+    S <- as.numeric(.as_day(year[[start]], start))
+    E <- as.numeric(.as_day(year[[end]], end))
+    a <- .activity(L, id, S, E)
+    registered <- switch(at,
+      during = a$days > 0,
+      start  = a$days > 0 & as.numeric(a$first_day) == S,
+      end    = a$days > 0 & as.numeric(a$last_day) == E)
+    day <- switch(at,
+      during = as.numeric(a$last_day),
+      start = S, end = E)
+    # The register describes the company on a day it was registered; a name
+    # or an address that outlived the company is not read.
+    day[!registered %in% TRUE] <- NA
+    cols <- c(list(registered = registered), a, .register_state(state, id, day))
+    return(.add_columns(year, cols))
+  }
+
+  years <- .years_arg(year)
+  ids <- sort(unique(as.character(L$cvr)))
+  jan <- as.numeric(as.Date(sprintf("%d-01-01", years)))
+  dec <- as.numeric(as.Date(sprintf("%d-12-31", years)))
+  n <- length(ids)
+  id <- rep(ids, each = length(years))
+  y <- rep(years, n)
+  S <- rep(jan, n)
+  E <- rep(dec, n)
+  a <- .activity(L, id, S, E)
+
+  k <- switch(at,
+    during = which(a$days > 0),
+    start  = which(a$days > 0 & as.numeric(a$first_day) == S),
+    end    = which(a$days > 0 & as.numeric(a$last_day) == E))
+  a <- lapply(a, `[`, k)
+  day <- switch(at,
+    during = as.numeric(a$last_day),
+    start = S[k], end = E[k])
+  tibble::as_tibble(c(list(cvr = id[k], year = y[k]), a,
+                      .register_state(state, id[k], day)))
+}
+
+# The column of `d` to use: the one named, or the first of `candidates` it
+# has.
+.pick_col <- function(d, given, candidates, arg) {
+  if (!is.null(given)) {
+    if (!is.character(given) || length(given) != 1 || !given %in% names(d))
+      cli::cli_abort("{.arg {arg}} must name a column of {.arg year}.")
+    return(given)
+  }
+  hit <- intersect(candidates, names(d))
+  if (!length(hit))
+    cli::cli_abort(c(
+      "{.arg year} has none of the columns {.field {candidates}}.",
+      "i" = "Name the column with {.arg {arg}}."
+    ))
+  hit[[1]]
+}
+
+# Dates from a column: Date, or text that starts "YYYY-MM-DD", as the hits'
+# dates do ("2024-12-31T00:00:00.000Z").
+.as_day <- function(x, col) {
+  if (inherits(x, "Date")) return(x)
+  d <- .reg_date(as.character(x))
+  if (all(is.na(d)) && any(!is.na(x)))
+    cli::cli_abort("Column {.field {col}} must hold dates.")
+  d
+}
+
+# For each (cvr, period), how the company's life spans fall in it: one
+# interval join of the periods against the spans, then one pass over the
+# overlaps sorted by period. A period no span reaches has `days` 0; a row
+# without a valid period is NA throughout.
+.activity <- function(L, cvr, S, E) {
+  n <- length(cvr)
+  first <- last <- rep(NA_real_, n)
+  days <- rep(NA_integer_, n)
+  new <- rep(NA, n)
+  ok <- which(!is.na(cvr) & !is.na(S) & !is.na(E) & S <= E)
+  days[ok] <- 0L
+  new[ok] <- FALSE
+
+  from <- as.numeric(L$valid_from)
+  to <- as.numeric(L$valid_to)
+  to[is.na(to)] <- .OPEN
+  keep <- which(!is.na(from) & from <= to)
+  if (length(ok) && length(keep)) {
+    y <- data.table::data.table(cvr = as.character(L$cvr[keep]),
+                                s = from[keep], e = to[keep], row = keep)
+    data.table::setkeyv(y, c("cvr", "s", "e"))
+    x <- data.table::data.table(cvr = cvr[ok], s = S[ok], e = E[ok], id = ok)
+    m <- data.table::foverlaps(x, y, by.x = c("cvr", "s", "e"), type = "any",
+                               which = TRUE, nomatch = NULL)
+    if (nrow(m)) {
+      xi <- x$id[m$xid]
+      yi <- y$row[m$yid]
+      lo <- pmax(from[yi], S[xi])
+      hi <- pmin(to[yi], E[xi])
+      o <- order(xi, lo)
+      xi <- xi[o]; yi <- yi[o]; lo <- lo[o]; hi <- hi[o]
+      g <- c(TRUE, xi[-1] != xi[-length(xi)])
+      u <- xi[g]
+      first[u] <- lo[g]
+      days[u] <- as.integer(rowsum(hi - lo + 1, xi, reorder = FALSE)[, 1])
+      # Founded in the period: the company's first life span began in it.
+      born <- L$spell[yi] == 1L & from[yi] >= S[xi]
+      new[u] <- rowsum(as.integer(born), xi, reorder = FALSE)[, 1] > 0
+      o <- order(xi, hi)
+      endrow <- c(g[-1], TRUE)              # g is the same after either sort
+      last[xi[o][endrow]] <- hi[o][endrow]
+    }
+  }
+  list(
+    first_day = as.Date(first),
+    last_day = as.Date(last),
+    days = days,
+    active_all_year = days == E - S + 1,
+    new = new,
+    ceased = days > 0 & last < E
+  )
+}
+
+# Years as whole numbers, sorted, each once.
+.years_arg <- function(year) {
+  y <- suppressWarnings(as.numeric(year))
+  if (!length(y) || anyNA(y) || any(y != round(y)) || any(y < 1000 | y > 9999))
+    cli::cli_abort("{.arg year} must be years, such as {.code 2025} or {.code 2015:2024}.")
+  sort(unique(as.integer(y)))
+}
+
+# The query part for "registered on at least one day of one of `years`": a
+# life span that began by the end of the year and had not ended before it
+# began. Consecutive years become one range. An open life span has no end
+# date at all, and the service has no `missing` query, so an open end is a
+# must_not on `exists`.
+.year_filter <- function(years) {
+  p <- "Vrvirksomhed.livsforloeb.periode."
+  run <- cumsum(c(TRUE, diff(years) != 1L))
+  one <- lapply(split(years, run), function(y) {
+    from <- sprintf("%d-01-01", min(y))
+    to <- sprintf("%d-12-31", max(y))
+    list(nested = list(
+      path = "Vrvirksomhed.livsforloeb",
+      query = list(bool = list(
+        must = list(list(range = stats::setNames(list(list(lte = to)),
+                                                 paste0(p, "gyldigFra")))),
+        should = list(
+          list(range = stats::setNames(list(list(gte = from)),
+                                       paste0(p, "gyldigTil"))),
+          list(bool = list(must_not = list(list(
+            exists = list(field = paste0(p, "gyldigTil"))))))),
+        minimum_should_match = 1L))
+    ))
+  })
+  if (length(one) == 1L) return(one[[1]])
+  list(bool = list(should = unname(one), minimum_should_match = 1L))
 }

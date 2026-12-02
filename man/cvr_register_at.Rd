@@ -64,6 +64,7 @@ table(p$industry_code, p$alive)
 Other cvr_register:
 \code{\link[=cvr_register_query]{cvr_register_query()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},
-\code{\link[=cvr_register_tables]{cvr_register_tables()}}
+\code{\link[=cvr_register_tables]{cvr_register_tables()}},
+\code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

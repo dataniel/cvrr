@@ -313,6 +313,7 @@ In the order the route runs.
 | `cvr_register_search()` | Fetch every matching company record, with credentials |
 | `cvr_register_tables()` | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
 | `cvr_register_at()` | The register as it stood on a date, for every company or for each row of a panel |
+| `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
 
 **Read, and divide up**
 

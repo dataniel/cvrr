@@ -9,6 +9,7 @@ cvr_register_query(
   postcode = NULL,
   history = TRUE,
   form = NULL,
+  year = NULL,
   tables = .REGISTER_DEFAULT,
   size = 2000
 )
@@ -28,6 +29,12 @@ away is still found. \code{FALSE} matches only the latest address.}
 \item{form}{Optional vector of legal-form codes
 (\code{virksomhedsformkode}), e.g. \code{c(60, 80)} for A/S and ApS. Matched
 against the company's latest legal form.}
+
+\item{year}{Optional vector of years. Matches a company that was
+registered on at least one day of one of them, by its life spans. A
+year is 1 January to 31 December, the same window \code{\link[=cvr_query]{cvr_query()}} uses
+for the accounting periods ending in it, so register year 2025 and the
+annual reports of 2025 cover the same companies.}
 
 \item{tables}{The tables the records are fetched for; see
 \code{\link[=cvr_register_tables]{cvr_register_tables()}}. Decides which fields the server sends. \code{"all"}
@@ -65,6 +72,9 @@ str(q, max.level = 2)
 # Named companies, with the people attached to them
 cvr_register_query(c("12345678", "87654321"), tables = "roles")
 
+# Every Greenlandic company registered at some point in 2025
+cvr_register_query(postcode = 3900:3999, year = 2025)
+
 }
 \seealso{
 \code{\link[=cvr_register_search]{cvr_register_search()}}, \code{\link[=cvr_register_tables]{cvr_register_tables()}}
@@ -72,6 +82,7 @@ cvr_register_query(c("12345678", "87654321"), tables = "roles")
 Other cvr_register:
 \code{\link[=cvr_register_at]{cvr_register_at()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},
-\code{\link[=cvr_register_tables]{cvr_register_tables()}}
+\code{\link[=cvr_register_tables]{cvr_register_tables()}},
+\code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

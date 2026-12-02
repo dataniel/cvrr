@@ -395,3 +395,92 @@ test_that("cvr_register_at() leaves owners to their own table", {
   s <- cvr_register_at(r, "2012-06-30")
   expect_false(any(c("share", "owner_name", "role") %in% names(s)))
 })
+
+# ---- cvr_register_years() ---------------------------------------------------
+
+life <- function(cvr, name, ...) rec(cvr,
+  navne = list(list(navn = name, periode = per("2000-01-01"))),
+  livsforloeb = list(...))
+yr_recs <- list(
+  life(11111111, "Hele aaret", list(periode = per("2011-01-01"))),
+  life(22222222, "Ny i maj", list(periode = per("2025-05-01"))),
+  life(33333333, "Lukket i marts", list(periode = per("2020-01-01", "2025-03-15"))),
+  life(44444444, "Genopstaaet",                       # a gap over New Year
+       list(periode = per("2010-01-01", "2024-12-31")),
+       list(periode = per("2025-07-01"))),
+  life(55555555, "Lukket for laengst", list(periode = per("2001-01-01", "2015-06-30"))))
+yr_reg <- cvr_register_tables(yr_recs, c("names", "lifespans"))
+
+test_that("cvr_register_years() counts every company registered during the year", {
+  y <- cvr_register_years(yr_reg, 2025)
+  expect_equal(y$cvr, c("11111111", "22222222", "33333333", "44444444"))
+  expect_equal(y$year, rep(2025L, 4))
+  expect_equal(y$days, c(365L, 245L, 74L, 184L))
+  expect_equal(y$active_all_year, c(TRUE, FALSE, FALSE, FALSE))
+  expect_equal(y$new, c(FALSE, TRUE, FALSE, FALSE))      # a return is not new
+  expect_equal(y$ceased, c(FALSE, FALSE, TRUE, FALSE))
+  expect_equal(y$first_day, as.Date(c("2025-01-01", "2025-05-01", "2025-01-01", "2025-07-01")))
+  expect_equal(y$last_day, as.Date(c("2025-12-31", "2025-12-31", "2025-03-15", "2025-12-31")))
+  expect_equal(y$name[3], "Lukket i marts")
+  expect_false("alive" %in% names(y))
+})
+
+test_that("cvr_register_years() gives the register primo and ultimo", {
+  expect_equal(cvr_register_years(yr_reg, 2025, at = "start")$cvr,
+               c("11111111", "33333333"))
+  expect_equal(cvr_register_years(yr_reg, 2025, at = "end")$cvr,
+               c("11111111", "22222222", "44444444"))
+})
+
+test_that("cvr_register_years() takes several years, a row per company and year", {
+  y <- cvr_register_years(yr_reg, c(2024, 2025))
+  expect_equal(sum(y$year == 2024), 3)          # 11111111, 33333333, 44444444
+  # registered on 31 December 2024 itself, so in the stock ultimo: not ceased
+  expect_equal(y$ceased[y$cvr == "44444444" & y$year == 2024], FALSE)
+  expect_equal(y$last_day[y$cvr == "44444444" & y$year == 2024], as.Date("2024-12-31"))
+  expect_equal(y$new[y$cvr == "44444444" & y$year == 2025], FALSE)
+})
+
+test_that("cvr_register_years() measures filings over their own accounting year", {
+  hits <- data.frame(
+    cvrnummer = c("33333333", "22222222", "99999999"),
+    startdato = c("2024-07-01T00:00:00.000Z", "2025-01-01T00:00:00.000Z", "2025-01-01"),
+    slutdato  = c("2025-06-30T00:00:00.000Z", "2025-12-31T00:00:00.000Z", "2025-12-31"),
+    dokumentmimetype = "application/xml")
+  f <- cvr_register_years(yr_reg, hits)
+  expect_equal(f[names(hits)], hits)
+  expect_equal(f$days, c(258L, 245L, 0L))
+  expect_equal(f$registered, c(TRUE, TRUE, FALSE))
+  expect_equal(f$ceased, c(TRUE, FALSE, FALSE))
+  expect_equal(f$name, c("Lukket i marts", "Ny i maj", NA))
+
+  e <- cvr_register_years(yr_reg, hits, at = "end")
+  expect_equal(e$registered, c(FALSE, TRUE, FALSE))
+  expect_equal(e$name, c(NA, "Ny i maj", NA))
+})
+
+test_that("cvr_register_years() explains what it needs", {
+  expect_error(cvr_register_years(yr_reg["names"], 2025), "lifespans")
+  expect_error(cvr_register_years(yr_reg, "i aar"), "years")
+  expect_error(cvr_register_years(yr_reg, data.frame(cvr = "11111111")), "period_start")
+  expect_error(cvr_register_years(yr_reg, 2025, at = "primo"), "should be one of")
+})
+
+test_that("cvr_register_query(year) asks for life spans that reach into the years", {
+  f <- cvr_register_query(postcode = 3900, year = 2025)$query$bool$must[[2]]
+  expect_equal(f$nested$path, "Vrvirksomhed.livsforloeb")
+  b <- f$nested$query$bool
+  expect_equal(b$must[[1]]$range[["Vrvirksomhed.livsforloeb.periode.gyldigFra"]],
+               list(lte = "2025-12-31"))
+  expect_equal(b$should[[1]]$range[["Vrvirksomhed.livsforloeb.periode.gyldigTil"]],
+               list(gte = "2025-01-01"))
+  expect_equal(b$should[[2]]$bool$must_not[[1]]$exists$field,
+               "Vrvirksomhed.livsforloeb.periode.gyldigTil")
+
+  # consecutive years are one range, a gap makes two
+  one <- cvr_register_query(year = 2015:2017)$query$bool$must[[1]]
+  expect_equal(one$nested$query$bool$must[[1]]$range[[1]], list(lte = "2017-12-31"))
+  two <- cvr_register_query(year = c(2015, 2020))$query$bool$must[[1]]
+  expect_length(two$bool$should, 2)
+  expect_match(.cvr_json(cvr_register_query(year = 2025)), '"must_not":[{"exists"', fixed = TRUE)
+})

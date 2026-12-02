@@ -34,6 +34,7 @@ reference:
       - cvr_register_search
       - cvr_register_tables
       - cvr_register_at
+      - cvr_register_years
 
   - title: Read the filings
     contents:
