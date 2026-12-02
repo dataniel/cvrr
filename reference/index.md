@@ -19,6 +19,17 @@
 - [`cvr_download()`](https://dataniel.github.io/cvrr/reference/cvr_download.md)
   : Download CVR documents
 
+## The company register
+
+- [`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md)
+  : Build a query for companies in the CVR register
+- [`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md)
+  : Fetch company records from the CVR register
+- [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md)
+  : Tables from CVR register records
+- [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
+  : The register as it stood on a date
+
 ## Read the filings
 
 - [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)

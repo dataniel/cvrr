@@ -280,6 +280,30 @@ own numbering, its Danish label, whether it is debit or credit, and —
 decided by the taxonomy’s declared dimension default rather than by
 guesswork — whether it is the group’s figure or the parent company’s.
 
+## The company register
+
+The published reports are one half of what Erhvervsstyrelsen
+distributes. The other is the register itself: each company’s names,
+addresses, legal form, industry, status, employment and people, every
+one of them with the dates it held. The register needs a username and
+password, which Erhvervsstyrelsen issues on request; put them in
+`.Renviron` as `CVR_USERNAME` and `CVR_PASSWORD`.
+
+``` r
+register <- cvr_register_query(postcode = 3900:3999) |>   # ever in Greenland
+  cvr_register_search() |>
+  cvr_register_tables()
+
+# the register on the day each accounting year ended
+p <- cvr_register_at(register, xbrl_panel(x))
+```
+
+The query asks the server only for the fields the tables use, a small
+part of a company record: the people attached to a company are the bulk
+of it, and are fetched only when `tables` includes `"roles"` or
+`"owners"`. Ownership shares are the lower bound of the band they were
+reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).
+
 ## Using the service well
 
 [`cvr_search()`](https://dataniel.github.io/cvrr/reference/cvr_search.md)
@@ -305,6 +329,15 @@ In the order the route runs.
 | [`cvr_search()`](https://dataniel.github.io/cvrr/reference/cvr_search.md) | Send a query to Erhvervsstyrelsens distribution service |
 | [`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md) | Flatten a response into a tibble, one row per document |
 | [`cvr_download()`](https://dataniel.github.io/cvrr/reference/cvr_download.md) | Download the documents found by a search |
+
+**The company register**
+
+| Function | Description |
+|----|----|
+| [`cvr_register_query()`](https://dataniel.github.io/cvrr/reference/cvr_register_query.md) | Build a query for companies in the register, by CVR number, postcode or legal form |
+| [`cvr_register_search()`](https://dataniel.github.io/cvrr/reference/cvr_register_search.md) | Fetch every matching company record, with credentials |
+| [`cvr_register_tables()`](https://dataniel.github.io/cvrr/reference/cvr_register_tables.md) | Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell |
+| [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md) | The register as it stood on a date, for every company or for each row of a panel |
 
 **Read, and divide up**
 

@@ -58,11 +58,14 @@
     
 <p>The <code>cvr_*</code> functions fetch published annual reports from
 Erhvervsstyrelsens distribution service, and <code><a href="../reference/read_xbrl.html">read_xbrl()</a></code>
-turns the machine-readable ones into data. The service is official,
-free, and built for system-to-system access, and annual reports are
-public documents by law. Using it is legitimate. Using it <em>well</em>
-is a matter of a few habits, and this article is as much about those as
-about the function calls.</p>
+turns the machine-readable ones into data. The
+<code>cvr_register_*</code> functions fetch the register from the same
+service — who the companies are, where, in what industry, owned by whom
+— and put it beside the accounts. The service is official, free, and
+built for system-to-system access, and annual reports are public
+documents by law. Using it is legitimate. Using it <em>well</em> is a
+matter of a few habits, and this article is as much about those as about
+the function calls.</p>
 <div class="section level2">
 <h2 id="the-pipeline">The pipeline<a class="anchor" aria-label="anchor" href="#the-pipeline"></a>
 </h2>
@@ -335,8 +338,9 @@ concern added, and two buffers:</p>
 <code class="sourceCode R"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_robustness.html">xbrl_robustness</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">r</span>, <span class="st">"validation"</span><span class="op">)</span>    <span class="co"># each factor against the companies that stopped filing</span></span></code></pre></div>
 <p>Comparable means the same accounting class unless told otherwise. A
-branch of industry is better and is not in a filing; join it on
-<code>cvr</code> and pass its column as <code>group</code>.</p>
+branch of industry is better and is not in a filing;
+<code><a href="../reference/cvr_register_at.html">cvr_register_at()</a></code> adds it from the register (see <a href="#the-register-on-a-date">The register on a date</a>), and its
+column is then passed as <code>group</code>.</p>
 <div class="section level3">
 <h3 id="a-report">A report<a class="anchor" aria-label="anchor" href="#a-report"></a>
 </h3>
@@ -666,8 +670,9 @@ out of one.</p>
 <p>Two things are worth knowing before relying on it.</p>
 <p><strong>The industry is not in the filing.</strong> The taxonomy has
 a place for it and not one filing of 4,304 uses it. A company’s industry
-has to come from the register, where it arrives as a code and a label in
-a single field. No empty column is returned for it here, because an
+has to come from the register — <code><a href="../reference/cvr_register_at.html">cvr_register_at()</a></code>, below,
+brings it as a code and a label for the day each accounting year ended.
+No empty column is returned for it here, because an
 always-<code>NA</code> column reads as “unknown” rather than “never
 asked for”.</p>
 <p><strong>Nor is the legal form</strong> – the taxonomy has no element
@@ -718,6 +723,158 @@ names that should not be redistributed casually.</p>
 </div>
 </div>
 <div class="section level2">
+<h2 id="the-company-register">The company register<a class="anchor" aria-label="anchor" href="#the-company-register"></a>
+</h2>
+<p>The annual reports are one half of what the distribution service
+holds. The other is the CVR register itself: each company’s names,
+addresses, legal form, industry, status, employment, and the people and
+companies attached to it, every one of them with the dates it held. It
+is where the industry and the authoritative legal form come from, and it
+knows about companies in years they filed nothing.</p>
+<p>The register needs a username and password, which Erhvervsstyrelsen
+issues on request. Keep them out of scripts: put them in
+<code>.Renviron</code>,</p>
+<pre><code><span><span class="va">CVR_USERNAME</span><span class="op">=</span><span class="va">...</span></span>
+<span><span class="va">CVR_PASSWORD</span><span class="op">=</span><span class="va">...</span></span></code></pre>
+<p>and <code><a href="../reference/cvr_register_search.html">cvr_register_search()</a></code> reads them from there. The
+route is three calls, the same shape as for the reports:</p>
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<ul>
+<li>
+<code><a href="../reference/cvr_register_query.html">cvr_register_query()</a></code> selects companies by CVR number,
+postcode or legal form, combined with AND (pure, no network). It takes
+any number of CVR numbers; the limit of 1000 belongs to the
+reports.</li>
+<li>
+<code><a href="../reference/cvr_register_search.html">cvr_register_search()</a></code> fetches every matching company
+record, in batches through the scroll API, and returns them as a list
+named by CVR number.</li>
+<li>
+<code><a href="../reference/cvr_register_tables.html">cvr_register_tables()</a></code> turns the records into
+tables.</li>
+</ul>
+<p>A postcode matches every company that has <em>ever</em> had an
+address there, which is what a panel over several years needs: a company
+that moved from Nuuk to Aarhus in 2019 is still found for 2016.
+<code>history = FALSE</code> matches the latest address only. A legal
+form is matched against the latest form.</p>
+<div class="section level3">
+<h3 id="ask-only-for-what-is-used">Ask only for what is used<a class="anchor" aria-label="anchor" href="#ask-only-for-what-is-used"></a>
+</h3>
+<p>A company record is large, and most of it is the people around the
+company — every board member, director and owner, each with their own
+names and addresses over time. The query therefore names the fields the
+tables need, and the server sends nothing else: for the default tables,
+in a simulation, about an eighth of the full record. The people are
+fetched only when they are asked for:</p>
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">board</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>cvr <span class="op">=</span> <span class="va">my_cvrs</span>, tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"roles"</span>, <span class="st">"owners"</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"roles"</span>, <span class="st">"owners"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><code>tables = "all"</code> fetches and builds everything. A pull is
+worth keeping: <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> the list from
+<code><a href="../reference/cvr_register_search.html">cvr_register_search()</a></code>, and
+<code><a href="../reference/cvr_register_tables.html">cvr_register_tables()</a></code> can read it again, or read it for a
+table that was not built the first time, without a new pull — as long as
+the fields were fetched.</p>
+</div>
+<div class="section level3">
+<h3 id="spells">Spells<a class="anchor" aria-label="anchor" href="#spells"></a>
+</h3>
+<p>Every table but <code>employment</code> has one row per spell: a
+name, an address, a legal form, from the date it took effect to the date
+it ended. Each opens with <code>cvr</code> and closes with
+<code>valid_from</code> and <code>valid_to</code>, and
+<code>valid_to</code> is <code>NA</code> while the spell is still
+running:</p>
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">register</span><span class="op">$</span><span class="va">industries</span></span></code></pre></div>
+<p><code>lifespans</code> are the periods the company existed. The
+register can hold overlapping or back-to-back periods for one company;
+they are merged, so two spells of a company are always separated by at
+least a day without it. <code>employment</code> is one row per year,
+with the exact numbers where the register has them and the interval
+codes it gives where they are confidential.</p>
+</div>
+<div class="section level3">
+<h3 id="the-register-on-a-date">The register on a date<a class="anchor" aria-label="anchor" href="#the-register-on-a-date"></a>
+</h3>
+<p>Spells are what the register holds; an analysis usually wants a
+state. <code><a href="../reference/cvr_register_at.html">cvr_register_at()</a></code> reads the tables as they stood on
+a date. Given one date, it returns every company:</p>
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="st">"2023-12-31"</span><span class="op">)</span></span></code></pre></div>
+<p>Given a panel, it reads the register on the day each row’s accounting
+year ended, and adds the columns to the panel row for row:</p>
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">p</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span>, <span class="st">"industry_code"</span>, <span class="st">"status"</span>, <span class="st">"alive"</span>,</span>
+<span>    <span class="st">"employees"</span>, <span class="st">"register_employees"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<p>That is the branch of industry the filings do not have. Peers by the
+main group of DB07 instead of by accounting class:</p>
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">p</span><span class="op">$</span><span class="va">industry_group</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/substr.html" class="external-link">substr</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">industry_code</span>, <span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/xbrl_ratios.html">xbrl_ratios</a></span><span class="op">(</span><span class="va">p</span>, group <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"class"</span>, <span class="st">"industry_group"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>A spell covers a date when it began on or before it and had not ended
+before it; where two of the same kind cover it, the one that began last
+counts. Employment is matched by calendar year. A panel already has a
+<code>name</code>, a <code>form</code> and <code>employees</code> of its
+own, read from the filing, and the register’s arrive beside them as
+<code>register_name</code>, <code>register_form</code> and
+<code>register_employees</code>, so the two can be compared rather than
+one silently replacing the other. <code>alive</code> is
+<code>FALSE</code> for a filing dated outside every life span the
+register knows, which is worth a look: it is either a register gap or
+the wrong CVR number.</p>
+</div>
+<div class="section level3">
+<h3 id="roles-and-owners">Roles and owners<a class="anchor" aria-label="anchor" href="#roles-and-owners"></a>
+</h3>
+<p><code>roles</code> are the people and companies attached to a company
+— board, management, founders, auditors — one row per role and spell,
+with the participant’s <code>unit_number</code> (<em>enhedsnummer</em>,
+the register’s own key for a person) and the <code>body</code> it sits
+in.</p>
+<p><code>owners</code> are who owns the company, and how much.
+<code>owner_register</code> is the register the owner is in, as the
+register names it: <code>EJERREGISTER</code> for the legal owners.
+Beneficial owners (<em>reelle ejere</em>) have not been public since 1
+September 2025, and an ordinary access to the register no longer
+includes them. <code>share</code> and <code>voting_share</code> change
+on different days, so an owner’s history is one row per spell in which
+neither changed. An owner that is itself a company has its CVR number in
+<code>owner_cvr</code>, and that is how a chain of ownership is
+followed:</p>
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">o</span> <span class="op">&lt;-</span> <span class="va">register</span><span class="op">$</span><span class="va">owners</span></span>
+<span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="va">o</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">owner_cvr</span><span class="op">)</span> <span class="op">&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">valid_to</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"owner_cvr"</span>, <span class="st">"share"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<p>Read the shares as what they are. They are reported to the register
+in bands — 5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 and 100 percent — and
+the register holds the lower bound, so <code>0.3333</code> is at least a
+third and less than a half. A sum of shares across owners is a lower
+bound too, and an owner below 5 percent need not be registered at
+all.</p>
+<p>Both tables name people, and the same goes for them as for
+<code>persons = TRUE</code> above: fetch them where there is a reason,
+and do not pass the names on casually.</p>
+</div>
+<div class="section level3">
+<h3 id="volume">Volume<a class="anchor" aria-label="anchor" href="#volume"></a>
+</h3>
+<p>A register pull is one request per 2000 companies, with a second
+between them: tens of thousands of companies are tens of requests. The
+records then take a few seconds per ten thousand companies to become
+tables; <code>roles</code> and <code>owners</code>, which walk every
+person attached to every company, take longest. If the package
+<code>RcppSimdJson</code> is installed, the responses are read with it,
+which is faster than <code>jsonlite</code> and the more so the larger
+the records.</p>
+</div>
+</div>
+<div class="section level2">
 <h2 id="the-legal-frame">The legal frame<a class="anchor" aria-label="anchor" href="#the-legal-frame"></a>
 </h2>
 <p>Annual reports are public by law, and the distribution service is the
@@ -728,6 +885,11 @@ substantive restriction to know about is <em>reklamebeskyttelse</em>
 for direct marketing. For statistical and analytical use of financial
 statements, that restriction is irrelevant, but if your use case ever
 drifts toward contacting the companies, check it.</p>
+<p>The register is not a set of public documents in the same way: access
+to it is granted, and its terms come with the username. Its
+<code>roles</code> and <code>owners</code> name private persons, which
+makes a table of them personal data under the GDPR whatever the source;
+the register being public does not lift that.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

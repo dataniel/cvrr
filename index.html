@@ -174,6 +174,19 @@
 <p>Every figure arrives with a stable accounting code from the taxonomy’s own numbering, its Danish label, whether it is debit or credit, and — decided by the taxonomy’s declared dimension default rather than by guesswork — whether it is the group’s figure or the parent company’s.</p>
 </div>
 <div class="section level2">
+<h2 id="the-company-register">The company register<a class="anchor" aria-label="anchor" href="#the-company-register"></a>
+</h2>
+<p>The published reports are one half of what Erhvervsstyrelsen distributes. The other is the register itself: each company’s names, addresses, legal form, industry, status, employment and people, every one of them with the dates it held. The register needs a username and password, which Erhvervsstyrelsen issues on request; put them in <code>.Renviron</code> as <code>CVR_USERNAME</code> and <code>CVR_PASSWORD</code>.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_query.html">cvr_register_query</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span>   <span class="co"># ever in Greenland</span></span>
+<span>  <span class="fu"><a href="reference/cvr_register_search.html">cvr_register_search</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="reference/cvr_register_tables.html">cvr_register_tables</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># the register on the day each accounting year ended</span></span>
+<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>The query asks the server only for the fields the tables use, a small part of a company record: the people attached to a company are the bulk of it, and are fetched only when <code>tables</code> includes <code>"roles"</code> or <code>"owners"</code>. Ownership shares are the lower bound of the band they were reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).</p>
+</div>
+<div class="section level2">
 <h2 id="using-the-service-well">Using the service well<a class="anchor" aria-label="anchor" href="#using-the-service-well"></a>
 </h2>
 <p><code><a href="reference/cvr_search.html">cvr_search()</a></code> requires a <code>contact</code> email address and sends it as the <code>User-Agent</code> header: Erhvervsstyrelsen asks requests to identify their sender. The function refuses an empty contact, but it cannot check that the address is honest — that part is yours. <code><a href="articles/cvrr.html">vignette("cvrr")</a></code> covers the rest of the habits worth having: query volume, <code>scroll</code> for complete results, testing small first, and the legal frame around <em>reklamebeskyttelse</em>.</p>
@@ -212,6 +225,35 @@
 <tr>
 <td><code><a href="reference/cvr_download.html">cvr_download()</a></code></td>
 <td>Download the documents found by a search</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The company register</strong></p>
+<table class="table">
+<colgroup>
+<col width="43%">
+<col width="56%">
+</colgroup>
+<thead><tr>
+<th>Function</th>
+<th>Description</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="reference/cvr_register_query.html">cvr_register_query()</a></code></td>
+<td>Build a query for companies in the register, by CVR number, postcode or legal form</td>
+</tr>
+<tr>
+<td><code><a href="reference/cvr_register_search.html">cvr_register_search()</a></code></td>
+<td>Fetch every matching company record, with credentials</td>
+</tr>
+<tr>
+<td><code><a href="reference/cvr_register_tables.html">cvr_register_tables()</a></code></td>
+<td>Names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell</td>
+</tr>
+<tr>
+<td><code><a href="reference/cvr_register_at.html">cvr_register_at()</a></code></td>
+<td>The register as it stood on a date, for every company or for each row of a panel</td>
 </tr>
 </tbody>
 </table>
