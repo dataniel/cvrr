@@ -69,10 +69,11 @@ figure to another element or basis, or drop some of a filing's rows, and
 the functions do the work again from the facts as they stand. A change
 to any other column is not seen: validate again after one.
 
-`[` and `dplyr::filter()` keep the work.
-[`subset()`](https://rdrr.io/r/base/subset.html) drops the attribute, as
-it drops every attribute, and the functions then simply do the work
-again.
+`[` and
+[`dplyr::filter()`](https://dplyr.tidyverse.org/reference/filter.html)
+keep the work. [`subset()`](https://rdrr.io/r/base/subset.html) drops
+the attribute, as it drops every attribute, and the functions then
+simply do the work again.
 
 Standardising compares a filing with the company's later filings, and
 that comparison was made on everything validated together. A subset
