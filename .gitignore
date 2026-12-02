@@ -36,3 +36,7 @@ CVRudtr*
 # that history is kept locally on the branch arkiv/foer-github, never pushed.
 /dev/
 /inst/examples/
+
+# Credentials for the CVR register (CVR_USERNAME, CVR_PASSWORD). They belong
+# in the user's own ~/.Renviron; a project-level one must never be committed.
+.Renviron
