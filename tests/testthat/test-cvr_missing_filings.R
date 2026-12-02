@@ -39,7 +39,7 @@ test_that("cvr_missing_filings() finds the companies expected to file that did n
   expect_equal(m$long_period, c(FALSE, FALSE, TRUE))
   expect_equal(m$due, as.Date(rep("2025-05-31", 3)))
   expect_equal(m$overdue, rep(TRUE, 3))
-  expect_false(any(c("days", "active_all_year", "new", "ceased") %in% names(m)))
+  expect_true(all(m$missing & m$expected & !m$filed))
 
   cov <- attr(m, "coverage")
   expect_equal(cov$year, 2024L)
@@ -82,7 +82,12 @@ test_that("cvr_missing_filings() warns of a year the filings do not reach", {
 
 test_that("cvr_missing_filings() explains what it needs", {
   expect_error(cvr_missing_filings(mf_reg["lifespans"], mf_hits, 2024), "forms")
-  expect_silent(cvr_missing_filings(mf_reg["lifespans"], mf_hits, 2024, form = NULL))
+  expect_error(cvr_missing_filings(mf_reg[c("lifespans", "forms")], mf_hits, 2024),
+               "statuses")
+  expect_silent(cvr_missing_filings(mf_reg["lifespans"], mf_hits, 2024,
+                                    form = NULL, exempt_status = NULL))
+  expect_error(cvr_missing_filings(mf_reg, mf_hits, 2024, exempt_status = 1),
+               "statuses as text")
   expect_error(cvr_missing_filings(mf_reg$lifespans, mf_hits, 2024), "list of tables")
   expect_error(cvr_missing_filings(mf_reg, "hits", 2024), "data frame")
   expect_error(cvr_missing_filings(mf_reg, mf_hits["dokumentmimetype"], 2024),

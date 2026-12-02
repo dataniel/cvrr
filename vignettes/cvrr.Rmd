@@ -877,14 +877,15 @@ No filing is dropped. `registered` says whether the company was in the
 register on the days `at` asks for, and a filing from a company the
 register does not have that year is worth a look of its own.
 
-### Reports that never came
+### The register and the reports, year by year
 
-The opposite question: which companies should have filed and did not?
-`cvr_missing_filings()` takes the register and the reports of the same
-companies and years. A company is expected to file for a year when it
-was registered all of it, and its legal form on 31 December is one that
-must file: A/S, P/S, ApS and IVS by default (codes 60, 70, 80, 81 in
-`form`):
+A statistic built on the annual reports needs both sides in one table:
+the population from the register, and whether each company filed.
+`cvr_register_filings()` gives one row per company and year for every
+company registered in the year, with the register as it stood at the end
+of it (legal form, industry, postcode, city, municipality, status,
+employment), whether a report ends in the year and its period, and
+whether the company was expected to file:
 
 ```{r}
 ids <- unique(register$lifespans$cvr)
@@ -892,8 +893,40 @@ hits <- cvr_query(ids, "2020-01-01", "2024-12-31") |>   # at most 1000 per query
   cvr_search(contact = "you@example.com", scroll = TRUE) |>
   cvr_hits()
 
+f <- cvr_register_filings(register, hits, 2020:2024)
+attr(f, "coverage")       # per year: registered, expected, filed, missing, ...
+
+e <- f[f$expected, ]
+tapply(e$filed, list(e$year, e$form), mean)    # response by year and form
+```
+
+A company is expected to file for a year when it was registered all of
+it, its legal form on 31 December is one that must file (A/S, P/S, ApS
+and IVS by default, codes 60, 70, 80 and 81 in `form`), it was not in
+bankruptcy on 31 December, and it was not a Greenlandic company in a year
+before 2018. A bankrupt company stays registered until the estate is
+wound up, and the estate does not file; Greenland's reports from before
+2018 are not reachable under a CVR number. `exempt` and `before_cvr` say
+which rows that took out. A company that files without being expected,
+such as one founded during the year, still has `filed` `TRUE`.
+
+The figures go beside the frame from a panel. `period_end` is the end of
+the last report of the year, and a panel row is a company and a period
+end, so each row of the frame meets at most one filing, even in a year
+with two reports:
+
+```{r}
+f <- merge(f, xbrl_panel(v), by = c("cvr", "period_end"), all.x = TRUE,
+           suffixes = c("", "_filing"))
+```
+
+### Reports that never came
+
+`cvr_missing_filings()` gives the rows of that table with `missing`
+`TRUE`: expected, and no report ending in the year:
+
+```{r}
 m <- cvr_missing_filings(register, hits, 2020:2024)
-attr(m, "coverage")       # per year: expected, filed, missing, missing_overdue
 ```
 
 Not every missing report is a fault. `long_first_year` marks a company

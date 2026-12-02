@@ -35,6 +35,7 @@ reference:
       - cvr_register_tables
       - cvr_register_at
       - cvr_register_years
+      - cvr_register_filings
       - cvr_missing_filings
 
   - title: Read the filings
