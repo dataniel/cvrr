@@ -974,6 +974,26 @@ the register holds the lower bound, so `0.3333` is at least a third and
 less than a half. A sum of shares across owners is a lower bound too,
 and an owner below 5 percent need not be registered at all.
 
+For a statistic, the people are wanted year by year, like the companies.
+`cvr_register_roles()` and `cvr_register_owners()` give one row per
+company, year and person, in force on 31 December by default, or on
+1 January (`at = "start"`), or on any day of the year (`at = "during"`).
+`body` keeps the bodies named, as the register writes them in
+`body_name`:
+
+```{r}
+board <- cvr_register_roles(register, 2020:2024, body = "Bestyrelse")
+owners <- cvr_register_owners(register, 2020:2024)
+
+# board members per company and year, beside the frame
+n <- aggregate(unit_number ~ cvr + year, board, function(x) length(unique(x)))
+f <- merge(f, n, by = c("cvr", "year"), all.x = TRUE)
+```
+
+They are keyed by `cvr` and `year`, the same two columns as
+`cvr_register_years()` and `cvr_register_filings()`, so a count per company
+and year joins straight onto either.
+
 Both tables name people, and the same goes for them as for
 `persons = TRUE` above: fetch them where there is a reason, and do not
 pass the names on casually.

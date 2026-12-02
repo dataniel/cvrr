@@ -125,6 +125,7 @@ Other cvr_register:
 \code{\link[=cvr_register_at]{cvr_register_at()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_query]{cvr_register_query()}},
+\code{\link[=cvr_register_roles]{cvr_register_roles()}},
 \code{\link[=cvr_register_search]{cvr_register_search()}},
 \code{\link[=cvr_register_tables]{cvr_register_tables()}}
 }

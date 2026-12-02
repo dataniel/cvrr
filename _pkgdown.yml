@@ -37,6 +37,7 @@ reference:
       - cvr_register_years
       - cvr_register_filings
       - cvr_missing_filings
+      - cvr_register_roles
 
   - title: Read the filings
     contents:

@@ -316,6 +316,7 @@ In the order the route runs.
 | `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day; or each filing measured over its own accounting year |
 | `cvr_register_filings()` | One row per company and year: the register at the end of the year, whether an annual report ends in it, and whether one was expected -- the frame of a statistic on the reports |
 | `cvr_missing_filings()` | The companies that should have filed an annual report for a year and did not, with what may explain it |
+| `cvr_register_roles()`, `cvr_register_owners()` | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |
 
 **Read, and divide up**
 
