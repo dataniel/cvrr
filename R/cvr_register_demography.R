@@ -55,6 +55,12 @@
 #'   register's employment that year; from its interval code where the exact
 #'   number is withheld, since no interval straddles a class. `NA` where the
 #'   register has no employment for the year.
+#' * `age_class`: `0`, `1-2`, `3-5`, `6-10` or `11+` years since the company
+#'   was founded. Age, not size, is what goes with growth: young companies
+#'   either grow fast or close, and once age is accounted for, size says
+#'   little (Haltiwanger, Jarmin and Miranda, 2013, *Who creates jobs? Small
+#'   versus large versus young*). `by = c("age_class", "size_class")` is the
+#'   table that shows it.
 #'
 #' Any other column works too: `form`, `municipality`, `postcode`, `status`.
 #' A company whose value is missing is counted in an `NA` group, not left out.

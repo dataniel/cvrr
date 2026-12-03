@@ -36,6 +36,9 @@ company was registered,
 \code{"reregistered"} -- or \code{NA},
 \item \code{exit}: how it left before 31 December -- \code{"ceased"} or
 \code{"moved_out"} -- or \code{NA},
+\item \code{age}: the year less the year the company was founded, 0 in its first
+year, and \code{age_class}: \code{0}, \code{1-2}, \code{3-5}, \code{6-10} or \verb{11+}, the classes
+of the OECD's DynEmp project,
 }
 
 and the register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}.

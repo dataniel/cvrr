@@ -114,3 +114,19 @@ test_that("cvr_register_demography() explains what it needs", {
   expect_error(cvr_register_demography(dm_reg, 2025, by = "active"), "counts")
   expect_error(cvr_register_demography(dm_reg, "i aar"), "years")
 })
+
+test_that("age is years since founding, in the OECD's classes", {
+  expect_equal(as.character(.age_class(c(0, 1, 2, 3, 5, 6, 10, 11, 40, NA))),
+               c("0", "1-2", "1-2", "3-5", "3-5", "6-10", "6-10", "11+", "11+", NA))
+  y <- cvr_register_years(dm_reg, 2025, postcode = gl)
+  expect_equal(y$age[y$cvr == "11111111"], 15L)
+  expect_equal(y$age[y$cvr == "22222222"], 0L)
+  expect_equal(as.character(y$age_class[y$cvr == "33333333"]), "6-10")
+  d <- cvr_register_demography(dm_reg, 2025, by = "age_class", postcode = gl)
+  expect_equal(as.character(d$age_class), c("0", "6-10", "11+"))
+  expect_equal(d$founded, c(2L, 0L, 0L))
+
+  j <- cvr_register_join(data.frame(cvr = "11111111", period_end = as.Date("2020-12-31")),
+                         dm_reg)
+  expect_equal(j$age, 10L)
+})

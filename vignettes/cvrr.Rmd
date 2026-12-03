@@ -960,6 +960,26 @@ from the interval code where the exact number is withheld: no interval
 crosses a class. A company is counted in the group it was in on its last
 day of the year.
 
+`age_class` is `0`, `1-2`, `3-5`, `6-10` or `11+` years since the company
+was founded. It is the grouping worth reaching for first: once age is
+accounted for, size says little about growth, and young companies either
+grow fast or close (Haltiwanger, Jarmin and Miranda, 2013). The table that
+shows it:
+
+```{r}
+cvr_register_demography(register, 2015:2024, by = c("age_class", "size_class"),
+                        postcode = 3900:3999)
+```
+
+`cvr_register_join()` adds `age` to a panel too, and `xbrl_ratios()` reads
+it for `zombie`: the OECD's company at least ten years old whose operating
+profit has not covered its interest three years running.
+
+```{r}
+r <- xbrl_ratios(cvr_register_join(xbrl_panel(v), register))
+tapply(r$zombie, format(r$period_end, "%Y"), mean, na.rm = TRUE)
+```
+
 For a statistic of the annual reports the population is a third one: the
 companies that filed. `cvr_register_join()` measures each filing — a
 panel row, or a hit from `cvr_hits()` — over its own accounting year,

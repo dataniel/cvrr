@@ -32,8 +32,8 @@ it has -- the names in a panel and in the hits.}
 \code{x} with \code{registered}, the columns of \code{\link[=cvr_register_years]{cvr_register_years()}} that
 describe the period (\code{first_day}, \code{last_day}, \code{days}, \code{active_all_year},
 \code{new}, \code{ceased}, \code{entry}, \code{exit}), each measured over the row's own
-period, and the register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}. A
-column whose name \code{x}
+period, \code{age} and \code{age_class} in the year the period ends, and the
+register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}. A column whose name \code{x}
 already uses -- a panel has its own \code{name} and \code{form} -- is added with a
 \code{register_} prefix, so the two can be compared.
 }

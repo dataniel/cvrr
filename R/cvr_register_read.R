@@ -136,6 +136,9 @@ cvr_register_at <- function(register, date) {
 #'     `"reregistered"` -- or `NA`,
 #'   * `exit`: how it left before 31 December -- `"ceased"` or
 #'     `"moved_out"` -- or `NA`,
+#'   * `age`: the year less the year the company was founded, 0 in its first
+#'     year, and `age_class`: `0`, `1-2`, `3-5`, `6-10` or `11+`, the classes
+#'     of the OECD's DynEmp project,
 #'
 #'   and the register's columns, as in [cvr_register_at()].
 #'
@@ -196,7 +199,9 @@ cvr_register_years <- function(register, year,
   day <- switch(when,
     during = as.numeric(a$last_day),
     start = S[k], end = E[k])
+  age <- .age(L, id[k], y[k])
   tibble::as_tibble(c(list(cvr = id[k], year = y[k]), a,
+                      list(age = age, age_class = .age_class(age)),
                       .register_state(state, id[k], day)))
 }
 
@@ -246,8 +251,8 @@ cvr_register_years <- function(register, year,
 #' @return `x` with `registered`, the columns of [cvr_register_years()] that
 #'   describe the period (`first_day`, `last_day`, `days`, `active_all_year`,
 #'   `new`, `ceased`, `entry`, `exit`), each measured over the row's own
-#'   period, and the register's columns, as in [cvr_register_at()]. A
-#'   column whose name `x`
+#'   period, `age` and `age_class` in the year the period ends, and the
+#'   register's columns, as in [cvr_register_at()]. A column whose name `x`
 #'   already uses -- a panel has its own `name` and `form` -- is added with a
 #'   `register_` prefix, so the two can be compared.
 #'
@@ -319,7 +324,11 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
   # The register describes the company on a day it was registered; a name
   # or an address that outlived the company is not read.
   day[!registered %in% TRUE] <- NA
-  cols <- c(list(registered = registered), a, .register_state(state, id, day))
+  # Age at the end of the row's period, whether or not it was registered then.
+  age <- .age(L, id, format(as.Date(E), "%Y"))
+  cols <- c(list(registered = registered), a,
+            list(age = age, age_class = .age_class(age)),
+            .register_state(state, id, day))
   .add_columns(x, cols)
 }
 

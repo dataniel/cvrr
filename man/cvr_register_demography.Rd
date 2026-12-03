@@ -88,6 +88,12 @@ on.
 register's employment that year; from its interval code where the exact
 number is withheld, since no interval straddles a class. \code{NA} where the
 register has no employment for the year.
+\item \code{age_class}: \code{0}, \code{1-2}, \code{3-5}, \code{6-10} or \verb{11+} years since the company
+was founded. Age, not size, is what goes with growth: young companies
+either grow fast or close, and once age is accounted for, size says
+little (Haltiwanger, Jarmin and Miranda, 2013, \emph{Who creates jobs? Small
+versus large versus young}). \code{by = c("age_class", "size_class")} is the
+table that shows it.
 }
 
 Any other column works too: \code{form}, \code{municipality}, \code{postcode}, \code{status}.

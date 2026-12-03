@@ -40,6 +40,31 @@
 #' previous figure was not positive has no growth rate, because a change from
 #' a loss is not a percentage.
 #'
+#' @section Zombies:
+#' The OECD calls a company a zombie when it is at least ten years old and
+#' its operating profit has not covered its interest three years running:
+#' `interest_coverage` below 1 in three consecutive annual reports (McGowan,
+#' Andrews and Millot, 2017, *The Walking Dead?*, OECD Economics Department
+#' Working Paper 1372). A high share of them in an industry goes with less
+#' investment and slower job growth in the healthy companies around them.
+#'
+#' `low_coverage_3y` is the coverage half: `TRUE` for a report whose own
+#' coverage and that of the two before it are below 1, `FALSE` where any of
+#' the three is 1 or more, or the company had no finance expenses, and `NA`
+#' where a year is missing or not known. `zombie` adds the age: it is
+#' `low_coverage_3y` for a company at least ten years old in the year the
+#' report ends. The age is `p`'s `age` column where it has one -- the
+#' register's, which [cvr_register_join()] adds -- and otherwise the
+#' founding date the filing states, `founded`; `NA` where neither is known.
+#' The register's is the better: not every filing states when the company
+#' was founded. The share of zombies by year and industry group:
+#'
+#' ```r
+#' r <- xbrl_ratios(cvr_register_join(p, register))
+#' tapply(r$zombie, list(format(r$period_end, "%Y"), r$industry_group), mean,
+#'        na.rm = TRUE)
+#' ```
+#'
 #' @section Among peers:
 #' `group` names the panel's columns that make companies comparable. The
 #' default is the accounting class, because that is in every filing. A branch
@@ -59,7 +84,8 @@
 #' @param min_peers Smallest group a median and a rank are computed for.
 #'   Default `5`.
 #'
-#' @return `p` with the ratios, the changes and the peer columns added.
+#' @return `p` with the ratios, the changes, `low_coverage_3y` and `zombie`,
+#'   and the peer columns added.
 #'
 #' @examples
 #' \dontrun{
@@ -121,6 +147,22 @@ xbrl_ratios <- function(p, group = "class", min_peers = 5) {
   p$equity_growth <- growth(p$equity)
   p$equity_ratio_change <- ifelse(is.na(prev), NA_real_,
                                   p$equity_ratio - p$equity_ratio[prev])
+
+  # The OECD's zombie: an old company whose operation has not covered its
+  # interest three years running. No finance expenses is no shortfall; a
+  # year not filed, or a coverage not known, leaves it NA.
+  low <- p$interest_coverage < 1
+  fe <- p$finance_expenses
+  if (!is.null(fe)) low[!is.na(fe) & fe <= 0] <- FALSE
+  p$low_coverage_3y <- low & low[prev] & low[prev[prev]]
+  age <- if ("age" %in% names(p)) {
+    p$age
+  } else if ("founded" %in% names(p)) {
+    as.integer(format(p$period_end, "%Y")) - as.integer(format(as.Date(p$founded), "%Y"))
+  } else {
+    rep(NA_integer_, nrow(p))
+  }
+  p$zombie <- p$low_coverage_3y & age >= 10
 
   # Among peers, per group and year.
   yr <- format(p$period_end, "%Y")

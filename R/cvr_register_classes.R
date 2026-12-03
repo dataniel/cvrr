@@ -72,3 +72,22 @@
   cls[!is.na(cls) & cls < 1] <- NA
   factor(.SIZE_CLASSES[cls], levels = .SIZE_CLASSES)
 }
+
+# Age in whole years, as business demography counts it: the year less the
+# year the company was founded, its first life span began. A company is 0 in
+# the year it is founded. The classes are those of the OECD's DynEmp
+# project, which is where age, rather than size, was shown to be what goes
+# with growth.
+.AGE_CLASSES <- c("0", "1-2", "3-5", "6-10", "11+")
+.AGE_FROM <- c(0, 1, 3, 6, 11)
+
+.age <- function(L, cvr, year) {
+  born <- .founded(L)[as.character(cvr)]
+  a <- as.integer(year) - as.integer(format(as.Date(unname(born)), "%Y"))
+  a[!is.na(a) & a < 0] <- NA
+  a
+}
+
+.age_class <- function(age) {
+  factor(.AGE_CLASSES[findInterval(age, .AGE_FROM)], levels = .AGE_CLASSES)
+}

@@ -16,7 +16,8 @@ xbrl_ratios(p, group = "class", min_peers = 5)
 Default \code{5}.}
 }
 \value{
-\code{p} with the ratios, the changes and the peer columns added.
+\code{p} with the ratios, the changes, \code{low_coverage_3y} and \code{zombie},
+and the peer columns added.
 }
 \description{
 Takes a panel from \code{\link[=xbrl_panel]{xbrl_panel()}} and adds what an analysis reads off it:
@@ -62,6 +63,32 @@ ending 11 to 13 months earlier -- \code{gross_profit_growth}, \code{revenue_grow
 \code{equity_ratio_change} is the change in percentage points. A company whose
 previous figure was not positive has no growth rate, because a change from
 a loss is not a percentage.
+}
+
+\section{Zombies}{
+
+The OECD calls a company a zombie when it is at least ten years old and
+its operating profit has not covered its interest three years running:
+\code{interest_coverage} below 1 in three consecutive annual reports (McGowan,
+Andrews and Millot, 2017, \emph{The Walking Dead?}, OECD Economics Department
+Working Paper 1372). A high share of them in an industry goes with less
+investment and slower job growth in the healthy companies around them.
+
+\code{low_coverage_3y} is the coverage half: \code{TRUE} for a report whose own
+coverage and that of the two before it are below 1, \code{FALSE} where any of
+the three is 1 or more, or the company had no finance expenses, and \code{NA}
+where a year is missing or not known. \code{zombie} adds the age: it is
+\code{low_coverage_3y} for a company at least ten years old in the year the
+report ends. The age is \code{p}'s \code{age} column where it has one -- the
+register's, which \code{\link[=cvr_register_join]{cvr_register_join()}} adds -- and otherwise the
+founding date the filing states, \code{founded}; \code{NA} where neither is known.
+The register's is the better: not every filing states when the company
+was founded. The share of zombies by year and industry group:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{r <- xbrl_ratios(cvr_register_join(p, register))
+tapply(r$zombie, list(format(r$period_end, "\%Y"), r$industry_group), mean,
+       na.rm = TRUE)
+}\if{html}{\out{</div>}}
 }
 
 \section{Among peers}{

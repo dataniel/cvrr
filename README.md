@@ -319,7 +319,7 @@ In the order the route runs.
 | `cvr_register_screen()` | What in the register does not hold together -- registered days with no legal form or address, spells never read, statuses and addresses that contradict the rest -- ranked by whether it changes a count |
 | `cvr_register_at()` | Every company as it stood on a date |
 | `cvr_register_years()` | The companies registered during a year, or on its first or last day, how each came and left (founded, moved in or out, ceased) and the register on the day; `postcode` counts a company only while it is there |
-| `cvr_register_demography()` | The standard table of business demography: per year and group (industry, size class, legal form, municipality), the companies at the start, the end and during the year, how many were founded, moved in, ceased or moved out, and the birth and death rates |
+| `cvr_register_demography()` | The standard table of business demography: per year and group (industry, size class, age class, legal form, municipality), the companies at the start, the end and during the year, how many were founded, moved in, ceased or moved out, and the birth and death rates |
 | `cvr_register_join()` | The register beside each row of a panel or the hits, read on each row's own day and measured over its own accounting period |
 | `cvr_register_filings()` | One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing -- the frame of a statistic on the reports |
 | `cvr_register_roles()`, `cvr_register_owners()` | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |
@@ -332,7 +332,7 @@ In the order the route runs.
 | `xbrl_accounts()` | The filings divided into nine keyed tables: the company, where it is, the audit trail, the checks, the three statements, the fixed asset note and the prose |
 | `xbrl_validate()` | Standardise and check the filings once, and carry the work to every later step |
 | `xbrl_panel()` | One row per company and year: the statement figures as named variables, background and trust columns |
-| `xbrl_ratios()` | Key ratios, the change from last year, and the place among peers |
+| `xbrl_ratios()` | Key ratios, the change from last year, the place among peers, and the OECD's zombie companies |
 | `xbrl_robustness()` | Signs of financial vulnerability, held against which companies stopped filing, and what the figures could absorb |
 | `xbrl_report_data()` | What a report should say, as tables and sentences, for one company or many, one year or several |
 | `xbrl_report()` | The report as one self-contained HTML page |

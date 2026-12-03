@@ -103,3 +103,36 @@ test_that("a company whose group is not known has no peers", {
   expect_true(all(is.na(r$equity_ratio_pct[7:12])))
   expect_true(all(is.na(r$equity_ratio_median[7:12])))
 })
+
+zombie_panel <- function(coverage_profit = c(30, 30, 30), years = 2021:2023, ...) {
+  do.call(rbind, Map(function(y, op) panel(
+    period_start = as.Date(sprintf("%d-01-01", y)),
+    period_end = as.Date(sprintf("%d-12-31", y)),
+    operating_profit = op, file = paste0(y, ".xml"), ...), years, coverage_profit))
+}
+
+test_that("a zombie is old and short of its interest three years running", {
+  r <- xbrl_ratios(zombie_panel())                 # coverage 0.6, founded 2010
+  expect_equal(r$low_coverage_3y, c(NA, NA, TRUE))
+  expect_equal(r$zombie, c(NA, NA, TRUE))
+  # too young: founded 2016, seven years old in 2023
+  r <- xbrl_ratios(zombie_panel(founded = as.Date("2016-06-01")))
+  expect_equal(r$zombie[3], FALSE)
+  # one year that covered its interest breaks the run
+  r <- xbrl_ratios(zombie_panel(c(30, 60, 30)))
+  expect_equal(r$low_coverage_3y[3], FALSE)
+  # no finance expenses is no shortfall
+  r <- xbrl_ratios(zombie_panel(finance_expenses = 0))
+  expect_equal(r$low_coverage_3y, c(FALSE, FALSE, FALSE))
+  # a year not filed leaves it open
+  r <- xbrl_ratios(zombie_panel(c(30, 30, 30), years = c(2020, 2021, 2023)))
+  expect_true(is.na(r$low_coverage_3y[3]))
+})
+
+test_that("the register's age is preferred to the founding date the filing states", {
+  r <- xbrl_ratios(zombie_panel(age = 5L))
+  expect_equal(r$zombie[3], FALSE)
+  p <- zombie_panel()
+  p$founded <- NULL
+  expect_true(is.na(xbrl_ratios(p)$zombie[3]))
+})
