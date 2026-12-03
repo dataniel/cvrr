@@ -207,6 +207,7 @@ f <- merge(f, p, by = c("cvr", "period_end"), all.x = TRUE,
 Other cvr_register:
 \code{\link[=cvr_register]{cvr_register()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
+\code{\link[=cvr_register_demography]{cvr_register_demography()}},
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},

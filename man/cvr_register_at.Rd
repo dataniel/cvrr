@@ -15,7 +15,10 @@ are read, so \code{register["industries"]} adds only the industry.}
 \value{
 A tibble with one row per company: \code{cvr}, \code{date}, \code{registered}
 (one of its life spans covers the date), and the columns of the tables.
-Where no spell covers the date, a column is \code{NA}.
+Where no spell covers the date, a column is \code{NA}. Beside the industry
+code come \code{industry_section} and \code{industry_group}, and beside the
+employment \code{size_class}: the groupings of the standard tables,
+described in \code{\link[=cvr_register_demography]{cvr_register_demography()}}.
 }
 \description{
 Every company in the register as it stood on one day: the name, address,
@@ -46,6 +49,7 @@ data, and \code{\link[=cvr_register_years]{cvr_register_years()}} for whole year
 
 Other cvr_register:
 \code{\link[=cvr_register]{cvr_register()}},
+\code{\link[=cvr_register_demography]{cvr_register_demography()}},
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},

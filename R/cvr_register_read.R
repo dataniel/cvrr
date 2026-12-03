@@ -18,7 +18,10 @@
 #'
 #' @return A tibble with one row per company: `cvr`, `date`, `registered`
 #'   (one of its life spans covers the date), and the columns of the tables.
-#'   Where no spell covers the date, a column is `NA`.
+#'   Where no spell covers the date, a column is `NA`. Beside the industry
+#'   code come `industry_section` and `industry_group`, and beside the
+#'   employment `size_class`: the groupings of the standard tables,
+#'   described in [cvr_register_demography()].
 #'
 #' @examples
 #' \dontrun{
@@ -338,6 +341,7 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
       i <- .match_year(tab, cvr, day)
       for (v in c("employees", "fte", "employees_interval", "fte_interval"))
         cols[[v]] <- tab[[v]][i]
+      cols$size_class <- .size_class(cols$employees, cols$employees_interval)
       next
     }
     i <- .spell_at(tab, cvr, day)
@@ -348,6 +352,10 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
     }
     for (v in setdiff(names(tab), c("cvr", "valid_from", "valid_to")))
       cols[[v]] <- tab[[v]][i]
+    if (t == "industries" && !is.null(cols$industry_code)) {
+      cols$industry_section <- .industry_section(cols$industry_code)
+      cols$industry_group <- .industry_group(cols$industry_section)
+    }
   }
   cols
 }

@@ -112,6 +112,7 @@ register <- cvr_register("data/all_vks_02.rds")
 
 Other cvr_register:
 \code{\link[=cvr_register_at]{cvr_register_at()}},
+\code{\link[=cvr_register_demography]{cvr_register_demography()}},
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},

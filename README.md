@@ -319,6 +319,7 @@ In the order the route runs.
 | `cvr_register_screen()` | What in the register does not hold together -- registered days with no legal form or address, spells never read, statuses and addresses that contradict the rest -- ranked by whether it changes a count |
 | `cvr_register_at()` | Every company as it stood on a date |
 | `cvr_register_years()` | The companies registered during a year, or on its first or last day, how each came and left (founded, moved in or out, ceased) and the register on the day; `postcode` counts a company only while it is there |
+| `cvr_register_demography()` | The standard table of business demography: per year and group (industry, size class, legal form, municipality), the companies at the start, the end and during the year, how many were founded, moved in, ceased or moved out, and the birth and death rates |
 | `cvr_register_join()` | The register beside each row of a panel or the hits, read on each row's own day and measured over its own accounting period |
 | `cvr_register_filings()` | One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing -- the frame of a statistic on the reports |
 | `cvr_register_roles()`, `cvr_register_owners()` | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |

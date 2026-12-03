@@ -119,6 +119,7 @@ cvr_register_fetch(postcode = 3900:3999, year = 2025)
 Other cvr_register:
 \code{\link[=cvr_register]{cvr_register()}},
 \code{\link[=cvr_register_at]{cvr_register_at()}},
+\code{\link[=cvr_register_demography]{cvr_register_demography()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},

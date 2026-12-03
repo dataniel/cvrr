@@ -334,10 +334,12 @@ test_that("cvr_register_at() reads every company at a single date", {
 
 test_that("cvr_register_at() reads only the tables it is given", {
   out <- cvr_register_at(reg["industries"], "2012-06-30")
-  expect_named(out, c("cvr", "date", "industry_code", "industry"))
+  expect_named(out, c("cvr", "date", "industry_code", "industry",
+                     "industry_section", "industry_group"))
   # a plain list of tables, as saved by an earlier version, is read too
   out <- cvr_register_at(unclass(reg)["industries"], "2012-06-30")
-  expect_named(out, c("cvr", "date", "industry_code", "industry"))
+  expect_named(out, c("cvr", "date", "industry_code", "industry",
+                     "industry_section", "industry_group"))
 })
 
 test_that("cvr_register_at() explains what it needs", {
