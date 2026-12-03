@@ -128,3 +128,14 @@ test_that("a panel joins on cvr and period_end, one filing per row", {
   expect_equal(j$equity[match(c("11111111", "33333333", "22222222"), j$cvr)],
                c(2, 3, NA))
 })
+
+test_that("cvr_register_filings(postcode) frames only the companies in the area", {
+  all <- cvr_register_filings(rf_reg, rf_hits, 2021, as_of = "2023-01-01")
+  gl <- cvr_register_filings(rf_reg, rf_hits, 2021, as_of = "2023-01-01",
+                             postcode = 3900:3999)
+  expect_true("33333333" %in% all$cvr)
+  expect_false("33333333" %in% gl$cvr)
+  # its report is now from a company outside the frame
+  expect_equal(attr(gl, "coverage")$outside, attr(all, "coverage")$outside + 1L)
+  expect_equal(gl[names(all)], all[all$cvr != "33333333", ], ignore_attr = TRUE)
+})

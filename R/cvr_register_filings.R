@@ -31,6 +31,16 @@
 #' did not cover it. Reports from companies the register does not have in the
 #' year are counted in the coverage as `outside`.
 #'
+#' @section An area:
+#' With `postcode`, the rows are the companies registered with an address
+#' at one of the postcodes in the year, as in [cvr_register_years()], and
+#' "registered every day of the year" below means registered there. A
+#' company that moved in or out during the year is in the frame, and may
+#' have filed, but is not expected to; a report from a company that was
+#' not in the area at all that year counts as `outside`. Without
+#' `postcode`, a company fetched by postcode is in the frame every year it
+#' existed, wherever it was.
+#'
 #' @section Who is expected to file:
 #' `expected` is `TRUE` for a company that
 #'
@@ -102,6 +112,9 @@
 #'   writes them; matched without regard to case. `NULL` exempts none.
 #' @param as_of The date the filings were fetched, for `overdue`. Default
 #'   today; set it when the filings were fetched earlier.
+#' @param postcode Optional postcodes, such as `3900:3999` for Greenland:
+#'   a company counts only in the years it was registered there. See the
+#'   section *An area*.
 #' @param cvr,start,end The columns of `filings` holding the CVR number and
 #'   the accounting period. By default the first of `cvr` and `cvrnummer`, of
 #'   `period_start` and `startdato`, and of `period_end` and `slutdato` that
@@ -110,7 +123,8 @@
 #'
 #' @return A tibble with one row per company and year: the columns of
 #'   [cvr_register_years()] -- `cvr`, `year`, `first_day`, `last_day`,
-#'   `days`, `active_all_year`, `new`, `ceased` and the register's columns --
+#'   `days`, `active_all_year`, `new`, `ceased`, `entry`, `exit` and the
+#'   register's columns --
 #'   then `founded` (the day the first life span began), `filed`, `reports`,
 #'   `period_start`, `period_end`, `period_months`, `long_period`,
 #'   `expected`, `exempt`, `before_cvr`, `long_first_year`, `due` (31 May of
@@ -154,7 +168,7 @@
 cvr_register_filings <- function(register, filings, year,
                                  form = c(60L, 70L, 80L, 81L),
                                  exempt_status = "UNDER KONKURS",
-                                 as_of = Sys.Date(),
+                                 as_of = Sys.Date(), postcode = NULL,
                                  cvr = NULL, start = NULL, end = NULL) {
   .check_register(register)
   need <- c("lifespans", if (!is.null(form)) "forms",
@@ -207,7 +221,8 @@ cvr_register_filings <- function(register, filings, year,
   agg$pe <- agg$e
 
   # ---- the register's companies of the years ------------------------------
-  out <- cvr_register_years(register, years, when = "during")
+  out <- cvr_register_years(register, years, when = "during",
+                            postcode = postcode)
   key <- paste(out$cvr, out$year)
   i <- match(key, paste(agg$id, agg$y))
 

@@ -32,6 +32,7 @@ reference:
     contents:
       - cvr_register_fetch
       - cvr_register
+      - cvr_register_screen
       - cvr_register_at
       - cvr_register_years
       - cvr_register_join

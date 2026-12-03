@@ -78,10 +78,49 @@ cvr_register_at <- function(register, date) {
 #' [cvr_register_at()]. For the companies that filed, each over its own
 #' accounting period, use [cvr_register_join()] on the filings instead.
 #'
+#' @section An area:
+#' A fetch by postcode finds every company that has *ever* had an address
+#' there, so that one that moved away is not lost. Counted by its life spans
+#' alone, such a company is in the area every year it exists: one that moved
+#' from Nuuk to Aarhus in 2019 is still Greenlandic in 2024. With
+#' `postcode`, a company counts only while it is registered with an address
+#' at one of the postcodes, and everything above -- who is counted, `days`,
+#' `active_all_year`, the day the register is read -- is about its time
+#' there. A company's first known address is taken to hold from its
+#' founding, since the register can date it some days later.
+#'
+#' @section Coming and going:
+#' The companies on 31 December are those on 1 January, plus the ones that
+#' came after it, less the ones that left before the end. `entry` and `exit`
+#' say how, and the count adds up exactly, year by year:
+#'
+#' ```r
+#' y <- cvr_register_years(register, 2020:2024, postcode = 3900:3999)
+#' table(y$year, y$entry)   # founded, moved_in, reregistered
+#' table(y$year, y$exit)    # ceased, moved_out
+#' ```
+#'
+#' `entry` is `NA` for a company that was there on 1 January, and is read on
+#' the day it came: registered elsewhere the day before, it `moved_in`;
+#' otherwise it was `founded`, or `reregistered` when a life span after its
+#' first began. `exit` is `NA` for a company there on 31 December, and is
+#' read on the day after it left: still registered, it `moved_out`;
+#' otherwise it `ceased`. A company that came and left in the same year has
+#' both.
+#'
+#' `new` and `ceased` are about the company, not the population: founded in
+#' the year, and registered in it but nowhere on 31 December. They differ
+#' from `entry` and `exit` for a company that moved, and for one founded on
+#' 1 January, which is new but was there on 1 January, and so has no
+#' `entry`.
+#'
 #' @param register A register from [cvr_register()].
 #' @param year The years, such as `2025` or `2015:2024`.
 #' @param when Which companies, and the day the register is read:
 #'   `"during"`, `"start"` or `"end"` of the year. See the section above.
+#' @param postcode Optional postcodes, such as `3900:3999` for Greenland: a
+#'   company counts only while its address is at one of them. `NULL` counts
+#'   every company in the register. See the section *An area*.
 #'
 #' @return A tibble with one row per company and year: `cvr`, `year`, then
 #'   * `first_day`, `last_day`: the first and the last day of the year the
@@ -89,7 +128,11 @@ cvr_register_at <- function(register, date) {
 #'   * `days`: the number of days it was registered,
 #'   * `active_all_year`: registered every day of the year,
 #'   * `new`: founded in the year -- its first life span began in it,
-#'   * `ceased`: registered in the year, and not on its last day,
+#'   * `ceased`: registered in the year, and nowhere on its last day,
+#'   * `entry`: how it came after 1 January -- `"founded"`, `"moved_in"` or
+#'     `"reregistered"` -- or `NA`,
+#'   * `exit`: how it left before 31 December -- `"ceased"` or
+#'     `"moved_out"` -- or `NA`,
 #'
 #'   and the register's columns, as in [cvr_register_at()].
 #'
@@ -103,6 +146,11 @@ cvr_register_at <- function(register, date) {
 #' # The register at the start and at the end of the year
 #' nrow(cvr_register_years(register, 2025, when = "start"))
 #' nrow(cvr_register_years(register, 2025, when = "end"))
+#'
+#' # Only the years each company was in Greenland, and how they came and went
+#' g <- cvr_register_years(register, 2025, postcode = 3900:3999)
+#' table(g$entry, useNA = "ifany")
+#' table(g$exit, useNA = "ifany")
 #' }
 #'
 #' @seealso [cvr_register_at()] for one date, [cvr_register_join()] for
@@ -111,7 +159,8 @@ cvr_register_at <- function(register, date) {
 #' @family cvr_register
 #' @export
 cvr_register_years <- function(register, year,
-                               when = c("during", "start", "end")) {
+                               when = c("during", "start", "end"),
+                               postcode = NULL) {
   .check_register(register)
   .need_lifespans(register)
   if (is.data.frame(year))
@@ -122,9 +171,11 @@ cvr_register_years <- function(register, year,
   when <- match.arg(when)
   years <- .years_arg(year)
   L <- register$lifespans
+  A <- if (is.null(postcode)) L else
+    .area_spells(register, .whole_numbers(postcode, "postcode"))
   state <- register[setdiff(names(register), "lifespans")]
 
-  ids <- sort(unique(as.character(L$cvr)))
+  ids <- sort(unique(as.character(A$cvr)))
   jan <- as.numeric(as.Date(sprintf("%d-01-01", years)))
   dec <- as.numeric(as.Date(sprintf("%d-12-31", years)))
   n <- length(ids)
@@ -132,7 +183,7 @@ cvr_register_years <- function(register, year,
   y <- rep(years, n)
   S <- rep(jan, n)
   E <- rep(dec, n)
-  a <- .activity(L, id, S, E)
+  a <- .activity(L, id, S, E, A)
 
   k <- switch(when,
     during = which(a$days > 0),
@@ -174,8 +225,9 @@ cvr_register_years <- function(register, year,
 #' @section Without a start:
 #' With `when = "end"`, `x` needs only a CVR number and a date, and `end`
 #' can name any date column. The columns that describe the period --
-#' `first_day`, `last_day`, `days`, `active_all_year`, `new` and `ceased` --
-#' are then left out, since there is no period to describe.
+#' `first_day`, `last_day`, `days`, `active_all_year`, `new`, `ceased`,
+#' `entry` and `exit` -- are then left out, since there is no period to
+#' describe.
 #'
 #' @param x A data frame with a CVR number and a period or a date on each
 #'   row.
@@ -190,8 +242,9 @@ cvr_register_years <- function(register, year,
 #'
 #' @return `x` with `registered`, the columns of [cvr_register_years()] that
 #'   describe the period (`first_day`, `last_day`, `days`, `active_all_year`,
-#'   `new`, `ceased`), each measured over the row's own period, and the
-#'   register's columns, as in [cvr_register_at()]. A column whose name `x`
+#'   `new`, `ceased`, `entry`, `exit`), each measured over the row's own
+#'   period, and the register's columns, as in [cvr_register_at()]. A
+#'   column whose name `x`
 #'   already uses -- a panel has its own `name` and `form` -- is added with a
 #'   `register_` prefix, so the two can be compared.
 #'
@@ -374,25 +427,29 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
   d
 }
 
-# For each (cvr, period), how the company's life spans fall in it: one
-# interval join of the periods against the spans, then one pass over the
-# overlaps sorted by period. A period no span reaches has `days` 0; a row
-# without a valid period is NA throughout.
-.activity <- function(L, cvr, S, E) {
+# For each (cvr, period), how the company was in the population over it.
+# `A` holds the spells in which the company counts -- its life spans, or
+# with a postcode the part of them it spent there -- and gives `first_day`,
+# `last_day`, `days` and `active_all_year`. `new` and `ceased` are about the
+# company and read from its life spans `L`; `entry` and `exit` are about the
+# population and say how the company came into it after the first day of the
+# period and left it before the last. One interval join of the periods
+# against the spells, then one pass over the overlaps sorted by period. A
+# period no spell reaches has `days` 0; a row without a valid period is NA
+# throughout.
+.activity <- function(L, cvr, S, E, A = L) {
   n <- length(cvr)
   first <- last <- rep(NA_real_, n)
   days <- rep(NA_integer_, n)
-  new <- rep(NA, n)
   ok <- which(!is.na(cvr) & !is.na(S) & !is.na(E) & S <= E)
   days[ok] <- 0L
-  new[ok] <- FALSE
 
-  from <- as.numeric(L$valid_from)
-  to <- as.numeric(L$valid_to)
+  from <- as.numeric(A$valid_from)
+  to <- as.numeric(A$valid_to)
   to[is.na(to)] <- .OPEN
   keep <- which(!is.na(from) & from <= to)
   if (length(ok) && length(keep)) {
-    y <- data.table::data.table(cvr = as.character(L$cvr[keep]),
+    y <- data.table::data.table(cvr = as.character(A$cvr[keep]),
                                 s = from[keep], e = to[keep], row = keep)
     data.table::setkeyv(y, c("cvr", "s", "e"))
     x <- data.table::data.table(cvr = cvr[ok], s = S[ok], e = E[ok], id = ok)
@@ -404,27 +461,121 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
       lo <- pmax(from[yi], S[xi])
       hi <- pmin(to[yi], E[xi])
       o <- order(xi, lo)
-      xi <- xi[o]; yi <- yi[o]; lo <- lo[o]; hi <- hi[o]
+      xi <- xi[o]; hi <- hi[o]; lo <- lo[o]
       g <- c(TRUE, xi[-1] != xi[-length(xi)])
       u <- xi[g]
       first[u] <- lo[g]
       days[u] <- as.integer(rowsum(hi - lo + 1, xi, reorder = FALSE)[, 1])
-      # Founded in the period: the company's first life span began in it.
-      born <- L$spell[yi] == 1L & from[yi] >= S[xi]
-      new[u] <- rowsum(as.integer(born), xi, reorder = FALSE)[, 1] > 0
       o <- order(xi, hi)
       endrow <- c(g[-1], TRUE)              # g is the same after either sort
       last[xi[o][endrow]] <- hi[o][endrow]
     }
   }
+
+  # The company: founded in the period -- its first life span began in it --
+  # and ceased in it: counted in the period, and registered nowhere on its
+  # last day. A company that moved away and lives on has not ceased.
+  new <- rep(NA, n)
+  if (length(ok)) {
+    born <- .founded(L)[cvr[ok]]
+    new[ok] <- !is.na(born) & born >= S[ok] & born <= E[ok]
+  }
+  ceased <- days > 0 & is.na(.spell_at(L, cvr, E))
+
+  # The population: came into it after the first day, or left it before the
+  # last. Each is read on the day it happened: registered the day before it
+  # came in, the company moved in; registered the day after it left, it
+  # moved out. Otherwise it was founded, came back (a life span after its
+  # first), or ceased.
+  entry <- exit <- rep(NA_character_, n)
+  came <- which(days > 0 & first > S)
+  if (length(came)) {
+    before <- .spell_at(L, cvr[came], first[came] - 1)
+    span <- .spell_at(L, cvr[came], first[came])
+    entry[came] <- ifelse(!is.na(before), "moved_in",
+                          ifelse(.spell_no(L)[span] %in% 1L, "founded",
+                                 "reregistered"))
+  }
+  left <- which(days > 0 & last < E)
+  if (length(left)) {
+    after <- .spell_at(L, cvr[left], last[left] + 1)
+    exit[left] <- ifelse(!is.na(after), "moved_out", "ceased")
+  }
+
   list(
     first_day = as.Date(first),
     last_day = as.Date(last),
     days = days,
     active_all_year = days == E - S + 1,
     new = new,
-    ceased = days > 0 & last < E
+    ceased = ceased,
+    entry = entry,
+    exit = exit
   )
+}
+
+# The day each company was founded, the start of its first life span, named
+# by CVR number.
+.founded <- function(L) {
+  s <- as.numeric(L$valid_from)
+  id <- as.character(L$cvr)
+  keep <- !is.na(s) & !is.na(id)
+  f <- suppressWarnings(tapply(s[keep], id[keep], min))
+  stats::setNames(as.vector(f), names(f))
+}
+
+# The number of each life span among the company's own, 1 for the first.
+# Tables saved by an earlier version may lack the column.
+.spell_no <- function(L) {
+  if (!is.null(L$spell)) return(L$spell)
+  s <- as.numeric(L$valid_from)
+  stats::ave(s, as.character(L$cvr), FUN = function(v) rank(v, ties.method = "first"))
+}
+
+# The spells in which a company was registered with an address at one of
+# `postcode`: its life spans cut to its address spells there, merged where
+# they touch. A company's first known address is taken to hold from its
+# founding: the register can date the first address after the life span
+# begins, and the days between are no move.
+.area_spells <- function(register, postcode) {
+  if (!"addresses" %in% names(register))
+    cli::cli_abort(c(
+      "{.arg register} has no {.field addresses} table.",
+      "i" = "With {.arg postcode}, where a company was is read from its addresses; pass the whole register from {.fn cvr_register}."
+    ))
+  ad <- register$addresses
+  id <- as.character(ad$cvr)
+  s <- as.numeric(ad$valid_from)
+  e <- as.numeric(ad$valid_to)
+  o <- order(id, s, na.last = TRUE)
+  id <- id[o]; s <- s[o]; e <- e[o]; pc <- ad$postcode[o]
+  s[!duplicated(id) | is.na(s)] <- -.OPEN
+  e[is.na(e)] <- .OPEN
+  keep <- which(!is.na(id) & pc %in% postcode & s <= e)
+
+  L <- register$lifespans
+  ls <- as.numeric(L$valid_from)
+  le <- as.numeric(L$valid_to)
+  le[is.na(le)] <- .OPEN
+  lk <- which(!is.na(L$cvr) & !is.na(ls) & ls <= le)
+  if (!length(keep) || !length(lk))
+    return(data.table::data.table(cvr = character(), spell = integer(),
+                                  valid_from = as.Date(character()),
+                                  valid_to = as.Date(character())))
+
+  y <- data.table::data.table(cvr = id[keep], s = s[keep], e = e[keep])
+  data.table::setkeyv(y, c("cvr", "s", "e"))
+  x <- data.table::data.table(cvr = as.character(L$cvr[lk]),
+                              s = ls[lk], e = le[lk])
+  m <- data.table::foverlaps(x, y, by.x = c("cvr", "s", "e"), type = "any",
+                             nomatch = NULL)
+  hi <- pmin(m$e, m$i.e)
+  hi[hi >= .OPEN] <- NA
+  d <- data.table::data.table(cvr = m$cvr,
+                              valid_from = as.Date(pmax(m$s, m$i.s)),
+                              valid_to = as.Date(hi))
+  data.table::setorderv(d, c("cvr", "valid_from"))
+  .merge_spells(d)
 }
 
 # Years as whole numbers, sorted, each once.

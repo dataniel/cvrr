@@ -4,7 +4,12 @@
 \alias{cvr_register_years}
 \title{Companies registered in a year}
 \usage{
-cvr_register_years(register, year, when = c("during", "start", "end"))
+cvr_register_years(
+  register,
+  year,
+  when = c("during", "start", "end"),
+  postcode = NULL
+)
 }
 \arguments{
 \item{register}{A register from \code{\link[=cvr_register]{cvr_register()}}.}
@@ -13,6 +18,10 @@ cvr_register_years(register, year, when = c("during", "start", "end"))
 
 \item{when}{Which companies, and the day the register is read:
 \code{"during"}, \code{"start"} or \code{"end"} of the year. See the section above.}
+
+\item{postcode}{Optional postcodes, such as \code{3900:3999} for Greenland: a
+company counts only while its address is at one of them. \code{NULL} counts
+every company in the register. See the section \emph{An area}.}
 }
 \value{
 A tibble with one row per company and year: \code{cvr}, \code{year}, then
@@ -22,7 +31,11 @@ company was registered,
 \item \code{days}: the number of days it was registered,
 \item \code{active_all_year}: registered every day of the year,
 \item \code{new}: founded in the year -- its first life span began in it,
-\item \code{ceased}: registered in the year, and not on its last day,
+\item \code{ceased}: registered in the year, and nowhere on its last day,
+\item \code{entry}: how it came after 1 January -- \code{"founded"}, \code{"moved_in"} or
+\code{"reregistered"} -- or \code{NA},
+\item \code{exit}: how it left before 31 December -- \code{"ceased"} or
+\code{"moved_out"} -- or \code{NA},
 }
 
 and the register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}.
@@ -62,6 +75,45 @@ A company is registered while one of its life spans runs (the
 accounting period, use \code{\link[=cvr_register_join]{cvr_register_join()}} on the filings instead.
 }
 
+\section{An area}{
+
+A fetch by postcode finds every company that has \emph{ever} had an address
+there, so that one that moved away is not lost. Counted by its life spans
+alone, such a company is in the area every year it exists: one that moved
+from Nuuk to Aarhus in 2019 is still Greenlandic in 2024. With
+\code{postcode}, a company counts only while it is registered with an address
+at one of the postcodes, and everything above -- who is counted, \code{days},
+\code{active_all_year}, the day the register is read -- is about its time
+there. A company's first known address is taken to hold from its
+founding, since the register can date it some days later.
+}
+
+\section{Coming and going}{
+
+The companies on 31 December are those on 1 January, plus the ones that
+came after it, less the ones that left before the end. \code{entry} and \code{exit}
+say how, and the count adds up exactly, year by year:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{y <- cvr_register_years(register, 2020:2024, postcode = 3900:3999)
+table(y$year, y$entry)   # founded, moved_in, reregistered
+table(y$year, y$exit)    # ceased, moved_out
+}\if{html}{\out{</div>}}
+
+\code{entry} is \code{NA} for a company that was there on 1 January, and is read on
+the day it came: registered elsewhere the day before, it \code{moved_in};
+otherwise it was \code{founded}, or \code{reregistered} when a life span after its
+first began. \code{exit} is \code{NA} for a company there on 31 December, and is
+read on the day after it left: still registered, it \code{moved_out};
+otherwise it \code{ceased}. A company that came and left in the same year has
+both.
+
+\code{new} and \code{ceased} are about the company, not the population: founded in
+the year, and registered in it but nowhere on 31 December. They differ
+from \code{entry} and \code{exit} for a company that moved, and for one founded on
+1 January, which is new but was there on 1 January, and so has no
+\code{entry}.
+}
+
 \examples{
 \dontrun{
 register <- cvr_register(cvr_register_fetch(postcode = 3900:3999, year = 2025))
@@ -72,6 +124,11 @@ table(new = y$new, ceased = y$ceased)
 # The register at the start and at the end of the year
 nrow(cvr_register_years(register, 2025, when = "start"))
 nrow(cvr_register_years(register, 2025, when = "end"))
+
+# Only the years each company was in Greenland, and how they came and went
+g <- cvr_register_years(register, 2025, postcode = 3900:3999)
+table(g$entry, useNA = "ifany")
+table(g$exit, useNA = "ifany")
 }
 
 }
@@ -86,6 +143,7 @@ Other cvr_register:
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},
-\code{\link[=cvr_register_roles]{cvr_register_roles()}}
+\code{\link[=cvr_register_roles]{cvr_register_roles()}},
+\code{\link[=cvr_register_screen]{cvr_register_screen()}}
 }
 \concept{cvr_register}

@@ -31,8 +31,9 @@ it has -- the names in a panel and in the hits.}
 \value{
 \code{x} with \code{registered}, the columns of \code{\link[=cvr_register_years]{cvr_register_years()}} that
 describe the period (\code{first_day}, \code{last_day}, \code{days}, \code{active_all_year},
-\code{new}, \code{ceased}), each measured over the row's own period, and the
-register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}. A column whose name \code{x}
+\code{new}, \code{ceased}, \code{entry}, \code{exit}), each measured over the row's own
+period, and the register's columns, as in \code{\link[=cvr_register_at]{cvr_register_at()}}. A
+column whose name \code{x}
 already uses -- a panel has its own \code{name} and \code{form} -- is added with a
 \code{register_} prefix, so the two can be compared.
 }
@@ -67,8 +68,9 @@ register gap or the wrong CVR number.
 
 With \code{when = "end"}, \code{x} needs only a CVR number and a date, and \code{end}
 can name any date column. The columns that describe the period --
-\code{first_day}, \code{last_day}, \code{days}, \code{active_all_year}, \code{new} and \code{ceased} --
-are then left out, since there is no period to describe.
+\code{first_day}, \code{last_day}, \code{days}, \code{active_all_year}, \code{new}, \code{ceased},
+\code{entry} and \code{exit} -- are then left out, since there is no period to
+describe.
 }
 
 \examples{
@@ -97,6 +99,7 @@ Other cvr_register:
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},
+\code{\link[=cvr_register_screen]{cvr_register_screen()}},
 \code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

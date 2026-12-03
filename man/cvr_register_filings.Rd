@@ -11,6 +11,7 @@ cvr_register_filings(
   form = c(60L, 70L, 80L, 81L),
   exempt_status = "UNDER KONKURS",
   as_of = Sys.Date(),
+  postcode = NULL,
   cvr = NULL,
   start = NULL,
   end = NULL
@@ -38,6 +39,10 @@ writes them; matched without regard to case. \code{NULL} exempts none.}
 \item{as_of}{The date the filings were fetched, for \code{overdue}. Default
 today; set it when the filings were fetched earlier.}
 
+\item{postcode}{Optional postcodes, such as \code{3900:3999} for Greenland:
+a company counts only in the years it was registered there. See the
+section \emph{An area}.}
+
 \item{cvr, start, end}{The columns of \code{filings} holding the CVR number and
 the accounting period. By default the first of \code{cvr} and \code{cvrnummer}, of
 \code{period_start} and \code{startdato}, and of \code{period_end} and \code{slutdato} that
@@ -47,7 +52,8 @@ it has. Without a start column, \code{period_start}, \code{period_months} and
 \value{
 A tibble with one row per company and year: the columns of
 \code{\link[=cvr_register_years]{cvr_register_years()}} -- \code{cvr}, \code{year}, \code{first_day}, \code{last_day},
-\code{days}, \code{active_all_year}, \code{new}, \code{ceased} and the register's columns --
+\code{days}, \code{active_all_year}, \code{new}, \code{ceased}, \code{entry}, \code{exit} and the
+register's columns --
 then \code{founded} (the day the first life span began), \code{filed}, \code{reports},
 \code{period_start}, \code{period_end}, \code{period_months}, \code{long_period},
 \code{expected}, \code{exempt}, \code{before_cvr}, \code{long_first_year}, \code{due} (31 May of
@@ -90,6 +96,18 @@ were not fetched looks exactly like one that did not file. A year with no
 reports at all is warned about, because that is almost always a fetch that
 did not cover it. Reports from companies the register does not have in the
 year are counted in the coverage as \code{outside}.
+}
+
+\section{An area}{
+
+With \code{postcode}, the rows are the companies registered with an address
+at one of the postcodes in the year, as in \code{\link[=cvr_register_years]{cvr_register_years()}}, and
+"registered every day of the year" below means registered there. A
+company that moved in or out during the year is in the frame, and may
+have filed, but is not expected to; a report from a company that was
+not in the area at all that year counts as \code{outside}. Without
+\code{postcode}, a company fetched by postcode is in the frame every year it
+existed, wherever it was.
 }
 
 \section{Who is expected to file}{
@@ -192,6 +210,7 @@ Other cvr_register:
 \code{\link[=cvr_register_fetch]{cvr_register_fetch()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},
+\code{\link[=cvr_register_screen]{cvr_register_screen()}},
 \code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

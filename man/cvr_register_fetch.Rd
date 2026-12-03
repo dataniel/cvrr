@@ -122,6 +122,7 @@ Other cvr_register:
 \code{\link[=cvr_register_filings]{cvr_register_filings()}},
 \code{\link[=cvr_register_join]{cvr_register_join()}},
 \code{\link[=cvr_register_roles]{cvr_register_roles()}},
+\code{\link[=cvr_register_screen]{cvr_register_screen()}},
 \code{\link[=cvr_register_years]{cvr_register_years()}}
 }
 \concept{cvr_register}

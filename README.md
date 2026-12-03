@@ -274,6 +274,10 @@ register <- cvr_register_fetch(postcode = 3900:3999) |>   # ever in Greenland
 # the register on the day each accounting year ended
 p <- xbrl_panel(x) |>
   cvr_register_join(register)
+
+# the companies in Greenland each year, and how they came and went
+g <- cvr_register_years(register, 2015:2025, postcode = 3900:3999)
+table(g$year, g$entry)   # founded, moved_in, reregistered
 ```
 
 The fetch asks the server only for the fields the tables use, a small
@@ -312,8 +316,9 @@ In the order the route runs.
 |----------|-------------|
 | `cvr_register_fetch()` | Fetch every company in the register matching a CVR number, postcode, legal form or year, with credentials |
 | `cvr_register()` | The register as tables -- names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell -- from a fetch or a saved pull |
+| `cvr_register_screen()` | What in the register does not hold together -- registered days with no legal form or address, spells never read, statuses and addresses that contradict the rest -- ranked by whether it changes a count |
 | `cvr_register_at()` | Every company as it stood on a date |
-| `cvr_register_years()` | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day |
+| `cvr_register_years()` | The companies registered during a year, or on its first or last day, how each came and left (founded, moved in or out, ceased) and the register on the day; `postcode` counts a company only while it is there |
 | `cvr_register_join()` | The register beside each row of a panel or the hits, read on each row's own day and measured over its own accounting period |
 | `cvr_register_filings()` | One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing -- the frame of a statistic on the reports |
 | `cvr_register_roles()`, `cvr_register_owners()` | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |

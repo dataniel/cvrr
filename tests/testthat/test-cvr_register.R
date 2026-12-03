@@ -548,6 +548,101 @@ test_that("cvr_register_years() explains what it needs", {
   expect_error(cvr_register_years(yr_reg, 2025, when = "primo"), "should be one of")
 })
 
+# ---- an area: moving in and out ---------------------------------------------
+
+addr <- function(pn, from, to = NULL)
+  list(postnummer = pn, landekode = if (pn >= 3900) "GL" else "DK",
+       periode = per(from, to))
+moved <- function(cvr, lives, addresses) rec(cvr,
+  navne = list(list(navn = paste("Virksomhed", cvr), periode = per("2000-01-01"))),
+  livsforloeb = lapply(lives, function(l) list(periode = do.call(per, as.list(l)))),
+  beliggenhedsadresse = addresses)
+mv_reg <- .register_tables(list(
+  # in Nuuk all along
+  moved(11111111, list("2010-01-01"), list(addr(3900, "2010-01-01"))),
+  # from Aarhus to Nuuk on 1 June 2025
+  moved(22222222, list("2015-01-01"), list(addr(8000, "2015-01-01", "2025-05-31"),
+                                           addr(3900, "2025-06-01"))),
+  # from Nuuk to Aarhus on 1 April 2025
+  moved(33333333, list("2010-01-01"), list(addr(3900, "2010-01-01", "2025-03-31"),
+                                           addr(8000, "2025-04-01"))),
+  # left for Aarhus in 2019: not Greenlandic since
+  moved(44444444, list("2010-01-01"), list(addr(3900, "2010-01-01", "2019-06-30"),
+                                           addr(8000, "2019-07-01"))),
+  # founded in Nuuk on 10 March 2025, its address dated ten days later
+  moved(55555555, list("2025-03-10"), list(addr(3900, "2025-03-20"))),
+  # ceased in Nuuk on 31 August 2025
+  moved(66666666, list(c("2010-01-01", "2025-08-31")), list(addr(3900, "2010-01-01"))),
+  # moved within Greenland, Nuuk to Sisimiut
+  moved(77777777, list("2010-01-01"), list(addr(3900, "2010-01-01", "2025-04-30"),
+                                           addr(3911, "2025-05-01"))),
+  # in Nuuk, closed at the end of 2023, back in February 2025
+  moved(88888888, list(c("2010-01-01", "2023-12-31"), "2025-02-01"),
+        list(addr(3900, "2010-01-01"))),
+  # left Nuuk in March 2025, ceased in Aarhus in October
+  moved(99999999, list(c("2010-01-01", "2025-10-31")),
+        list(addr(3900, "2010-01-01", "2025-02-28"), addr(8000, "2025-03-01")))
+), c("names", "lifespans", "addresses"))
+gl <- 3900:3999
+
+test_that("cvr_register_years(postcode) counts a company only while it is there", {
+  y <- cvr_register_years(mv_reg, 2025, postcode = gl)
+  expect_equal(y$cvr, c("11111111", "22222222", "33333333", "55555555",
+                        "66666666", "77777777", "88888888", "99999999"))
+  i <- function(id) which(y$cvr == id)
+  expect_equal(y$first_day[i("22222222")], as.Date("2025-06-01"))
+  expect_equal(y$last_day[i("33333333")], as.Date("2025-03-31"))
+  expect_equal(y$days[i("33333333")], 90L)
+  # the first address holds from the founding
+  expect_equal(y$first_day[i("55555555")], as.Date("2025-03-10"))
+  # a move within the area is no move
+  expect_true(y$active_all_year[i("77777777")])
+  expect_equal(y$postcode[i("77777777")], 3911L)
+  # read on its last day in the area, not on its last day
+  expect_equal(y$postcode[i("99999999")], 3900L)
+
+  # Without postcode, the company that left in 2019 is still counted
+  expect_true("44444444" %in% cvr_register_years(mv_reg, 2025)$cvr)
+  expect_true("44444444" %in% cvr_register_years(mv_reg, 2019, postcode = gl)$cvr)
+})
+
+test_that("entry and exit say how a company came and left, and the count adds up", {
+  y <- cvr_register_years(mv_reg, 2025, postcode = gl)
+  expect_equal(y$entry, c(NA, "moved_in", NA, "founded", NA, NA,
+                          "reregistered", NA))
+  expect_equal(y$exit, c(NA, NA, "moved_out", NA, "ceased", NA, NA,
+                         "moved_out"))
+  # new and ceased are about the company: the one that moved away and then
+  # closed has ceased, though it left the area by moving
+  expect_equal(y$new, c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE))
+  expect_equal(y$ceased, c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, TRUE))
+
+  start <- nrow(cvr_register_years(mv_reg, 2025, "start", postcode = gl))
+  end <- nrow(cvr_register_years(mv_reg, 2025, "end", postcode = gl))
+  expect_equal(end, start + sum(!is.na(y$entry)) - sum(!is.na(y$exit)))
+
+  for (yr in 2018:2026) {
+    d <- cvr_register_years(mv_reg, yr, postcode = gl)
+    s <- cvr_register_years(mv_reg, yr, "start", postcode = gl)
+    e <- cvr_register_years(mv_reg, yr, "end", postcode = gl)
+    expect_equal(nrow(e), nrow(s) + sum(!is.na(d$entry)) - sum(!is.na(d$exit)))
+  }
+})
+
+test_that("without postcode, entry and exit are founding, return and ceasing", {
+  y <- cvr_register_years(yr_reg, 2025)
+  expect_equal(y$entry, c(NA, "founded", NA, "reregistered"))
+  expect_equal(y$exit, c(NA, NA, "ceased", NA))
+  expect_equal(y$exit %in% "ceased", y$ceased)
+})
+
+test_that("cvr_register_years(postcode) explains what it needs", {
+  expect_error(cvr_register_years(mv_reg[c("names", "lifespans")], 2025,
+                                  postcode = gl), "addresses")
+  expect_error(cvr_register_years(mv_reg, 2025, postcode = "Nuuk"), "postcode")
+  expect_equal(nrow(cvr_register_years(mv_reg, 2025, postcode = 1000)), 0)
+})
+
 test_that(".register_query(year) asks for life spans that reach into the years", {
   f <- .register_query(postcode = 3900, year = 2025)$query$bool$must[[2]]
   expect_equal(f$nested$path, "Vrvirksomhed.livsforloeb")
