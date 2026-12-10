@@ -27,7 +27,10 @@ cvr_register_at(register, date)
 
 A tibble with one row per company: `cvr`, `date`, `registered` (one of
 its life spans covers the date), and the columns of the tables. Where no
-spell covers the date, a column is `NA`.
+spell covers the date, a column is `NA`. Beside the industry code come
+`industry_section` and `industry_group`, and beside the employment
+`size_class`: the groupings of the standard tables, described in
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md).
 
 ## Details
 
@@ -51,10 +54,12 @@ for whole years.
 
 Other cvr_register:
 [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md),
 [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
 [`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
+[`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples

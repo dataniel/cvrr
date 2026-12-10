@@ -183,7 +183,11 @@
 <span></span>
 <span><span class="co"># the register on the day each accounting year ended</span></span>
 <span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">register</span><span class="op">)</span></span></code></pre></div>
+<span>  <span class="fu"><a href="reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">register</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># the companies in Greenland each year, and how they came and went</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2015</span><span class="op">:</span><span class="fl">2025</span>, postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">year</span>, <span class="va">g</span><span class="op">$</span><span class="va">entry</span><span class="op">)</span>   <span class="co"># founded, moved_in, reregistered</span></span></code></pre></div>
 <p>The fetch asks the server only for the fields the tables use, a small part of a company record: the people attached to a company are the bulk of it, and are fetched only with <code>people = TRUE</code>. A pull saved with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> is read again with <code>cvr_register("pull.rds")</code>. Ownership shares are the lower bound of the band they were reported in (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90 or 100 percent).</p>
 </div>
 <div class="section level2">
@@ -248,12 +252,20 @@
 <td>The register as tables – names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell – from a fetch or a saved pull</td>
 </tr>
 <tr>
+<td><code><a href="reference/cvr_register_screen.html">cvr_register_screen()</a></code></td>
+<td>What in the register does not hold together – registered days with no legal form or address, spells never read, statuses and addresses that contradict the rest – ranked by whether it changes a count</td>
+</tr>
+<tr>
 <td><code><a href="reference/cvr_register_at.html">cvr_register_at()</a></code></td>
 <td>Every company as it stood on a date</td>
 </tr>
 <tr>
 <td><code><a href="reference/cvr_register_years.html">cvr_register_years()</a></code></td>
-<td>The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day</td>
+<td>The companies registered during a year, or on its first or last day, how each came and left (founded, moved in or out, ceased) and the register on the day; <code>postcode</code> counts a company only while it is there</td>
+</tr>
+<tr>
+<td><code><a href="reference/cvr_register_demography.html">cvr_register_demography()</a></code></td>
+<td>The standard table of business demography: per year and group (industry, size class, age class, legal form, municipality), the companies at the start, the end and during the year, how many were founded, moved in, ceased or moved out, and the birth and death rates</td>
 </tr>
 <tr>
 <td><code><a href="reference/cvr_register_join.html">cvr_register_join()</a></code></td>
@@ -300,7 +312,7 @@
 </tr>
 <tr>
 <td><code><a href="reference/xbrl_ratios.html">xbrl_ratios()</a></code></td>
-<td>Key ratios, the change from last year, and the place among peers</td>
+<td>Key ratios, the change from last year, the place among peers, and the OECD’s zombie companies</td>
 </tr>
 <tr>
 <td><code><a href="reference/xbrl_robustness.html">xbrl_robustness()</a></code></td>

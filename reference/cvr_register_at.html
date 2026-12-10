@@ -63,7 +63,10 @@ are read, so <code>register["industries"]</code> adds only the industry.</p></dd
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A tibble with one row per company: <code>cvr</code>, <code>date</code>, <code>registered</code>
 (one of its life spans covers the date), and the columns of the tables.
-Where no spell covers the date, a column is <code>NA</code>.</p>
+Where no spell covers the date, a column is <code>NA</code>. Beside the industry
+code come <code>industry_section</code> and <code>industry_group</code>, and beside the
+employment <code>size_class</code>: the groupings of the standard tables,
+described in <code><a href="cvr_register_demography.html">cvr_register_demography()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -80,10 +83,12 @@ they are in <code><a href="cvr_register_roles.html">cvr_register_roles()</a></co
 data, and <code><a href="cvr_register_years.html">cvr_register_years()</a></code> for whole years.</p>
 <p>Other cvr_register:
 <code><a href="cvr_register.html">cvr_register()</a></code>,
+<code><a href="cvr_register_demography.html">cvr_register_demography()</a></code>,
 <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>,
 <code><a href="cvr_register_filings.html">cvr_register_filings()</a></code>,
 <code><a href="cvr_register_join.html">cvr_register_join()</a></code>,
 <code><a href="cvr_register_roles.html">cvr_register_roles()</a></code>,
+<code><a href="cvr_register_screen.html">cvr_register_screen()</a></code>,
 <code><a href="cvr_register_years.html">cvr_register_years()</a></code></p></div>
     </div>
 

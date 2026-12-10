@@ -25,10 +25,15 @@
   : Fetch company records from the CVR register
 - [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
   : The CVR register as tables
+- [`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md)
+  : Screen the register for what does not hold together
 - [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md)
   : The register as it stood on a date
 - [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
   : Companies registered in a year
+- [`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md)
+  : Business demography: the companies of each year, and how they came
+  and went
 - [`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
   : The register beside your own data
 - [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md)

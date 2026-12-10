@@ -89,7 +89,8 @@ it has – the names in a panel and in the hits.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>x</code> with <code>registered</code>, the columns of <code><a href="cvr_register_years.html">cvr_register_years()</a></code> that
 describe the period (<code>first_day</code>, <code>last_day</code>, <code>days</code>, <code>active_all_year</code>,
-<code>new</code>, <code>ceased</code>), each measured over the row's own period, and the
+<code>new</code>, <code>ceased</code>, <code>entry</code>, <code>exit</code>), each measured over the row's own
+period, <code>age</code> and <code>age_class</code> in the year the period ends, and the
 register's columns, as in <code><a href="cvr_register_at.html">cvr_register_at()</a></code>. A column whose name <code>x</code>
 already uses – a panel has its own <code>name</code> and <code>form</code> – is added with a
 <code>register_</code> prefix, so the two can be compared.</p>
@@ -117,8 +118,9 @@ register gap or the wrong CVR number.</p>
 
 <p>With <code>when = "end"</code>, <code>x</code> needs only a CVR number and a date, and <code>end</code>
 can name any date column. The columns that describe the period –
-<code>first_day</code>, <code>last_day</code>, <code>days</code>, <code>active_all_year</code>, <code>new</code> and <code>ceased</code> –
-are then left out, since there is no period to describe.</p>
+<code>first_day</code>, <code>last_day</code>, <code>days</code>, <code>active_all_year</code>, <code>new</code>, <code>ceased</code>,
+<code>entry</code> and <code>exit</code> – are then left out, since there is no period to
+describe.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -127,9 +129,11 @@ are then left out, since there is no period to describe.</p>
 <p>Other cvr_register:
 <code><a href="cvr_register.html">cvr_register()</a></code>,
 <code><a href="cvr_register_at.html">cvr_register_at()</a></code>,
+<code><a href="cvr_register_demography.html">cvr_register_demography()</a></code>,
 <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>,
 <code><a href="cvr_register_filings.html">cvr_register_filings()</a></code>,
 <code><a href="cvr_register_roles.html">cvr_register_roles()</a></code>,
+<code><a href="cvr_register_screen.html">cvr_register_screen()</a></code>,
 <code><a href="cvr_register_years.html">cvr_register_years()</a></code></p></div>
     </div>
 

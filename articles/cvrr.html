@@ -812,25 +812,51 @@ with the exact numbers where the register has them and the interval
 codes it gives where they are confidential.</p>
 </div>
 <div class="section level3">
+<h3 id="screen-the-register-before-counting">Screen the register before counting<a class="anchor" aria-label="anchor" href="#screen-the-register-before-counting"></a>
+</h3>
+<p>The functions below read the register as it is. A registered company
+with no legal form on a day gets <code>NA</code>, a spell that ends
+before it begins is never read, and of two spells that cover the same
+day the later one wins. Each is the right reading of one day, and each
+changes a count without saying so: a company without a legal form on 31
+December is never expected to file, so it can never be missing either.
+<code><a href="../reference/cvr_register_screen.html">cvr_register_screen()</a></code> says how often that happens, and
+where, ranked by whether it changes a count:</p>
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_screen.html">cvr_register_screen</a></span><span class="op">(</span><span class="va">register</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">finding</span>, <span class="va">s</span><span class="op">$</span><span class="va">severity</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># registered without a legal form, by the year the gap begins</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="va">s</span><span class="op">[</span><span class="va">s</span><span class="op">$</span><span class="va">check</span> <span class="op">==</span> <span class="st">"gap"</span> <span class="op">&amp;</span> <span class="va">s</span><span class="op">$</span><span class="va">table</span> <span class="op">==</span> <span class="st">"forms"</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">from</span>, <span class="st">"%Y"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>It looks for registered days without a legal form, address, industry,
+status or name; spells that are never read; a status that says the
+company is dissolved while it is registered, or normal after it ceased;
+addresses without a postcode, or whose postcode and country disagree;
+employment in a year without registration; and companies registered
+three times or more. <code><a href="../reference/xbrl_screen.html">xbrl_screen()</a></code> does the same for the
+annual reports.</p>
+</div>
+<div class="section level3">
 <h3 id="the-register-on-a-date">The register on a date<a class="anchor" aria-label="anchor" href="#the-register-on-a-date"></a>
 </h3>
 <p>Spells are what the register holds; an analysis usually wants a
 state. <code><a href="../reference/cvr_register_at.html">cvr_register_at()</a></code> reads the tables as they stood on
 a date, for every company:</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/cvr_register_at.html">cvr_register_at</a></span><span class="op">(</span><span class="va">register</span>, <span class="st">"2023-12-31"</span><span class="op">)</span></span></code></pre></div>
 <p><code><a href="../reference/cvr_register_join.html">cvr_register_join()</a></code> reads them for each row of your own
 data instead: a panel, the hits, or any data frame with a CVR number and
 a date. By default it reads the register on the day each row’s
 accounting year ended, and adds the columns to the data row for row:</p>
-<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="../reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">register</span><span class="op">)</span></span>
 <span><span class="va">p</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span>, <span class="st">"industry_code"</span>, <span class="st">"status"</span>, <span class="st">"registered"</span>,</span>
 <span>    <span class="st">"employees"</span>, <span class="st">"register_employees"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>That is the branch of industry the filings do not have. Peers by the
 main group of DB07 instead of by accounting class:</p>
-<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span><span class="op">$</span><span class="va">industry_group</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/substr.html" class="external-link">substr</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">industry_code</span>, <span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/xbrl_ratios.html">xbrl_ratios</a></span><span class="op">(</span><span class="va">p</span>, group <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"class"</span>, <span class="st">"industry_group"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>A spell covers a date when it began on or before it and had not ended
@@ -845,7 +871,7 @@ one silently replacing the other. <code>registered</code> is
 register knows, and the register’s columns are then <code>NA</code>.
 Such a filing is worth a look: it is either a register gap or the wrong
 CVR number.</p>
-<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span><span class="op">[</span><span class="op">!</span><span class="va">p</span><span class="op">$</span><span class="va">registered</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">TRUE</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"name"</span>, <span class="st">"period_end"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span>filing <span class="op">=</span> <span class="va">p</span><span class="op">$</span><span class="va">form</span>, register <span class="op">=</span> <span class="va">p</span><span class="op">$</span><span class="va">form_code</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span></span></code></pre></div>
 <p>The filing’s <code>form</code> is read from the name, as “ApS” or
@@ -862,7 +888,7 @@ in the first column and has its form only in the register.</p>
 year, one row per company and year, with when in the year each existed,
 whether it was there all year, and whether it was founded or ceased in
 it:</p>
-<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_fetch.html">cvr_register_fetch</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span>, year <span class="op">=</span> <span class="fl">2025</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="../reference/cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
@@ -879,19 +905,94 @@ of the year, with the register read on the last day it existed — the
 population for business demography. <code>"start"</code> and
 <code>"end"</code> are the stock on 1 January and on 31 December,
 <em>primo</em> and <em>ultimo</em>, read on that day:</p>
-<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, when <span class="op">=</span> <span class="st">"start"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># primo</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, when <span class="op">=</span> <span class="st">"end"</span><span class="op">)</span><span class="op">)</span>     <span class="co"># ultimo</span></span></code></pre></div>
-<p>The two differ by the companies founded and ceased in the year. A
-company whose last life span ends on 31 December was registered on that
-day: it is in the stock ultimo and has not ceased in that year.</p>
+<p>The two differ by the companies that came after 1 January and left
+before 31 December. <code>entry</code> and <code>exit</code> say how,
+and the count adds up exactly: ultimo is primo plus the entries less the
+exits. A company whose last life span ends on 31 December was registered
+on that day: it is in the stock ultimo and has not left in that
+year.</p>
+</div>
+<div class="section level3">
+<h3 id="moving-in-and-out">Moving in and out<a class="anchor" aria-label="anchor" href="#moving-in-and-out"></a>
+</h3>
+<p>A fetch by postcode finds every company that has <em>ever</em> had an
+address there, so that one that moved away is not lost. But counted by
+its life spans alone, a company that moved from Nuuk to Aarhus in 2019
+is still in the Greenlandic population in 2024. <code>postcode</code>
+counts a company only while its address is there, and the register is
+read on its last day there:</p>
+<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_fetch.html">cvr_register_fetch</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2015</span><span class="op">:</span><span class="fl">2025</span>, postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">year</span>, <span class="va">g</span><span class="op">$</span><span class="va">entry</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span>   <span class="co"># founded, moved_in, reregistered</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">year</span>, <span class="va">g</span><span class="op">$</span><span class="va">exit</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span>    <span class="co"># ceased, moved_out</span></span></code></pre></div>
+<p>A company that came in from elsewhere has <code>entry</code>
+<code>"moved_in"</code>, one that left for elsewhere <code>exit</code>
+<code>"moved_out"</code>; a move within the postcodes is no move.
+<code>new</code> and <code>ceased</code> stay about the company itself,
+wherever it was: one that moved to Aarhus and closed there has left
+Greenland by moving, and has also ceased.
+<code><a href="../reference/cvr_register_filings.html">cvr_register_filings()</a></code> takes the same
+<code>postcode</code>, so the frame of a Greenlandic statistic holds the
+companies that were in Greenland that year.</p>
+</div>
+<div class="section level3">
+<h3 id="the-standard-tables-of-business-demography">The standard tables of business demography<a class="anchor" aria-label="anchor" href="#the-standard-tables-of-business-demography"></a>
+</h3>
+<p><code><a href="../reference/cvr_register_demography.html">cvr_register_demography()</a></code> counts the years up: one row
+per year and group, with the companies at the start, the end and during
+the year, how many were founded, moved in, came back, ceased and moved
+out, and the birth and death rates. The count adds up in every row:
+<code>end</code> is <code>start</code> plus the ones that came less the
+ones that left.</p>
+<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/cvr_register_demography.html">cvr_register_demography</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2015</span><span class="op">:</span><span class="fl">2025</span>, postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># by Statistics Denmark's ten industry groups, and by size</span></span>
+<span><span class="fu"><a href="../reference/cvr_register_demography.html">cvr_register_demography</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2024</span>, by <span class="op">=</span> <span class="st">"industry_group"</span>,</span>
+<span>                        postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cvr_register_demography.html">cvr_register_demography</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2024</span>, by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"industry_group"</span>, <span class="st">"size_class"</span><span class="op">)</span>,</span>
+<span>                        postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span></code></pre></div>
+<p>The groups are columns wherever the register is read.
+<code>industry_section</code> is the section of the industry code, read
+from its first two digits: DB25 letters its sections differently from
+DB07 but keeps the divisions, so a register in which some companies have
+been recoded to DB25 and some not is grouped alike throughout.
+<code>industry_group</code> is Statistics Denmark’s ten-group grouping
+of the sections. <code>size_class</code> is <code>0</code>,
+<code>1-4</code>, <code>5-9</code>, <code>10-49</code> or
+<code>50+</code> employees, from the register’s employment that year,
+and from the interval code where the exact number is withheld: no
+interval crosses a class. A company is counted in the group it was in on
+its last day of the year.</p>
+<p><code>age_class</code> is <code>0</code>, <code>1-2</code>,
+<code>3-5</code>, <code>6-10</code> or <code>11+</code> years since the
+company was founded. It is the grouping worth reaching for first: once
+age is accounted for, size says little about growth, and young companies
+either grow fast or close (Haltiwanger, Jarmin and Miranda, 2013). The
+table that shows it:</p>
+<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/cvr_register_demography.html">cvr_register_demography</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2015</span><span class="op">:</span><span class="fl">2024</span>, by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"age_class"</span>, <span class="st">"size_class"</span><span class="op">)</span>,</span>
+<span>                        postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/cvr_register_join.html">cvr_register_join()</a></code> adds <code>age</code> to a panel
+too, and <code><a href="../reference/xbrl_ratios.html">xbrl_ratios()</a></code> reads it for <code>zombie</code>:
+the OECD’s company at least ten years old whose operating profit has not
+covered its interest three years running.</p>
+<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_ratios.html">xbrl_ratios</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span>, <span class="va">register</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">zombie</span>, <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">period_end</span>, <span class="st">"%Y"</span><span class="op">)</span>, <span class="va">mean</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <p>For a statistic of the annual reports the population is a third one:
 the companies that filed. <code><a href="../reference/cvr_register_join.html">cvr_register_join()</a></code> measures each
 filing — a panel row, or a hit from <code><a href="../reference/cvr_hits.html">cvr_hits()</a></code> — over its
 own accounting year, which for a broken financial year is not the
 calendar year, and adds the same columns as
 <code><a href="../reference/cvr_register_years.html">cvr_register_years()</a></code>:</p>
-<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="../reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">register</span>, when <span class="op">=</span> <span class="st">"during"</span><span class="op">)</span></span>
 <span><span class="va">f</span><span class="op">[</span><span class="op">!</span><span class="va">f</span><span class="op">$</span><span class="va">active_all_year</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_start"</span>, <span class="st">"period_end"</span>, <span class="st">"days"</span>, <span class="st">"ceased"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
@@ -912,7 +1013,7 @@ for every company registered in the year, with the register as it stood
 at the end of it (legal form, industry, postcode, city, municipality,
 status, employment), whether a report ends in the year and its period,
 and whether the company was expected to file:</p>
-<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">register</span><span class="op">$</span><span class="va">lifespans</span><span class="op">$</span><span class="va">cvr</span><span class="op">)</span></span>
 <span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_query.html">cvr_query</a></span><span class="op">(</span><span class="va">ids</span>, <span class="st">"2020-01-01"</span>, <span class="st">"2024-12-31"</span><span class="op">)</span> <span class="op">|&gt;</span>   <span class="co"># at most 1000 per query</span></span>
 <span>  <span class="fu"><a href="../reference/cvr_search.html">cvr_search</a></span><span class="op">(</span>contact <span class="op">=</span> <span class="st">"you@example.com"</span>, scroll <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -937,7 +1038,7 @@ during the year, still has <code>filed</code> <code>TRUE</code>.</p>
 is the end of the last report of the year, and a panel row is a company
 and a period end, so each row of the frame meets at most one filing,
 even in a year with two reports:</p>
-<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/merge.html" class="external-link">merge</a></span><span class="op">(</span><span class="va">f</span>, <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span>, by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span><span class="op">)</span>, all.x <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>           suffixes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">""</span>, <span class="st">"_filing"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
@@ -946,7 +1047,7 @@ even in a year with two reports:</p>
 </h3>
 <p><code>missing</code> is <code>TRUE</code> in that table where a
 report was expected and none ends in the year:</p>
-<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">m</span> <span class="op">&lt;-</span> <span class="va">f</span><span class="op">[</span><span class="va">f</span><span class="op">$</span><span class="va">missing</span>, <span class="op">]</span></span></code></pre></div>
 <p>Not every missing report is a fault. <code>long_first_year</code>
 marks a company founded after 30 June of the year before, whose first
@@ -957,7 +1058,7 @@ accounting year. <code>overdue</code> says whether 31 May of the year
 after has passed, the latest deadline. What is left are the companies
 that did not file, and the register’s <code>status</code> often says
 what followed:</p>
-<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">m</span><span class="op">[</span><span class="va">m</span><span class="op">$</span><span class="va">overdue</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">m</span><span class="op">$</span><span class="va">long_first_year</span> <span class="op">&amp;</span> <span class="op">!</span><span class="va">m</span><span class="op">$</span><span class="va">long_period</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">TRUE</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"year"</span>, <span class="st">"name"</span>, <span class="st">"form"</span>, <span class="st">"status"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>A company whose reports were not fetched looks exactly like one that
@@ -982,7 +1083,7 @@ on different days, so an owner’s history is one row per spell in which
 neither changed. An owner that is itself a company has its CVR number in
 <code>owner_cvr</code>, and that is how a chain of ownership is
 followed:</p>
-<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o</span> <span class="op">&lt;-</span> <span class="va">register</span><span class="op">$</span><span class="va">owners</span></span>
 <span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="va">o</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">owner_cvr</span><span class="op">)</span> <span class="op">&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">o</span><span class="op">$</span><span class="va">valid_to</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"owner_cvr"</span>, <span class="st">"share"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>Read the shares as what they are. They are reported to the register
@@ -998,7 +1099,7 @@ person, in force on 31 December by default, or on 1 January
 (<code>when = "start"</code>), or on any day of the year
 (<code>when = "during"</code>). <code>body</code> keeps the bodies
 named, as the register writes them in <code>body_name</code>:</p>
-<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">board</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_roles.html">cvr_register_roles</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, body <span class="op">=</span> <span class="st">"Bestyrelse"</span><span class="op">)</span></span>
 <span><span class="va">owners</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_roles.html">cvr_register_owners</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span><span class="op">)</span></span>
 <span></span>

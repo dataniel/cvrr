@@ -59,6 +59,7 @@ panel on <code>cvr</code> and <code>period_end</code>.</p>
 <span>  form <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">60L</span>, <span class="fl">70L</span>, <span class="fl">80L</span>, <span class="fl">81L</span><span class="op">)</span>,</span>
 <span>  exempt_status <span class="op">=</span> <span class="st">"UNDER KONKURS"</span>,</span>
 <span>  as_of <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.Date</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  postcode <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  cvr <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  start <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  end <span class="op">=</span> <span class="cn">NULL</span></span>
@@ -102,6 +103,12 @@ writes them; matched without regard to case. <code>NULL</code> exempts none.</p>
 today; set it when the filings were fetched earlier.</p></dd>
 
 
+<dt id="arg-postcode">postcode<a class="anchor" aria-label="anchor" href="#arg-postcode"></a></dt>
+<dd><p>Optional postcodes, such as <code>3900:3999</code> for Greenland:
+a company counts only in the years it was registered there. See the
+section <em>An area</em>.</p></dd>
+
+
 <dt id="arg-cvr-start-end">cvr, start, end<a class="anchor" aria-label="anchor" href="#arg-cvr-start-end"></a></dt>
 <dd><p>The columns of <code>filings</code> holding the CVR number and
 the accounting period. By default the first of <code>cvr</code> and <code>cvrnummer</code>, of
@@ -114,7 +121,8 @@ it has. Without a start column, <code>period_start</code>, <code>period_months</
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A tibble with one row per company and year: the columns of
 <code><a href="cvr_register_years.html">cvr_register_years()</a></code> – <code>cvr</code>, <code>year</code>, <code>first_day</code>, <code>last_day</code>,
-<code>days</code>, <code>active_all_year</code>, <code>new</code>, <code>ceased</code> and the register's columns –
+<code>days</code>, <code>active_all_year</code>, <code>new</code>, <code>ceased</code>, <code>entry</code>, <code>exit</code> and the
+register's columns –
 then <code>founded</code> (the day the first life span began), <code>filed</code>, <code>reports</code>,
 <code>period_start</code>, <code>period_end</code>, <code>period_months</code>, <code>long_period</code>,
 <code>expected</code>, <code>exempt</code>, <code>before_cvr</code>, <code>long_first_year</code>, <code>due</code> (31 May of
@@ -151,6 +159,19 @@ were not fetched looks exactly like one that did not file. A year with no
 reports at all is warned about, because that is almost always a fetch that
 did not cover it. Reports from companies the register does not have in the
 year are counted in the coverage as <code>outside</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="an-area">An area<a class="anchor" aria-label="anchor" href="#an-area"></a></h2>
+
+
+<p>With <code>postcode</code>, the rows are the companies registered with an address
+at one of the postcodes in the year, as in <code><a href="cvr_register_years.html">cvr_register_years()</a></code>, and
+"registered every day of the year" below means registered there. A
+company that moved in or out during the year is in the frame, and may
+have filed, but is not expected to; a report from a company that was
+not in the area at all that year counts as <code>outside</code>. Without
+<code>postcode</code>, a company fetched by postcode is in the frame every year it
+existed, wherever it was.</p>
     </div>
     <div class="section level2">
     <h2 id="who-is-expected-to-file">Who is expected to file<a class="anchor" aria-label="anchor" href="#who-is-expected-to-file"></a></h2>
@@ -210,9 +231,11 @@ followed: a company that does not file is in time compulsorily dissolved
 <p>Other cvr_register:
 <code><a href="cvr_register.html">cvr_register()</a></code>,
 <code><a href="cvr_register_at.html">cvr_register_at()</a></code>,
+<code><a href="cvr_register_demography.html">cvr_register_demography()</a></code>,
 <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>,
 <code><a href="cvr_register_join.html">cvr_register_join()</a></code>,
 <code><a href="cvr_register_roles.html">cvr_register_roles()</a></code>,
+<code><a href="cvr_register_screen.html">cvr_register_screen()</a></code>,
 <code><a href="cvr_register_years.html">cvr_register_years()</a></code></p></div>
     </div>
 

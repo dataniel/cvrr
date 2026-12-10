@@ -124,10 +124,12 @@ for the records.
 
 Other cvr_register:
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md),
 [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
 [`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
+[`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples

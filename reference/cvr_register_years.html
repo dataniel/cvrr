@@ -49,7 +49,12 @@ how the register stood for it.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cvr_register_years</span><span class="op">(</span><span class="va">register</span>, <span class="va">year</span>, when <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"during"</span>, <span class="st">"start"</span>, <span class="st">"end"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cvr_register_years</span><span class="op">(</span></span>
+<span>  <span class="va">register</span>,</span>
+<span>  <span class="va">year</span>,</span>
+<span>  when <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"during"</span>, <span class="st">"start"</span>, <span class="st">"end"</span><span class="op">)</span>,</span>
+<span>  postcode <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -68,6 +73,12 @@ how the register stood for it.</p>
 <dd><p>Which companies, and the day the register is read:
 <code>"during"</code>, <code>"start"</code> or <code>"end"</code> of the year. See the section above.</p></dd>
 
+
+<dt id="arg-postcode">postcode<a class="anchor" aria-label="anchor" href="#arg-postcode"></a></dt>
+<dd><p>Optional postcodes, such as <code>3900:3999</code> for Greenland: a
+company counts only while its address is at one of them. <code>NULL</code> counts
+every company in the register. See the section <em>An area</em>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -76,7 +87,14 @@ company was registered,</p></li>
 <li><p><code>days</code>: the number of days it was registered,</p></li>
 <li><p><code>active_all_year</code>: registered every day of the year,</p></li>
 <li><p><code>new</code>: founded in the year – its first life span began in it,</p></li>
-<li><p><code>ceased</code>: registered in the year, and not on its last day,</p></li>
+<li><p><code>ceased</code>: registered in the year, and nowhere on its last day,</p></li>
+<li><p><code>entry</code>: how it came after 1 January – <code>"founded"</code>, <code>"moved_in"</code> or
+<code>"reregistered"</code> – or <code>NA</code>,</p></li>
+<li><p><code>exit</code>: how it left before 31 December – <code>"ceased"</code> or
+<code>"moved_out"</code> – or <code>NA</code>,</p></li>
+<li><p><code>age</code>: the year less the year the company was founded, 0 in its first
+year, and <code>age_class</code>: <code>0</code>, <code>1-2</code>, <code>3-5</code>, <code>6-10</code> or <code>11+</code>, the classes
+of the OECD's DynEmp project,</p></li>
 </ul><p>and the register's columns, as in <code><a href="cvr_register_at.html">cvr_register_at()</a></code>.</p>
     </div>
     <div class="section level2">
@@ -106,6 +124,43 @@ that day.</p></li>
 accounting period, use <code><a href="cvr_register_join.html">cvr_register_join()</a></code> on the filings instead.</p>
     </div>
     <div class="section level2">
+    <h2 id="an-area">An area<a class="anchor" aria-label="anchor" href="#an-area"></a></h2>
+
+
+<p>A fetch by postcode finds every company that has <em>ever</em> had an address
+there, so that one that moved away is not lost. Counted by its life spans
+alone, such a company is in the area every year it exists: one that moved
+from Nuuk to Aarhus in 2019 is still Greenlandic in 2024. With
+<code>postcode</code>, a company counts only while it is registered with an address
+at one of the postcodes, and everything above – who is counted, <code>days</code>,
+<code>active_all_year</code>, the day the register is read – is about its time
+there. A company's first known address is taken to hold from its
+founding, since the register can date it some days later.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="coming-and-going">Coming and going<a class="anchor" aria-label="anchor" href="#coming-and-going"></a></h2>
+
+
+<p>The companies on 31 December are those on 1 January, plus the ones that
+came after it, less the ones that left before the end. <code>entry</code> and <code>exit</code>
+say how, and the count adds up exactly, year by year:</p>
+<p></p><div class="sourceCode r"><pre><code><span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cvr_register_years.html">cvr_register_years</a></span><span class="op">(</span><span class="va">register</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">y</span><span class="op">$</span><span class="va">year</span>, <span class="va">y</span><span class="op">$</span><span class="va">entry</span><span class="op">)</span>   <span class="co"># founded, moved_in, reregistered</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">y</span><span class="op">$</span><span class="va">year</span>, <span class="va">y</span><span class="op">$</span><span class="va">exit</span><span class="op">)</span>    <span class="co"># ceased, moved_out</span></span></code></pre><p></p></div>
+<p><code>entry</code> is <code>NA</code> for a company that was there on 1 January, and is read on
+the day it came: registered elsewhere the day before, it <code>moved_in</code>;
+otherwise it was <code>founded</code>, or <code>reregistered</code> when a life span after its
+first began. <code>exit</code> is <code>NA</code> for a company there on 31 December, and is
+read on the day after it left: still registered, it <code>moved_out</code>;
+otherwise it <code>ceased</code>. A company that came and left in the same year has
+both.</p>
+<p><code>new</code> and <code>ceased</code> are about the company, not the population: founded in
+the year, and registered in it but nowhere on 31 December. They differ
+from <code>entry</code> and <code>exit</code> for a company that moved, and for one founded on
+1 January, which is new but was there on 1 January, and so has no
+<code>entry</code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="cvr_register_at.html">cvr_register_at()</a></code> for one date, <code><a href="cvr_register_join.html">cvr_register_join()</a></code> for
 periods of your own, and the <code>year</code> of <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code> to fetch
@@ -113,10 +168,12 @@ only the companies of a year.</p>
 <p>Other cvr_register:
 <code><a href="cvr_register.html">cvr_register()</a></code>,
 <code><a href="cvr_register_at.html">cvr_register_at()</a></code>,
+<code><a href="cvr_register_demography.html">cvr_register_demography()</a></code>,
 <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>,
 <code><a href="cvr_register_filings.html">cvr_register_filings()</a></code>,
 <code><a href="cvr_register_join.html">cvr_register_join()</a></code>,
-<code><a href="cvr_register_roles.html">cvr_register_roles()</a></code></p></div>
+<code><a href="cvr_register_roles.html">cvr_register_roles()</a></code>,
+<code><a href="cvr_register_screen.html">cvr_register_screen()</a></code></p></div>
     </div>
 
     <div class="section level2">
@@ -130,6 +187,11 @@ only the companies of a year.</p>
 <span class="r-in"><span><span class="co"># The register at the start and at the end of the year</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu">cvr_register_years</span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, when <span class="op">=</span> <span class="st">"start"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu">cvr_register_years</span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, when <span class="op">=</span> <span class="st">"end"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Only the years each company was in Greenland, and how they came and went</span></span></span>
+<span class="r-in"><span><span class="va">g</span> <span class="op">&lt;-</span> <span class="fu">cvr_register_years</span><span class="op">(</span><span class="va">register</span>, <span class="fl">2025</span>, postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">entry</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">g</span><span class="op">$</span><span class="va">exit</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

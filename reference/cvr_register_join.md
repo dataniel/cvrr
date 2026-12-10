@@ -51,8 +51,9 @@ cvr_register_join(
 `x` with `registered`, the columns of
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 that describe the period (`first_day`, `last_day`, `days`,
-`active_all_year`, `new`, `ceased`), each measured over the row's own
-period, and the register's columns, as in
+`active_all_year`, `new`, `ceased`, `entry`, `exit`), each measured over
+the row's own period, `age` and `age_class` in the year the period ends,
+and the register's columns, as in
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md).
 A column whose name `x` already uses – a panel has its own `name` and
 `form` – is added with a `register_` prefix, so the two can be compared.
@@ -81,8 +82,9 @@ either a register gap or the wrong CVR number.
 
 With `when = "end"`, `x` needs only a CVR number and a date, and `end`
 can name any date column. The columns that describe the period –
-`first_day`, `last_day`, `days`, `active_all_year`, `new` and `ceased` –
-are then left out, since there is no period to describe.
+`first_day`, `last_day`, `days`, `active_all_year`, `new`, `ceased`,
+`entry` and `exit` – are then left out, since there is no period to
+describe.
 
 ## See also
 
@@ -94,9 +96,11 @@ for the companies that should have filed.
 Other cvr_register:
 [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md),
 [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md),
 [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
+[`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples

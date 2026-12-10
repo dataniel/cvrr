@@ -296,6 +296,10 @@ register <- cvr_register_fetch(postcode = 3900:3999) |>   # ever in Greenland
 # the register on the day each accounting year ended
 p <- xbrl_panel(x) |>
   cvr_register_join(register)
+
+# the companies in Greenland each year, and how they came and went
+g <- cvr_register_years(register, 2015:2025, postcode = 3900:3999)
+table(g$year, g$entry)   # founded, moved_in, reregistered
 ```
 
 The fetch asks the server only for the fields the tables use, a small
@@ -338,8 +342,10 @@ In the order the route runs.
 |----|----|
 | [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md) | Fetch every company in the register matching a CVR number, postcode, legal form or year, with credentials |
 | [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md) | The register as tables – names, life spans, addresses, legal forms, industries, statuses, employment, roles and owners, one row per spell – from a fetch or a saved pull |
+| [`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md) | What in the register does not hold together – registered days with no legal form or address, spells never read, statuses and addresses that contradict the rest – ranked by whether it changes a count |
 | [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md) | Every company as it stood on a date |
-| [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md) | The companies registered during a year, or on its first or last day, with founded, ceased and the register on the day |
+| [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md) | The companies registered during a year, or on its first or last day, how each came and left (founded, moved in or out, ceased) and the register on the day; `postcode` counts a company only while it is there |
+| [`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md) | The standard table of business demography: per year and group (industry, size class, age class, legal form, municipality), the companies at the start, the end and during the year, how many were founded, moved in, ceased or moved out, and the birth and death rates |
 | [`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md) | The register beside each row of a panel or the hits, read on each row’s own day and measured over its own accounting period |
 | [`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md) | One row per company and year: the register, whether an annual report ends in the year, whether one was expected, and whether it is missing – the frame of a statistic on the reports |
 | [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md), [`cvr_register_owners()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md) | The board, management, auditors and owners of each company, one row per company, year and person, at the end or the start of the year or during it |
@@ -352,7 +358,7 @@ In the order the route runs.
 | [`xbrl_accounts()`](https://dataniel.github.io/cvrr/reference/xbrl_accounts.md) | The filings divided into nine keyed tables: the company, where it is, the audit trail, the checks, the three statements, the fixed asset note and the prose |
 | [`xbrl_validate()`](https://dataniel.github.io/cvrr/reference/xbrl_validate.md) | Standardise and check the filings once, and carry the work to every later step |
 | [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md) | One row per company and year: the statement figures as named variables, background and trust columns |
-| [`xbrl_ratios()`](https://dataniel.github.io/cvrr/reference/xbrl_ratios.md) | Key ratios, the change from last year, and the place among peers |
+| [`xbrl_ratios()`](https://dataniel.github.io/cvrr/reference/xbrl_ratios.md) | Key ratios, the change from last year, the place among peers, and the OECD’s zombie companies |
 | [`xbrl_robustness()`](https://dataniel.github.io/cvrr/reference/xbrl_robustness.md) | Signs of financial vulnerability, held against which companies stopped filing, and what the figures could absorb |
 | [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md) | What a report should say, as tables and sentences, for one company or many, one year or several |
 | [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md) | The report as one self-contained HTML page |

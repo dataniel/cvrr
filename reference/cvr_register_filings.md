@@ -17,6 +17,7 @@ cvr_register_filings(
   form = c(60L, 70L, 80L, 81L),
   exempt_status = "UNDER KONKURS",
   as_of = Sys.Date(),
+  postcode = NULL,
   cvr = NULL,
   start = NULL,
   end = NULL
@@ -62,6 +63,12 @@ cvr_register_filings(
   The date the filings were fetched, for `overdue`. Default today; set
   it when the filings were fetched earlier.
 
+- postcode:
+
+  Optional postcodes, such as `3900:3999` for Greenland: a company
+  counts only in the years it was registered there. See the section *An
+  area*.
+
 - cvr, start, end:
 
   The columns of `filings` holding the CVR number and the accounting
@@ -75,14 +82,14 @@ cvr_register_filings(
 A tibble with one row per company and year: the columns of
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 – `cvr`, `year`, `first_day`, `last_day`, `days`, `active_all_year`,
-`new`, `ceased` and the register's columns – then `founded` (the day the
-first life span began), `filed`, `reports`, `period_start`,
-`period_end`, `period_months`, `long_period`, `expected`, `exempt`,
-`before_cvr`, `long_first_year`, `due` (31 May of the year after),
-`overdue` and `missing`. The count per year is in `attr(x, "coverage")`:
-`registered`, `expected`, `filed` (of the expected), `missing`,
-`missing_overdue`, `filed_all` (every company that filed, expected or
-not) and `outside`.
+`new`, `ceased`, `entry`, `exit` and the register's columns – then
+`founded` (the day the first life span began), `filed`, `reports`,
+`period_start`, `period_end`, `period_months`, `long_period`,
+`expected`, `exempt`, `before_cvr`, `long_first_year`, `due` (31 May of
+the year after), `overdue` and `missing`. The count per year is in
+`attr(x, "coverage")`: `registered`, `expected`, `filed` (of the
+expected), `missing`, `missing_overdue`, `filed_all` (every company that
+filed, expected or not) and `outside`.
 
 ## The year
 
@@ -113,6 +120,18 @@ that did not file. A year with no reports at all is warned about,
 because that is almost always a fetch that did not cover it. Reports
 from companies the register does not have in the year are counted in the
 coverage as `outside`.
+
+## An area
+
+With `postcode`, the rows are the companies registered with an address
+at one of the postcodes in the year, as in
+[`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md),
+and "registered every day of the year" below means registered there. A
+company that moved in or out during the year is in the frame, and may
+have filed, but is not expected to; a report from a company that was not
+in the area at all that year counts as `outside`. Without `postcode`, a
+company fetched by postcode is in the frame every year it existed,
+wherever it was.
 
 ## Who is expected to file
 
@@ -187,9 +206,11 @@ for the filings.
 Other cvr_register:
 [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md),
 [`cvr_register_at()`](https://dataniel.github.io/cvrr/reference/cvr_register_at.md),
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md),
 [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
 [`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md),
 [`cvr_register_roles()`](https://dataniel.github.io/cvrr/reference/cvr_register_roles.md),
+[`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md),
 [`cvr_register_years()`](https://dataniel.github.io/cvrr/reference/cvr_register_years.md)
 
 ## Examples

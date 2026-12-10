@@ -69,7 +69,8 @@ Default <code>5</code>.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p><code>p</code> with the ratios, the changes and the peer columns added.</p>
+    <p><code>p</code> with the ratios, the changes, <code>low_coverage_3y</code> and <code>zombie</code>,
+and the peer columns added.</p>
     </div>
     <div class="section level2">
     <h2 id="the-ratios">The ratios<a class="anchor" aria-label="anchor" href="#the-ratios"></a></h2>
@@ -108,6 +109,30 @@ ending 11 to 13 months earlier – <code>gross_profit_growth</code>, <code>reven
 <code>equity_ratio_change</code> is the change in percentage points. A company whose
 previous figure was not positive has no growth rate, because a change from
 a loss is not a percentage.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="zombies">Zombies<a class="anchor" aria-label="anchor" href="#zombies"></a></h2>
+
+
+<p>The OECD calls a company a zombie when it is at least ten years old and
+its operating profit has not covered its interest three years running:
+<code>interest_coverage</code> below 1 in three consecutive annual reports (McGowan,
+Andrews and Millot, 2017, <em>The Walking Dead?</em>, OECD Economics Department
+Working Paper 1372). A high share of them in an industry goes with less
+investment and slower job growth in the healthy companies around them.</p>
+<p><code>low_coverage_3y</code> is the coverage half: <code>TRUE</code> for a report whose own
+coverage and that of the two before it are below 1, <code>FALSE</code> where any of
+the three is 1 or more, or the company had no finance expenses, and <code>NA</code>
+where a year is missing or not known. <code>zombie</code> adds the age: it is
+<code>low_coverage_3y</code> for a company at least ten years old in the year the
+report ends. The age is <code>p</code>'s <code>age</code> column where it has one – the
+register's, which <code><a href="cvr_register_join.html">cvr_register_join()</a></code> adds – and otherwise the
+founding date the filing states, <code>founded</code>; <code>NA</code> where neither is known.
+The register's is the better: not every filing states when the company
+was founded. The share of zombies by year and industry group:</p>
+<p></p><div class="sourceCode r"><pre><code><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_ratios.html">xbrl_ratios</a></span><span class="op">(</span><span class="fu"><a href="../reference/cvr_register_join.html">cvr_register_join</a></span><span class="op">(</span><span class="va">p</span>, <span class="va">register</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">zombie</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">period_end</span>, <span class="st">"%Y"</span><span class="op">)</span>, <span class="va">r</span><span class="op">$</span><span class="va">industry_group</span><span class="op">)</span>, <span class="va">mean</span>,</span>
+<span>       na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre><p></p></div>
     </div>
     <div class="section level2">
     <h2 id="among-peers">Among peers<a class="anchor" aria-label="anchor" href="#among-peers"></a></h2>

@@ -831,6 +831,36 @@ it. `employment` is one row per year, with the exact numbers where the
 register has them and the interval codes it gives where they are
 confidential.
 
+### Screen the register before counting
+
+The functions below read the register as it is. A registered company
+with no legal form on a day gets `NA`, a spell that ends before it
+begins is never read, and of two spells that cover the same day the
+later one wins. Each is the right reading of one day, and each changes a
+count without saying so: a company without a legal form on 31 December
+is never expected to file, so it can never be missing either.
+[`cvr_register_screen()`](https://dataniel.github.io/cvrr/reference/cvr_register_screen.md)
+says how often that happens, and where, ranked by whether it changes a
+count:
+
+``` r
+s <- cvr_register_screen(register)
+table(s$finding, s$severity)
+
+# registered without a legal form, by the year the gap begins
+g <- s[s$check == "gap" & s$table == "forms", ]
+table(format(g$from, "%Y"))
+```
+
+It looks for registered days without a legal form, address, industry,
+status or name; spells that are never read; a status that says the
+company is dissolved while it is registered, or normal after it ceased;
+addresses without a postcode, or whose postcode and country disagree;
+employment in a year without registration; and companies registered
+three times or more.
+[`xbrl_screen()`](https://dataniel.github.io/cvrr/reference/xbrl_screen.md)
+does the same for the annual reports.
+
 ### The register on a date
 
 Spells are what the register holds; an analysis usually wants a state.
@@ -919,9 +949,90 @@ nrow(cvr_register_years(register, 2025, when = "start"))   # primo
 nrow(cvr_register_years(register, 2025, when = "end"))     # ultimo
 ```
 
-The two differ by the companies founded and ceased in the year. A
-company whose last life span ends on 31 December was registered on that
-day: it is in the stock ultimo and has not ceased in that year.
+The two differ by the companies that came after 1 January and left
+before 31 December. `entry` and `exit` say how, and the count adds up
+exactly: ultimo is primo plus the entries less the exits. A company
+whose last life span ends on 31 December was registered on that day: it
+is in the stock ultimo and has not left in that year.
+
+### Moving in and out
+
+A fetch by postcode finds every company that has *ever* had an address
+there, so that one that moved away is not lost. But counted by its life
+spans alone, a company that moved from Nuuk to Aarhus in 2019 is still
+in the Greenlandic population in 2024. `postcode` counts a company only
+while its address is there, and the register is read on its last day
+there:
+
+``` r
+register <- cvr_register_fetch(postcode = 3900:3999) |>
+  cvr_register()
+g <- cvr_register_years(register, 2015:2025, postcode = 3900:3999)
+
+table(g$year, g$entry, useNA = "ifany")   # founded, moved_in, reregistered
+table(g$year, g$exit, useNA = "ifany")    # ceased, moved_out
+```
+
+A company that came in from elsewhere has `entry` `"moved_in"`, one that
+left for elsewhere `exit` `"moved_out"`; a move within the postcodes is
+no move. `new` and `ceased` stay about the company itself, wherever it
+was: one that moved to Aarhus and closed there has left Greenland by
+moving, and has also ceased.
+[`cvr_register_filings()`](https://dataniel.github.io/cvrr/reference/cvr_register_filings.md)
+takes the same `postcode`, so the frame of a Greenlandic statistic holds
+the companies that were in Greenland that year.
+
+### The standard tables of business demography
+
+[`cvr_register_demography()`](https://dataniel.github.io/cvrr/reference/cvr_register_demography.md)
+counts the years up: one row per year and group, with the companies at
+the start, the end and during the year, how many were founded, moved in,
+came back, ceased and moved out, and the birth and death rates. The
+count adds up in every row: `end` is `start` plus the ones that came
+less the ones that left.
+
+``` r
+cvr_register_demography(register, 2015:2025, postcode = 3900:3999)
+
+# by Statistics Denmark's ten industry groups, and by size
+cvr_register_demography(register, 2024, by = "industry_group",
+                        postcode = 3900:3999)
+cvr_register_demography(register, 2024, by = c("industry_group", "size_class"),
+                        postcode = 3900:3999)
+```
+
+The groups are columns wherever the register is read. `industry_section`
+is the section of the industry code, read from its first two digits:
+DB25 letters its sections differently from DB07 but keeps the divisions,
+so a register in which some companies have been recoded to DB25 and some
+not is grouped alike throughout. `industry_group` is Statistics
+Denmark’s ten-group grouping of the sections. `size_class` is `0`,
+`1-4`, `5-9`, `10-49` or `50+` employees, from the register’s employment
+that year, and from the interval code where the exact number is
+withheld: no interval crosses a class. A company is counted in the group
+it was in on its last day of the year.
+
+`age_class` is `0`, `1-2`, `3-5`, `6-10` or `11+` years since the
+company was founded. It is the grouping worth reaching for first: once
+age is accounted for, size says little about growth, and young companies
+either grow fast or close (Haltiwanger, Jarmin and Miranda, 2013). The
+table that shows it:
+
+``` r
+cvr_register_demography(register, 2015:2024, by = c("age_class", "size_class"),
+                        postcode = 3900:3999)
+```
+
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+adds `age` to a panel too, and
+[`xbrl_ratios()`](https://dataniel.github.io/cvrr/reference/xbrl_ratios.md)
+reads it for `zombie`: the OECD’s company at least ten years old whose
+operating profit has not covered its interest three years running.
+
+``` r
+r <- xbrl_ratios(cvr_register_join(xbrl_panel(v), register))
+tapply(r$zombie, format(r$period_end, "%Y"), mean, na.rm = TRUE)
+```
 
 For a statistic of the annual reports the population is a third one: the
 companies that filed.

@@ -29,7 +29,8 @@ xbrl_ratios(p, group = "class", min_peers = 5)
 
 ## Value
 
-`p` with the ratios, the changes and the peer columns added.
+`p` with the ratios, the changes, `low_coverage_3y` and `zombie`, and
+the peer columns added.
 
 ## The ratios
 
@@ -77,6 +78,33 @@ ending 11 to 13 months earlier – `gross_profit_growth`,
 changes and `equity_ratio_change` is the change in percentage points. A
 company whose previous figure was not positive has no growth rate,
 because a change from a loss is not a percentage.
+
+## Zombies
+
+The OECD calls a company a zombie when it is at least ten years old and
+its operating profit has not covered its interest three years running:
+`interest_coverage` below 1 in three consecutive annual reports
+(McGowan, Andrews and Millot, 2017, *The Walking Dead?*, OECD Economics
+Department Working Paper 1372). A high share of them in an industry goes
+with less investment and slower job growth in the healthy companies
+around them.
+
+`low_coverage_3y` is the coverage half: `TRUE` for a report whose own
+coverage and that of the two before it are below 1, `FALSE` where any of
+the three is 1 or more, or the company had no finance expenses, and `NA`
+where a year is missing or not known. `zombie` adds the age: it is
+`low_coverage_3y` for a company at least ten years old in the year the
+report ends. The age is `p`'s `age` column where it has one – the
+register's, which
+[`cvr_register_join()`](https://dataniel.github.io/cvrr/reference/cvr_register_join.md)
+adds – and otherwise the founding date the filing states, `founded`;
+`NA` where neither is known. The register's is the better: not every
+filing states when the company was founded. The share of zombies by year
+and industry group:
+
+    r <- xbrl_ratios(cvr_register_join(p, register))
+    tapply(r$zombie, list(format(r$period_end, "%Y"), r$industry_group), mean,
+           na.rm = TRUE)
 
 ## Among peers
 
