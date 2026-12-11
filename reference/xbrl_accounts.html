@@ -179,7 +179,8 @@ borrowed shows up as long-term debt in the balance sheet. It is <code>FALSE</cod
 for Greenland Airports' 2025 group accounts, whose internal arithmetic is
 perfect, and that is why it is a column of its own.</p></li>
 <li><p><code>movements_reconciled</code> – every block of the fixed asset note that could
-be checked rolls forward.</p></li>
+be checked rolls forward. <code><a href="xbrl_movements.html">xbrl_movements()</a></code> says what is tried before a
+block is said not to.</p></li>
 <li><p><code>movements_cover</code> – the notes together account for the fixed assets the
 balance sheet carries.</p></li>
 </ul><p>They are six columns because a filing can pass any of them and fail the
@@ -188,7 +189,7 @@ statement does, and a fixed asset schedule that rolls forward perfectly for
 land and buildings says nothing about the machinery it never mentions. <code>NA</code>
 means there was nothing of that kind to check, which is not the same as
 failing.</p>
-<p>Three more sum them up:</p><ul><li><p><code>all_passed</code> – <code>TRUE</code> where the filing failed none of the six and every
+<p>Four more sum them up:</p><ul><li><p><code>all_passed</code> – <code>TRUE</code> where the filing failed none of the six and every
 statement it presents could be checked, <code>FALSE</code> where it failed at least
 one, and <code>NA</code> where it failed none but has a statement that could not be
 checked. A filing <em>without</em> a cash flow statement or a fixed asset note is
@@ -196,6 +197,9 @@ not held back by it.</p></li>
 <li><p><code>failed_checks</code> – the names of the checks it failed, <code>NA</code> if none. Use it
 to set one aside: <code>movements_cover</code> alone means an incomplete note, not a
 wrong figure.</p></li>
+<li><p><code>movements_missing</code> – where <code>movements_cover</code> is <code>FALSE</code>, the classes the
+balance sheet has and the note does not, such as <code>"Ships"</code>. Investment
+added up from the note is then short of those.</p></li>
 <li><p><code>has_cash_flow</code> – whether the filing has a cash flow statement, which
 tells an <code>NA</code> in <code>cashflow_reconciled</code> for want of a statement from one
 for want of figures to check it by.</p></li>
@@ -218,7 +222,9 @@ words. The amount is there too, so you can draw the line yourself. <code>NA</cod
 a filing that lacks one of the figures.</p><ul><li><p><code>equity_explained</code> – opening equity plus the result for the year, and the
 dividends, capital changes and adjustments the filing tags, is the closing
 equity. <code>equity_explained_by</code> says what it took: <code>"profit"</code>, or
-<code>"profit, DividendPaid"</code>. <code>equity_gap</code> is the change in equity that the
+<code>"profit, DividendPaid"</code>. It looks in the statement of changes in equity,
+in the distribution of the result, in last year's proposed dividend, and
+at the change in paid-in capital in the balance sheet. <code>equity_gap</code> is the change in equity that the
 result does not account for, and 0 where it is explained. Up to four
 tagged amounts are combined to close the gap, so the explanation is the
 shortest that fits and not proof that it is the filer's.</p></li>
@@ -226,8 +232,8 @@ shortest that fits and not proof that it is the filer's.</p></li>
 the year's charge in the fixed asset note. <code>depreciation_gap</code> is the note
 less the income statement; below zero, the note leaves something out, such
 as an impairment or a gain or loss on a sale booked with the depreciation.
-<code>NA</code> too where the note is short and says nothing of a kind of asset the
-balance sheet has.</p></li>
+<code>NA</code> too where the note is short and leaves out assets the balance sheet
+has: the rest may be there, and the two cannot be compared.</p></li>
 <li><p><code>subtotals_add_up</code> – no subtotal in the balance sheet is less than the
 lines below it, and no line is stated with two amounts. <code>subtotal_gap</code> is
 the largest difference. <code><a href="read_reports.html">read_reports()</a></code> lists them in <code>subtotals</code>.</p></li>

@@ -85,7 +85,9 @@ is an absolute tolerance in the reporting currency.</p></dd>
     <p>A tibble with one row per subtotal that has reported detail:
 the <code>by</code> columns, <code>statement</code>, <code>code</code>, <code>elementid</code>, <code>label</code>, <code>total</code>,
 <code>specified</code> (the sum of the nearest reported descendants), <code>residual</code>,
-<code>n_children</code> and <code>verdict</code>.</p>
+<code>n_children</code>, <code>verdict</code>, and <code>conflicting</code>: whether the subtotal or a line
+below it is stated with two different amounts. Where one of them makes the
+statement add up, the verdict says so.</p>
     </div>
     <div class="section level2">
     <h2 id="children-are-not-one-level-down">Children are not one level down<a class="anchor" aria-label="anchor" href="#children-are-not-one-level-down"></a></h2>

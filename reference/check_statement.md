@@ -45,8 +45,10 @@ check_statement(x, by = NULL, period = "closing", tol = "decimals")
 
 A tibble with one row per subtotal that has reported detail: the `by`
 columns, `statement`, `code`, `elementid`, `label`, `total`, `specified`
-(the sum of the nearest reported descendants), `residual`, `n_children`
-and `verdict`.
+(the sum of the nearest reported descendants), `residual`, `n_children`,
+`verdict`, and `conflicting`: whether the subtotal or a line below it is
+stated with two different amounts. Where one of them makes the statement
+add up, the verdict says so.
 
 ## Children are not one level down
 

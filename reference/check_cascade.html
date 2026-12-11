@@ -148,18 +148,24 @@ stays at one krone, and the filing's own precision is offered as a fallback
     <h2 id="looser-readings-only-where-the-strict-one-fails">Looser readings, only where the strict one fails<a class="anchor" aria-label="anchor" href="#looser-readings-only-where-the-strict-one-fails"></a></h2>
 
 
-<p>A statement the strict reading leaves unsettled is offered three more, in
+<p>A statement the strict reading leaves unsettled is offered five more, in
 order. Each is kept only if it settles more steps and every step that was
 unique stays unique, and <code>pass</code> names the reading that settled it:</p><ul><li><p><code>"retried"</code> – a line a step did not need goes to the step below rather
 than being consumed.</p></li>
 <li><p><code>"decimals"</code> – the filing's own precision as the tolerance.</p></li>
-<li><p><code>"two left out"</code> – that, with one more line allowed to fall out of a
-step.</p></li>
-</ul><p>Over the corpus the strict reading settles every step in 4,234 filings, and
-the three readings take that to 4,257, with no unique step lost. The
-solutions with two lines left out take the taxonomy's debit/credit direction
-on all 72 of the lines they use, but leaving lines out is still the weakest
-of the claims, and <code>pass</code> lets it be filtered out.</p>
+<li><p><code>"entry lines set aside"</code> – the lines above the gross figure the filing
+starts from are left out of the steps below it. They are there where the
+gross figure does not follow from them, and the rest of the statement may
+still add up.</p></li>
+<li><p><code>"two left out"</code> – the filing's precision, with one more line allowed to
+fall out of a step.</p></li>
+<li><p><code>"the other amount"</code> – a line is stated with two amounts, and the second
+is the one that makes the statement arrive.</p></li>
+</ul><p>Over the corpus these settle every step in 4,284 of 4,304 filings, with no
+unique step lost. 18 are settled by <code>"retried"</code>, 12 by <code>"decimals"</code>, 26 by
+<code>"entry lines set aside"</code>, 3 by <code>"two left out"</code> and 1 by
+<code>"the other amount"</code>. Leaving two lines out is the weakest of the claims,
+and <code>pass</code> lets it be filtered out.</p>
     </div>
     <div class="section level2">
     <h2 id="why-step-by-step">Why step by step<a class="anchor" aria-label="anchor" href="#why-step-by-step"></a></h2>

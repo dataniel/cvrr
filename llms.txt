@@ -86,10 +86,11 @@ d$income_statement |>
 `d$balance` and `d$cash_flow` work the same way. `all_passed` is `TRUE`
 for a report that passed every check, `FALSE` for one that failed any,
 named in `failed_checks` in `d$panel`, and `NA` where a statement could
-not be checked. A report without a cash flow statement, as most small
-companies’ are, passes on what it has: it has no rows in `d$cash_flow`,
-and `has_cash_flow` is `FALSE`. `reconciled` is the narrower question,
-whether that one statement adds up.
+not be checked. The commonest failure is a fixed asset note that leaves
+a class out, named in `movements_missing`. A report without a cash flow
+statement, as most small companies’ are, passes on what it has: it has
+no rows in `d$cash_flow`, and `has_cash_flow` is `FALSE`. `reconciled`
+is the narrower question, whether that one statement adds up.
 
 `value` is the figure as the filer wrote it, with costs mostly positive.
 `contribution` has the sign it has in the result, and 0 for subtotals,
