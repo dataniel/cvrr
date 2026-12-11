@@ -23,10 +23,11 @@
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
 #'
-#' @return A tibble with one row per figure: `cvr` and `period_end` where the
-#'   file name has them, as files from [fetch_reports()] do, `page`, `line`
-#'   (numbered down the page), `label` (the words of the line, with those of
-#'   the lines above it that had no figures and ran on into it), `column` (from
+#' @return A tibble with one row per figure: `cvr`, `period_end` and `report`
+#'   as [read_pdf_reports()] finds them, `page`, `table` (numbered down the page),
+#'   `title` (the nearest line of words over it), `line` (on the page), `label` (the words of the line, with those of
+#'   the lines above it that had no figures and ran on into it), `role` (`"sum"`
+#'   for a line that is the total of those above it, else `"line"`), `column` (from
 #'   left to right within a run of lines), `header` (the words printed above
 #'   the column), `value` as printed, and `file`. An amount in parentheses, or
 #'   with a minus before or after it, is below zero. Whether a table is in
@@ -43,21 +44,20 @@
 #' @export
 read_pdf_tables <- function(path) {
   pages <- .pdf_pages(path)
-  rows <- lapply(names(pages), function(f) {
-    r <- lapply(seq_along(pages[[f]]), function(p) {
-      cells <- .pdf_cells(.pdf_lines(pages[[f]][[p]]))
+  each <- .pdf_each(pages, function(report) {
+    do.call(rbind, lapply(seq_along(report), function(p) {
+      cells <- .pdf_cells(.pdf_lines(report[[p]]))
       if (is.null(cells)) NULL else cbind(page = p, cells)
-    })
-    r <- do.call(rbind, r)
-    if (is.null(r)) NULL else cbind(.pdf_key(f), r, file = f)
+    }))
   })
-  out <- do.call(rbind, rows)
+  out <- do.call(rbind, lapply(each, `[[`, "rows"))
   if (is.null(out))
-    out <- cbind(.pdf_key("x")[0, ], data.frame(
-      page = integer(), line = integer(), label = character(), column = integer(),
+    out <- cbind(.pdf_sets(list(), "x")[0, ], data.frame(
+      page = integer(), table = integer(), title = character(), line = integer(),
+      label = character(), role = character(), column = integer(),
       header = character(), value = numeric(), file = character()))
-  tibble::as_tibble(out[c("cvr", "period_end", "page", "line", "label", "column",
-                          "header", "value", "file")])
+  tibble::as_tibble(out[c("cvr", "period_end", "report", "page", "table", "title", "line",
+                          "label", "role", "column", "header", "value", "file")])
 }
 
 # The words of each page, per file. A scanned file is named and left out.
@@ -96,11 +96,55 @@ read_pdf_tables <- function(path) {
 # A report in English may print 1,234,567. In a Danish one a comma is a decimal
 # sign, so the language is settled first.
 .pdf_points <- function(pages) {
+  # Some fonts join f and i into one sign, and some programs leave signs of no
+  # width behind.
+  pages <- lapply(pages, function(p) {
+    p$text <- gsub("\ufb00", "ff", gsub("\ufb01", "fi", gsub("\ufb02", "fl", gsub(
+      "\ufb03", "ffi", gsub("[\u200b\u200c\u200d\ufeff]", "", p$text)))))
+    p[nzchar(p$text), , drop = FALSE]
+  })
   words <- tolower(unlist(lapply(pages, `[[`, "text")))
-  if (sum(words %in% c("the", "of", "and")) <= sum(words %in% c("og", "af", "til"))) return(pages)
+  if (sum(words %in% c("the", "of", "and")) <= sum(words %in% c("og", "af", "til")))
+    return(.pdf_bare_figures(pages, words))
   lapply(pages, function(p) {
-    i <- grepl("^[-\u2212(]*[0-9]{1,3}(,[0-9]{3})+[)]?[-\u2212]?$", p$text)
-    p$text[i] <- gsub(",", ".", p$text[i], fixed = TRUE)
+    i <- grepl("^[-\u2212(]*[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]{2})?[)]?[-\u2212]?$", p$text)
+    p$text[i] <- chartr(",.", ".,", p$text[i])
+    p
+  })
+}
+
+# Reports straight out of a bookkeeping system may print 1 234 567 or 1234567.
+# Only where the report has next to no 1.234.567: elsewhere four digits are a
+# year, and two numbers side by side are two numbers.
+.pdf_bare_figures <- function(pages, words) {
+  if (sum(grepl("[0-9]\\.[0-9]{3}", words)) >= 10) return(pages)
+  lapply(pages, function(p) {
+    p$text <- gsub("[\u00a0\u202f]", "", p$text)
+    n <- nrow(p)
+    k <- 1L
+    drop <- logical(n)
+    # 1 234 567 comes as three words with a space between.
+    while (k < n) {
+      j <- k
+      while (j < n && grepl("^[-\u2212(]?[0-9]{1,3}(\\.[0-9]{3})*$", p$text[k]) &&
+             grepl("^[0-9]{3}(,[0-9]{1,2})?[)]?[-\u2212]?$", p$text[j + 1L]) &&
+             abs(p$y[j + 1L] - p$y[k]) < 2 &&
+             p$x[j + 1L] > p$x[j] && p$x[j + 1L] - p$x[j] - p$width[j] < 4) {
+        j <- j + 1L
+        p$text[k] <- paste0(p$text[k], ".", p$text[j])
+        p$width[k] <- p$x[j] + p$width[j] - p$x[k]
+        drop[j] <- TRUE
+      }
+      k <- j + 1L
+    }
+    p <- p[!drop, , drop = FALSE]
+    whole <- sub("^[-\u2212(]*([0-9]*).*$", "\\1", p$text)
+    i <- grepl("^[-\u2212(]?[0-9]{4,10}(,[0-9]{1,2})?[)]?[-\u2212]?$", p$text) &
+      !(grepl("^(19|20)[0-9]{2}$", p$text))
+    for (m in which(i))
+      p$text[m] <- sub(whole[m], format(as.numeric(whole[m]), big.mark = ".",
+                                        decimal.mark = ",", scientific = FALSE),
+                       p$text[m], fixed = TRUE)
     p
   })
 }
@@ -112,11 +156,12 @@ read_pdf_tables <- function(path) {
              period_end = as.Date(if (length(m) && nzchar(m[3])) m[3] else NA))
 }
 
-.PDF_FIGURE <- "^[-\u2212(]?\\(?[0-9]{1,3}(\\.[0-9]{3})*\\)?[-\u2212]?$"
+# With \u00f8re or without, as 1.234.567,89.
+.PDF_FIGURE <- "^[-\u2212(]?\\(?[0-9]{1,3}(\\.[0-9]{3})*(,[0-9]{1,2})?\\)?[-\u2212]?$"
 
 .pdf_number <- function(t) {
   below <- grepl("^[-\u2212(]|[-\u2212)]$", t)
-  v <- as.numeric(gsub("[^0-9]", "", t))
+  v <- suppressWarnings(as.numeric(sub(",", ".", gsub("[^0-9,]", "", t), fixed = TRUE)))
   ifelse(below, -v, v)
 }
 
@@ -166,7 +211,7 @@ read_pdf_tables <- function(path) {
         nchar(w$text[i][k[1]]) <= 3) fig[k[1]] <- FALSE
     # The words may have run past the figures: a unit, a margin note.
     if (last && !length(which(fig))) {
-      raw <- grepl("\\.[0-9]{3}\\)?$", w$text[i]) & w$figure[i]
+      raw <- grepl("\\.[0-9]{3}(,[0-9]{1,2})?\\)?$", w$text[i]) & w$figure[i]
       word <- !w$figure[i] & grepl("[[:alpha:]]", w$text[i])
       if (sum(raw) >= 1 && any(word) &&
           min(which(raw)) > min(which(word)) &&
@@ -197,18 +242,11 @@ read_pdf_tables <- function(path) {
   # A run of lines with figures, with no more than two lines of words between,
   # is one table.
   run <- cumsum(c(TRUE, diff(which(has)) > 3))
-  out <- lapply(split(which(has), run), function(k) {
+  out <- lapply(seq_len(max(run)), function(t) {
+    k <- which(has)[run == t]
     cells <- do.call(rbind, lapply(k, function(j) {
       l <- by[[j]]
-      # Lines of words only, straight above, that this one finishes.
-      up <- j - 1L
-      words <- label[[j]]
-      while (up >= 1 && !has[[up]] && j - up <= 3 && top[[up + 1]] - top[[up]] < 18 &&
-             (grepl("^([0-9]|[[:lower:]]|$)", words) || grepl("-$", label[[up]]))) {
-        words <- paste(label[[up]], words)
-        up <- up - 1L
-      }
-      data.frame(line = as.integer(names(by)[j]), label = trimws(words),
+      data.frame(line = as.integer(names(by)[j]), label = .pdf_wrapped(j, label, has, top),
                  value = .pdf_number(l$text[l$figure]), right = l$right[l$figure])
     }))
     cells$value[is.na(cells$value)] <- 0
@@ -218,11 +256,45 @@ read_pdf_tables <- function(path) {
                      as.integer(names(by)) >= cells$line[1] - 8)
     cells$header <- .pdf_headers(w[w$line %in% as.integer(names(by))[above], ],
                                  edge$at)[cells$column]
-    cells[c("line", "label", "column", "header", "value")]
+    cells$table <- t
+    cells$title <- .pdf_title(label[above])
+    # Which lines are the sum of those above them.
+    at <- sort(unique(cells$line))
+    V <- matrix(NA_real_, length(at), length(edge$at))
+    V[cbind(match(cells$line, at), cells$column)] <- cells$value
+    name <- cells$label[match(at, cells$line)]
+    sum <- .pdf_reduce(V, ifelse(nzchar(name), name, "i alt"))$sum
+    cells$role <- ifelse(sum[match(cells$line, at)], "sum", "line")
+    cells[c("table", "title", "line", "label", "role", "column", "header", "value")]
   })
   out <- do.call(rbind, out)
   rownames(out) <- NULL
   out
+}
+
+# The nearest line of words over a table that is a name, and not a year, a unit
+# or a sentence.
+.pdf_title <- function(words) {
+  w <- words[nzchar(words) & nchar(words) < 80 & grepl("[[:alpha:]]{4}", words) &
+               !grepl("[.,;]$", words) &
+               !grepl("^\\W*(note|noter|notes|koncern\\w*|moder\\w*|group|parent\\w*)?( ?\\W*(t?\\.?kr\\.?|t?dkk|20[0-9]{2}(/[0-9]+)?))*\\W*$", tolower(words))]
+  if (length(w)) utils::tail(w, 1) else NA_character_
+}
+
+# The label of line j with the lines of words straight above that it finishes:
+# those it goes on from in small letters, with a date, or after a hyphen.
+.pdf_wrapped <- function(j, label, has, top) {
+  up <- j - 1L
+  words <- label[[j]]
+  on <- "^([[:lower:](]|$|[0-9]{1,2}[. ]+(jan|feb|mar|apr|ma[ij]|jun|jul|aug|sep|o[kc]t|nov|de[sc])|[0-9]{1,2}[-./][0-9])"
+  while (up >= 1 && !has[[up]] && j - up <= 4 && top[[up + 1]] - top[[up]] < 18 &&
+         nchar(label[[up]]) && (grepl(on, words) || grepl("-$", label[[up]]))) {
+    words <- if (grepl("[[:alpha:]]-$", label[[up]]) && grepl("^[[:lower:]]", words) &&
+                 !grepl("^(og|and|eller)\\b", words))
+      paste0(sub("-$", "", label[[up]]), words) else paste(label[[up]], words)
+    up <- up - 1L
+  }
+  trimws(words)
 }
 
 # The words left of the first figure.
@@ -238,11 +310,11 @@ read_pdf_tables <- function(path) {
 }
 
 # The words above a column: each goes to the column whose edge it ends nearest.
-.pdf_headers <- function(h, at) {
+.pdf_headers <- function(h, at, word = "[[:alpha:]]") {
   out <- rep(NA_character_, length(at))
   if (!nrow(h)) return(out)
   first <- at[1] - if (length(at) > 1) 1.1 * min(diff(at)) else 110
-  h <- h[h$right > first & grepl("[[:alpha:]]", h$text), , drop = FALSE]
+  h <- h[h$right > first & grepl(word, h$text), , drop = FALSE]
   if (!nrow(h)) return(out)
   # Words of one line standing together are one heading's, so the last of them
   # decides for all.

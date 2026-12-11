@@ -35,7 +35,8 @@
 #'   default. With `FALSE` the others come too, to see what was read.
 #'
 #' @return A tibble in the shape of [xbrl_movements()], one row per line of the
-#'   note and class: `cvr`, `period_end`, `category`, `class` (the taxonomy's
+#'   note and class: `cvr`, `period_end`, `report` (its number in the file, see
+#'   [read_pdf_reports()]), `category`, `class` (the taxonomy's
 #'   name, `NA` where the heading was not recognised), `heading` (as printed),
 #'   `layer`, `item`, `label` (as printed), `value`, with a disposal below zero,
 #'   and in kroner also where the note is in thousands, `unit` (1 or 1,000),
@@ -51,17 +52,18 @@
 #' }
 #' @export
 read_pdf_movements <- function(path, reconciled_only = TRUE) {
-  pages <- .pdf_pages(path)
-  rows <- lapply(names(pages), function(f) {
-    r <- .pdf_notes(pages[[f]])
-    if (is.null(r)) NULL else cbind(.pdf_key(f), r, file = f)
-  })
+  .pdf_movements_table(.pdf_pages(path), reconciled_only)
+}
+
+.pdf_movements_table <- function(pages, reconciled_only = TRUE, sets = NULL) {
+  each <- .pdf_each(pages, .pdf_notes, sets)
+  rows <- lapply(each, `[[`, "rows")
   out <- do.call(rbind, rows)
-  .pdf_unread(pages, rows, reconciled_only)
-  cols <- c("cvr", "period_end", "category", "class", "heading", "layer", "item",
+  .pdf_unread(lapply(each, `[[`, "pages"), rows, reconciled_only)
+  cols <- c("cvr", "period_end", "report", "category", "class", "heading", "layer", "item",
             "label", "value", "unit", "reconciled", "page", "file")
   if (is.null(out)) {
-    out <- cbind(.pdf_key("x")[0, ], data.frame(
+    out <- cbind(.pdf_sets(list(), "x")[0, ], data.frame(
       category = character(), class = character(), heading = character(),
       layer = character(), item = character(), label = character(),
       value = numeric(), unit = numeric(), reconciled = logical(),
@@ -74,7 +76,7 @@ read_pdf_movements <- function(path, reconciled_only = TRUE) {
 # No rows may mean no fixed assets, or a note that was not understood. The
 # balance sheet tells the two apart, and the second is said aloud.
 .pdf_unread <- function(pages, rows, reconciled_only) {
-  files <- basename(names(pages))
+  files <- names(pages)
   got <- vapply(rows, function(r) !is.null(r) && (!reconciled_only || any(r$reconciled)), NA)
   owns <- vapply(pages, .pdf_fixed_assets, NA)
   none <- files[!got & owns]

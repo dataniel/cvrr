@@ -77,7 +77,10 @@ reference:
 
   - title: Read the printed report
     contents:
+      - read_pdf_accounts
+      - read_pdf_income
       - read_pdf_movements
+      - read_pdf_reports
       - read_pdf_tables
 
   - title: Does it add up?

@@ -11,10 +11,11 @@ read_pdf_tables(path)
 with \code{type = "pdf"}.}
 }
 \value{
-A tibble with one row per figure: \code{cvr} and \code{period_end} where the
-file name has them, as files from \code{\link[=fetch_reports]{fetch_reports()}} do, \code{page}, \code{line}
-(numbered down the page), \code{label} (the words of the line, with those of
-the lines above it that had no figures and ran on into it), \code{column} (from
+A tibble with one row per figure: \code{cvr}, \code{period_end} and \code{report}
+as \code{\link[=read_pdf_reports]{read_pdf_reports()}} finds them, \code{page}, \code{table} (numbered down the page),
+\code{title} (the nearest line of words over it), \code{line} (on the page), \code{label} (the words of the line, with those of
+the lines above it that had no figures and ran on into it), \code{role} (\code{"sum"}
+for a line that is the total of those above it, else \code{"line"}), \code{column} (from
 left to right within a run of lines), \code{header} (the words printed above
 the column), \code{value} as printed, and \code{file}. An amount in parentheses, or
 with a minus before or after it, is below zero. Whether a table is in

@@ -452,8 +452,11 @@ The rest are the parts, in the order the route runs.
 
 | Function | Description |
 |----------|-------------|
+| `read_pdf_accounts()` | The whole route for printed and internal accounts: statement, notes in several steps, fixed assets, checked within the report and against the XBRL filing |
+| `read_pdf_income()` | The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement |
 | `read_pdf_movements()` | The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read |
-| `read_pdf_tables()` | Every line with a figure in a PDF, with its words, column and heading |
+| `read_pdf_reports()` | Whose report it is and for which period, and how many there are where several are bound together in one file |
+| `read_pdf_tables()` | Every table in a PDF, line by line, with its title, columns, and which lines are sums |
 
 **Does it add up?**
 

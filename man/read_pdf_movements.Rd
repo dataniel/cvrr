@@ -15,7 +15,8 @@ default. With \code{FALSE} the others come too, to see what was read.}
 }
 \value{
 A tibble in the shape of \code{\link[=xbrl_movements]{xbrl_movements()}}, one row per line of the
-note and class: \code{cvr}, \code{period_end}, \code{category}, \code{class} (the taxonomy's
+note and class: \code{cvr}, \code{period_end}, \code{report} (its number in the file, see
+\code{\link[=read_pdf_reports]{read_pdf_reports()}}), \code{category}, \code{class} (the taxonomy's
 name, \code{NA} where the heading was not recognised), \code{heading} (as printed),
 \code{layer}, \code{item}, \code{label} (as printed), \code{value}, with a disposal below zero,
 and in kroner also where the note is in thousands, \code{unit} (1 or 1,000),
