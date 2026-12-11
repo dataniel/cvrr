@@ -184,3 +184,21 @@ test_that("a frame without the taxonomy is refused with a reason", {
   expect_error(check_cashflow(data.frame(elementid = "x", value = 1)),
                "read_xbrl")
 })
+
+test_that("operating activities before financial items stand in for a missing total", {
+  r <- check_cashflow(filing(
+    cf("CashFlowFromOperatingActivitiesBeforeFinancialItems", 500),
+    cf("CashFlowsFromUsedInInvestingActivities", -300),
+    cf("CashFlowsFromUsedInFinancingActivities", -100),
+    cf("NetIncreaseDecreaseInCashAndCashEquivalents", 100)))
+  a <- r[r$check == "activities", ]
+  expect_equal(a$verdict, "agrees, adjusted")
+  expect_equal(a$adjustment, "operating before financial items")
+  # Only where it closes.
+  r <- check_cashflow(filing(
+    cf("CashFlowFromOperatingActivitiesBeforeFinancialItems", 700),
+    cf("CashFlowsFromUsedInInvestingActivities", -300),
+    cf("CashFlowsFromUsedInFinancingActivities", -100),
+    cf("NetIncreaseDecreaseInCashAndCashEquivalents", 100)))
+  expect_equal(r$verdict[r$check == "activities"], "differs")
+})

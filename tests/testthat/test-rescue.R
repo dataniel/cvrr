@@ -88,3 +88,91 @@ test_that("a note that leaves the ships out says so", {
   expect_equal(unname(.missing_classes(x, "a", "parent", m)), "Ships")
   expect_length(.missing_classes(x, character(), "parent", m), 0)
 })
+
+test_that("a class the note leaves out is worked out from the rest of the report", {
+  # Buildings in the note; ships only in the balance sheet, 500 to 450.
+  # Depreciation is 100, of which 30 is the buildings'.
+  D <- as.Date("2023-12-31"); P <- D - 365
+  dep <- .PANEL_VARS$depreciation$el
+  f <- function(el, value, at = NULL, cls = NA) data.frame(
+    file = "a.xml", cvr = "1", period_start = P + 1, period_end = D, prev_end = P,
+    elementid = el, value = value, instant = if (is.null(at)) as.Date(NA) else at,
+    enddate = if (is.null(at)) D else as.Date(NA),
+    dimensions = if (is.na(cls)) NA_character_ else "fsa:ClassesOfPropertyPlantAndEquipmentDimension",
+    explicit_member = if (is.na(cls)) NA_character_ else paste0("fsa:", cls, "Member"),
+    unit = "iso4217:DKK", decimals = "0")
+  b <- "LandAndBuildings"
+  note <- rbind(
+    f("PropertyPlantAndEquipmentGross", 900e3, P, b), f("PropertyPlantAndEquipmentGross", 900e3, D, b),
+    f("AccumulatedImpairmentLossesAndDepreciationOfPropertyPlantAndEquipment", 100e3, P, b),
+    f("DepreciationOfPropertyPlantAndEquipment", 30e3, NULL, b),
+    f("AccumulatedImpairmentLossesAndDepreciationOfPropertyPlantAndEquipment", 130e3, D, b),
+    f("PropertyPlantAndEquipment", 770e3, D, b))
+  bal <- rbind(f(b, 800e3, P), f(b, 770e3, D), f("Ships", 500e3, P), f("Ships", 450e3, D),
+               f("PropertyPlantAndEquipment", 1300e3, P), f("PropertyPlantAndEquipment", 1220e3, D),
+               f(dep, 100e3))
+  m <- xbrl_movements(rbind(note, bal))
+  s <- m[m$class %in% "Ships", ]
+  expect_equal(s$value[s$item == "charge"], 70e3)
+  expect_equal(s$value[s$item == "net additions"], 20e3)
+  expect_equal(s$value[s$item == "opening"], 500e3)
+  expect_setequal(s$source, c("balance sheet", "derived: income statement"))
+  expect_true(all(is.na(s$tagged)))
+  expect_false(anyNA(s$label))
+  expect_true(all(m$covers_fixed_assets))
+  # As filed, it is short.
+  expect_false(any(xbrl_movements(rbind(note, bal), fill = FALSE)$covers_fixed_assets))
+
+  # Not where the ships do not account for the difference.
+  off <- bal
+  off$value[off$elementid == "PropertyPlantAndEquipment" & off$instant %in% D] <- 1300e3
+  m <- xbrl_movements(rbind(note, off))
+  expect_false("Ships" %in% m$class)
+  expect_false(any(m$covers_fixed_assets))
+
+  # No charge where the note has more depreciation than the income statement.
+  less <- bal
+  less$value[less$elementid == dep] <- 10e3
+  m <- xbrl_movements(rbind(note, less))
+  expect_equal(m$item[m$class %in% "Ships"], c("opening", "closing"))
+
+  # A carrying amount with the wrong sign, and a note in thousands.
+  n2 <- note
+  n2$value[6] <- -770e3
+  m <- xbrl_movements(rbind(n2, bal))
+  expect_true(all(m$covers_fixed_assets))
+  expect_equal(m$value[m$class %in% b & m$layer == "carrying" & m$item == "closing"], 770e3)
+  n3 <- note
+  n3$value <- n3$value / 1000
+  m <- xbrl_movements(rbind(n3, bal[!bal$elementid %in% "Ships", ]) |>
+                        (\(z) { z$value[z$elementid == "PropertyPlantAndEquipment" &
+                                          is.na(z$explicit_member) & z$instant %in% D] <- 770e3; z })())
+  g <- m[m$item == "charge", ]
+  expect_equal(c(g$value, g$tagged), c(30e3, 30))
+  expect_true(all(m$covers_fixed_assets))
+})
+
+test_that("costs only the notes have are used where they are the difference", {
+  cost <- .PANEL_VARS$depreciation$el
+  g <- data.frame(code = "1", elementid = "GrossResult", value = 100)
+  n <- data.frame(code = "9", elementid = c("GrossResult", "EmployeeBenefitsExpense", cost),
+                  value = c(100, 60, 10))
+  z <- .note_costs(g, n)
+  expect_equal(z$elementid, c("GrossResult", "EmployeeBenefitsExpense", cost))
+  expect_true(all(startsWith(z$code[-1], "~")))
+  expect_null(.note_costs(g, NULL))
+  expect_null(.note_costs(g, n[1, ]))
+})
+
+test_that("a part larger than its heading is a line of its own", {
+  # 800 less staff 300 is 500, and 120 of other external expenses makes 380.
+  # External expenses of 50 were above the 800, with the 120 printed beneath.
+  d <- one(list("Revenue", 850, "y"), list("ExternalExpenses", 50, "y"),
+           list("OtherExternalExpenses", 120, "y"),
+           list("ProfitLossFromOrdinaryOperatingActivities", 380, "y"),
+           list("ProfitLossFromOrdinaryActivitiesBeforeTax", 360, "y"),
+           list("ProfitLoss", 310, "y"),
+           drop = c("ProfitLossFromOrdinaryOperatingActivities",
+                    "ProfitLossFromOrdinaryActivitiesBeforeTax", "ProfitLoss"))
+  expect_true(d$checks$income_reconciled)
+})

@@ -24,7 +24,7 @@
 #' (see the next section).
 #'
 #' @section Looser readings, only where the strict one fails:
-#' A statement the strict reading leaves unsettled is offered five more, in
+#' A statement the strict reading leaves unsettled is offered seven more, in
 #' order. Each is kept only if it settles more steps and every step that was
 #' unique stays unique, and `pass` names the reading that settled it:
 #'
@@ -39,11 +39,17 @@
 #'   fall out of a step.
 #' * `"the other amount"` -- a line is stated with two amounts, and the second
 #'   is the one that makes the statement arrive.
+#' * `"part stated apart"` -- an amount printed under a heading it is not part
+#'   of, because it is larger, is a line of its own.
+#' * `"costs from the notes"` -- a statement by function names no costs between
+#'   the gross result and the operating profit, and the staff costs and the
+#'   depreciation in the notes are exactly the difference.
 #'
-#' Over the corpus these settle every step in 4,284 of 4,304 filings, with no
+#' Over the corpus these settle every step in 4,291 of 4,304 filings, with no
 #' unique step lost. 18 are settled by `"retried"`, 12 by `"decimals"`, 26 by
-#' `"entry lines set aside"`, 3 by `"two left out"` and 1 by
-#' `"the other amount"`. Leaving two lines out is the weakest of the claims,
+#' `"entry lines set aside"`, 3 by `"two left out"`, 1 by
+#' `"the other amount"`, 2 by `"part stated apart"` and 5 by
+#' `"costs from the notes"`. Leaving two lines out is the weakest of the claims,
 #' and `pass` lets it be filtered out.
 #'
 #' @section Why step by step:
@@ -175,6 +181,17 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   refs <- d$schemaref[match(keys, key)]
   cache <- new.env(parent = emptyenv())
 
+  # Staff and depreciation wherever they are stated for the whole company. A
+  # statement by function has them in a note.
+  nc <- x[x$elementid %in% c(.PANEL_VARS$staff_costs$el, .PANEL_VARS$depreciation$el,
+                            sub("RecognisedInProfitOrLoss$", "", .PANEL_VARS$depreciation$el)) &
+            x$is_line %in% TRUE & !is.na(x$value) & x$value != 0, , drop = FALSE]
+  nc <- .closing_only(nc, period)
+  nc_key <- .row_key(nc[by], sep = "|")
+  by_key <- .row_key(d[by], sep = "|")
+  nc <- split(nc[names(d)], nc_key)
+  costs <- stats::setNames(nc[by_key[match(keys, key)]], keys)
+
   # Split once: compared with the key on every pass, a corpus is scanned as
   # many times as it has statements.
   at <- split(seq_along(key), factor(key, levels = keys))
@@ -257,6 +274,24 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
       }
       if (unsettled(out) == 0) break
     }
+
+    # Lines that belong further down than the taxonomy has them, or are only in
+    # the notes. They are handed to the steps as lines that may be needed.
+    for (more in list(list(pass = "part stated apart", g = .stated_apart(g)),
+                      list(pass = "costs from the notes",
+                           g = .note_costs(g, costs[[key[at[[i]][1]]]])))) {
+      if (unsettled(out) == 0) break
+      if (is.null(more$g)) next
+      for (down in c(TRUE, FALSE)) {
+        again <- .cascade_one(more$g, cache[[ref]], by, max_zeros, "decimals", TRUE,
+                              hand_down = down,
+                              extra = more$g$elementid[startsWith(more$g$code, "~")])
+        if (better(again, out)) {
+          again$pass <- more$pass
+          out <- again
+        }
+      }
+    }
     out
   })
   out <- tibble::as_tibble(data.table::rbindlist(rows, fill = TRUE))
@@ -265,6 +300,35 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   attr(out, "signs") <- as.data.frame(
     data.table::rbindlist(lapply(rows, attr, "signs"), fill = TRUE))
   out
+}
+
+# A part printed under a heading it is not part of: 428,770 of other external
+# expenses beneath external expenses of 36,987. The heading is then a line of
+# its own and so is the part. The code "~" takes it out of the hierarchy.
+.stated_apart <- function(g) {
+  top <- g[!duplicated(g$elementid), , drop = FALSE]
+  apart <- character()
+  for (k in seq_len(nrow(top))) {
+    i <- which(startsWith(top$code, paste0(top$code[k], ".")))
+    if (length(i) && top$value[k] != 0 &&
+        abs(sum(top$value[i]) - top$value[k]) > .room("decimals", top$decimals[c(k, i)], top$value[c(k, i)]))
+      apart <- c(apart, top$elementid[i])
+  }
+  if (!length(apart)) return(NULL)
+  j <- g$elementid %in% apart
+  g$code[j] <- paste0("~", g$code[j])
+  g
+}
+
+# The staff costs and the depreciation, for a statement that does not have them.
+.note_costs <- function(g, costs) {
+  if (is.null(costs)) return(NULL)
+  costs <- costs[!costs$elementid %in% g$elementid & !duplicated(costs$elementid), , drop = FALSE]
+  # Depreciation has three elements, and two with one amount are one cost.
+  costs <- costs[!duplicated(costs$value), , drop = FALSE]
+  if (!nrow(costs)) return(NULL)
+  costs$code <- paste0("~", seq_len(nrow(costs)))
+  rbind(g, costs)
 }
 
 # The same statement with the second, or third, amount first where a line has
@@ -367,12 +431,12 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
 }
 
 .cascade_one <- function(d, steps, by, max_zeros, tol, defer_spare = FALSE,
-                         hand_down = TRUE) {
+                         hand_down = TRUE, extra = character()) {
   carried <- numeric(0)
   entry <- NA_character_
   # Lines belonging to a subtotal the filer never reported, waiting for one
   # that is.
-  pending <- character()
+  pending <- extra
   # The first step with a reported target: the filing's entry concept.
   first_step <- TRUE
   # The sign each line was given on the way, which is the statement read as a
@@ -492,7 +556,8 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
                                            positive = names(carried),
                                            max_zeros = max_zeros, tol = step_tol))
       if (!identical(trial$status[1], "unique")) {
-        if (hand_down) pending <<- c(pending, inputs$elementid)
+        pending <<- c(pending, if (hand_down) inputs$elementid else
+          intersect(inputs$elementid, extra))
         start_at(target)
         carried <<- stats::setNames(total, target)
         first_step <<- FALSE

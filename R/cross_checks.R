@@ -226,6 +226,9 @@
   if (is.null(movements) || !nrow(movements)) return(none)
   ch <- movements[movements$layer %in% "depreciation" & movements$item %in% "charge" &
                     !is.na(movements$value), , drop = FALSE]
+  # What was worked out from the income statement cannot be held against it.
+  if ("source" %in% names(ch))
+    ch <- ch[!ch$source %in% "derived: income statement", , drop = FALSE]
   inc <- d[d$elementid %in% .PANEL_VARS$depreciation$el & d$is_line %in% TRUE &
              is.na(d$instant) & d$enddate == d$period_end, , drop = FALSE]
   files <- intersect(ch$file, inc$file)
@@ -241,9 +244,10 @@
              is.na(d$instant) & d$enddate == d$period_end & d$value != 0, , drop = FALSE]
   imp <- imp[!duplicated(imp[c("file", "elementid", "explicit_member", "value")]), , drop = FALSE]
   imp <- vapply(split(imp$value, imp$file), function(v) sum(abs(v)), numeric(1))
-  short <- movements[["covers_fixed_assets"]] %in% FALSE |
-    movements[["covers_balance"]] %in% FALSE
-  part_only <- if (any(short)) unique(movements$file[short]) else character()
+  part_only <- unique(c(
+    movements$file[which(movements[["covers_fixed_assets"]] %in% FALSE)],
+    movements$file[which(movements[["covers_balance"]] %in% FALSE)],
+    movements$file[which(movements[["source"]] %in% "balance sheet")]))
   ch <- split(as.data.frame(ch), ch$file)
   inc <- split(as.data.frame(inc), inc$file)
   do.call(rbind, lapply(files, function(f) {

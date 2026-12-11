@@ -81,8 +81,8 @@ d$income_statement |>
 `d$balance` and `d$cash_flow` work the same way. `all_passed` is `TRUE` for a
 report that passed every check, `FALSE` for one that failed any, named in
 `failed_checks` in `d$panel`, and `NA` where a statement could not be checked.
-The commonest failure is a fixed asset note that leaves a class out, named in
-`movements_missing`. A report without a cash flow statement, as most small companies' are, passes on
+A fixed asset note that leaves a class out, such as ships, is completed from the
+rest of the report, and `movements_missing` names the class. A report without a cash flow statement, as most small companies' are, passes on
 what it has: it has no rows in `d$cash_flow`, and `has_cash_flow` is `FALSE`.
 `reconciled` is the narrower question, whether that one statement adds up.
 
@@ -258,9 +258,9 @@ activity adds up only that way. A sign the activity adds up with is left
 alone, because then it means something. It keeps the figure as tagged beside
 the corrected one. Without that step, 41 of the 54 serious findings over 4,304
 Danish and Greenlandic filings for 2020-2024 were such figures. With it, 147
-figures and 17 signs are corrected first. Then 618 filings have a finding and
-93 a serious one. The serious findings are 81 auditor's opinions that are
-qualified, adverse or missing, and 13 cash flow statements that do not add up.
+figures and 17 signs are corrected first. Then 579 filings have a finding and
+90 a serious one. The serious findings are 81 auditor's opinions that are
+qualified, adverse or missing, and 11 cash flow figures that do not add up.
 Each finding carries the filing's background (accounting class, legal form,
 level of assurance, part of a group or not), so like can be compared with
 like.
@@ -447,6 +447,13 @@ The rest are the parts, in the order the route runs.
 | `xbrl_resolve()` | Choose between two figures reported for the same line |
 | `xbrl_period()` | Read the accounting period a filing declares for itself |
 | `xbrl_note_tables()` | Read the tables inside a filing's text notes |
+
+**Read the printed report** (needs `pdftools`)
+
+| Function | Description |
+|----------|-------------|
+| `read_pdf_movements()` | The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read |
+| `read_pdf_tables()` | Every line with a figure in a PDF, with its words, column and heading |
 
 **Does it add up?**
 

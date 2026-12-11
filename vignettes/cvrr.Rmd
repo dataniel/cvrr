@@ -56,6 +56,19 @@ hits <- hits[hits$slutdato >= "2023-01-01", ]
 fetch_reports(hits, path = "materiale", type = "pdf")
 ```
 
+The PDF has what the XBRL file leaves out. `read_pdf_movements()` reads the
+fixed asset note and keeps the classes where cost and depreciation roll forward
+and give the carrying amount; `read_pdf_tables()` gives every other line with a
+figure. Danish and English reports are read. Scanned ones have no text, and are
+named in a warning, as are those with fixed assets but no note that could be
+read:
+
+```{r}
+read_pdf_movements("materiale")             # purchases, disposals, depreciation
+t <- read_pdf_tables("materiale")
+t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
+```
+
 `read_reports()` reads the folder, corrects what is demonstrably tagged
 wrong, runs the checks, and returns the tables, all cut from the same
 corrected facts:
@@ -548,9 +561,9 @@ findings:
 attr(s, "technical")    # 147 units and 17 signs corrected, 49 undecided
 ```
 
-What is left is the accounts and what the auditor said about them. 618
+What is left is the accounts and what the auditor said about them. 579
 filings have a finding. The serious ones are 81 auditor's opinions that are
-qualified, adverse or missing, and 13 cash flow statements that do not add
+qualified, adverse or missing, and 11 cash flow figures that do not add
 up. Each row carries the filing's class, legal form, level of assurance and
 whether it belongs to a group, so a finding can be set beside its kind. A unit error shows
 only when a filing is set beside the one before it, because everything

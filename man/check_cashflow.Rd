@@ -61,6 +61,9 @@ One row per check per filing, in \code{check}:
 \itemize{
 \item \code{"activities"} -- operating, investing and financing sum to the change in
 cash, before the effect of exchange rates where the filing states it.
+Where that does not close, the change itself is tried, and for a filing
+without a total for the operating activities, their amount before
+financial items. \code{adjustment} says which.
 \item \code{"rollforward"} -- the opening cash plus the change is the closing cash.
 Whether the change already includes the exchange rate adjustment is the
 filer's reading, so both are tried, and \code{"agrees, adjusted"} with

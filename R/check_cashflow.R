@@ -29,6 +29,9 @@
 #'
 #' * `"activities"` -- operating, investing and financing sum to the change in
 #'   cash, before the effect of exchange rates where the filing states it.
+#'   Where that does not close, the change itself is tried, and for a filing
+#'   without a total for the operating activities, their amount before
+#'   financial items. `adjustment` says which.
 #' * `"rollforward"` -- the opening cash plus the change is the closing cash.
 #'   Whether the change already includes the exchange rate adjustment is the
 #'   filer's reading, so both are tried, and `"agrees, adjusted"` with
@@ -207,6 +210,7 @@ check_cashflow <- function(x, by = NULL, tol = "decimals", rel = 0.05) {
   sections = c(operating = "CashFlowsFromUsedInOperatingActivities",
                investing = "CashFlowsFromUsedInInvestingActivities",
                financing = "CashFlowsFromUsedInFinancingActivities"),
+  operating_before = "CashFlowFromOperatingActivitiesBeforeFinancialItems",
   before_fx = "IncreaseDecreaseOfCashAndCashEquivalentsBeforeEffectOfExchangeRateChanges",
   change    = "NetIncreaseDecreaseInCashAndCashEquivalents",
   fx        = "ExchangeRateAdjustmentsCashAndCashEquivalents",
@@ -315,6 +319,18 @@ check_cashflow <- function(x, by = NULL, tol = "decimals", rel = 0.05) {
     } else if (!is.na(fx) && agrees(s + fx, target, c(parts, .CF$fx))) {
       add("activities", s + fx, target, "agrees, adjusted", "exchange rates")
     } else {
+      # Both may be there in a second version: the change in cash beside the
+      # one before exchange rates, and the operating activities before
+      # financial items, of a company that has none to speak of. Each is taken
+      # only where the sum then closes.
+      op <- now(.CF$operating_before)
+      alt <- if (is.na(sec[["operating"]]) && !is.na(op)) s + op else s
+      to <- unique(c(target, g$value[g$elementid == .CF$change & g$period %in% end]))
+      to <- to[vapply(to, agrees, NA, a = alt, ids = c(parts, .CF$change))]
+      if (length(to)) {
+        add("activities", alt, to[1], "agrees, adjusted",
+            if (alt != s) "operating before financial items" else "change in cash")
+      } else
       # The other convention: outflow activities written as positive figures.
       # Every sign pattern of three activities is tried, and only one that
       # closes exactly counts.

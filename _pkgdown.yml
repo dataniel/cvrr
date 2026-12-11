@@ -75,6 +75,11 @@ reference:
       - xbrl_period
       - xbrl_note_tables
 
+  - title: Read the printed report
+    contents:
+      - read_pdf_movements
+      - read_pdf_tables
+
   - title: Does it add up?
     contents:
       - xbrl_screen

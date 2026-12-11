@@ -90,7 +90,7 @@ stays at one krone, and the filing's own precision is offered as a fallback
 
 \section{Looser readings, only where the strict one fails}{
 
-A statement the strict reading leaves unsettled is offered five more, in
+A statement the strict reading leaves unsettled is offered seven more, in
 order. Each is kept only if it settles more steps and every step that was
 unique stays unique, and \code{pass} names the reading that settled it:
 \itemize{
@@ -105,12 +105,18 @@ still add up.
 fall out of a step.
 \item \code{"the other amount"} -- a line is stated with two amounts, and the second
 is the one that makes the statement arrive.
+\item \code{"part stated apart"} -- an amount printed under a heading it is not part
+of, because it is larger, is a line of its own.
+\item \code{"costs from the notes"} -- a statement by function names no costs between
+the gross result and the operating profit, and the staff costs and the
+depreciation in the notes are exactly the difference.
 }
 
-Over the corpus these settle every step in 4,284 of 4,304 filings, with no
+Over the corpus these settle every step in 4,291 of 4,304 filings, with no
 unique step lost. 18 are settled by \code{"retried"}, 12 by \code{"decimals"}, 26 by
-\code{"entry lines set aside"}, 3 by \code{"two left out"} and 1 by
-\code{"the other amount"}. Leaving two lines out is the weakest of the claims,
+\code{"entry lines set aside"}, 3 by \code{"two left out"}, 1 by
+\code{"the other amount"}, 2 by \code{"part stated apart"} and 5 by
+\code{"costs from the notes"}. Leaving two lines out is the weakest of the claims,
 and \code{pass} lets it be filtered out.
 }
 

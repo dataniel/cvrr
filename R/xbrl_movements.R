@@ -86,10 +86,41 @@
 #' Of the 59 filings in the corpus with a block that did not close, 54 did
 #' after this.
 #'
+#' @section Classes the note leaves out:
+#' A note may stop at buildings and fixtures where the balance sheet also has
+#' ships. Read alone it then shows too little depreciation and too few
+#' purchases. The rest of the report is enough for a short schedule of such a
+#' class, and with `fill = TRUE` it is put in:
+#'
+#' * its opening and closing carrying amount, with `source` `"balance sheet"`;
+#' * its `charge`, the depreciation in the income statement less what the note
+#'   gives to the other classes, with `source` `"derived: income statement"`;
+#' * its `net additions`, the change in the carrying amount plus that charge:
+#'   purchases less sales, and transfers to and from other classes. Gross
+#'   purchases cannot be told from sales this way, so there is no row called
+#'   `additions`.
+#'
+#' It is done only where the classes then add up to the balance sheet total.
+#' The last two are given only where one class alone is missing, and not for
+#' investment property, which often changes because it is revalued.
+#'
+#' How good is it? One class was taken out of each of 1,113 notes that had
+#' them all, and worked out again. The charge came back in 668 of them, within
+#' 10 kroner of the note's own in 585. Where the note and the income statement
+#' agree on the depreciation to begin with it was 552 of 560, and where they
+#' do not, 9 of 83. Whether they do cannot be seen when a class is missing, so
+#' filter on `source` for figures the filer stated. In four reports where the
+#' printed note was looked up, the ships were in it, only not tagged, and both
+#' figures agreed to the krone.
+#'
+#' The carrying amounts of the classes are also corrected where they do not add
+#' up to the balance sheet total and then do: from cost less depreciation, as
+#' where the filer tagged the sum of two years, or from thousands to kroner.
+#'
 #' @section What is derived, and what is checked:
-#' `source` is `"reported"`, `"derived: layers"`, or `"derived: first year"`
-#' for the opening balance of a company that did not yet exist. The three
-#' blocks are a
+#' `source` is `"reported"`, `"derived: layers"`, `"derived: first year"`
+#' for the opening balance of a company that did not yet exist, or one of the
+#' two above. The three blocks are a
 #' partition of one asset -- carrying = cost - depreciation + revaluation at
 #' any instant -- so a block the filer left out is determined by the other two.
 #' Over the whole corpus the identity closes to within a krone for 2,290 of the
@@ -203,11 +234,12 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 
   keep <- c("file", "cvr", "period_start", "period_end", "prev_end",
             "elementid", "value", "instant", "enddate", "dimensions",
-            "explicit_member", "unit", "basis", "decimals")
+            "explicit_member", "unit", "basis", "decimals", "is_line")
   d <- x[intersect(keep, names(x))]
   d <- d[!is.na(d$value) & d$elementid %in%
            c(map$elementid, .RARE_MOVEMENTS$elementid,
-             unlist(lapply(category, .asset_lines))), , drop = FALSE]
+             unlist(lapply(category, .asset_lines)),
+             .PANEL_VARS$depreciation$el), , drop = FALSE]
 
   # A group and its parent both report a fixed asset note, and the two sit next
   # to each other undimensioned by class. Without this the same block appears
@@ -250,11 +282,12 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   # is negative in it whatever the filer wrote -- and `tagged` is that filer's
   # own number, kept so the reading can be checked and so nothing is quietly
   # rewritten. A derived row has no tagged figure, because no one tagged it.
-  # A balance whose own sign was turned has the turn in `sign` as well.
-  out$sign <- out$sign * out$flip
-  out$value <- out$value * out$flip
-  out$tagged <- ifelse(out$source == "reported", out$value, NA_real_)
+  # `flip` takes a corrected figure back to the one tagged: -1 for a balance
+  # whose own sign was turned, which `sign` then has too, and a thousandth for
+  # a note in thousands.
+  out$tagged <- ifelse(out$source == "reported", out$value * out$flip, NA_real_)
   out$value  <- out$value * out$sign
+  out$sign   <- out$sign * ifelse(out$flip < 0, -1, 1)
 
   tibble::as_tibble(out[intersect(.MOVEMENT_COLUMNS, names(out))])
 }
@@ -400,6 +433,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   "revaluation/closing"       = "Opskrivninger ultimo",
 
   "carrying/opening"          = "Regnskabsm\u00e6ssig v\u00e6rdi primo",
+  "carrying/net additions"    = "Nettotilgang",
   "carrying/closing"          = "Regnskabsm\u00e6ssig v\u00e6rdi ultimo")
 
 .movement_label <- function(layer, item)
@@ -470,7 +504,9 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   out <- .rescue_blocks(out, d, end)
   if (fill && first_year) out <- .first_year_opening(out)
   if (fill) out <- .fill_layers(out)
+  if (fill) out <- .correct_closing(out, d, end)
   out <- .reconcile_layers(out)
+  if (fill) out <- .add_missing_classes(out, d, end, opens)
   .note_coverage(out, d, end)
 }
 
@@ -541,7 +577,8 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
                      unique(paste(d$category, d$layer))),
                match(out$item, c("opening", "additions", "disposals",
                                  "transfers", "charge", "reversals",
-                                 "revaluations", "adjustments", "closing")))
+                                 "revaluations", "adjustments",
+                                 "net additions", "closing")))
   out[ord, , drop = FALSE]
 }
 
@@ -587,6 +624,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
     r$elementid <- NA_character_
     r$value <- value
     r$source <- "derived: layers"
+    r$flip <- 1
     r
   })
   add <- add[!vapply(add, is.null, logical(1))]
@@ -770,7 +808,14 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   bs <- c(bs_of("IntangibleAssets"), bs_of("PropertyPlantAndEquipment"))
   if (is.na(bs[1])) bs[1] <- of_lines("intangible")
   if (is.na(bs[2])) bs[2] <- of_lines("tangible")
-  nt <- c(note_of("intangible"), note_of("tangible"))
+  # A category scheduled undivided, beside one that is broken down, is
+  # accounted for in full.
+  nt <- vapply(c("intangible", "tangible"), function(cat) {
+    g <- d[d$category %in% cat, , drop = FALSE]
+    whole <- g$value[g$layer == "carrying" & g$item == "closing" & is.na(g$class)]
+    if (nrow(g) && all(is.na(g$class)) && any(g$layer != "carrying") &&
+        length(whole) == 1 && any(!is.na(d$class))) whole else note_of(cat)
+  }, numeric(1))
 
   # A line the balance sheet does not state is nought, not unknown: a company
   # with no intangible assets has no intangible assets. But a note that is

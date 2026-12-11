@@ -45,7 +45,8 @@ Suggests:
     rmarkdown,
     pkgdown,
     dplyr,
-    mirai
+    mirai,
+    pdftools
 Config/Needs/website: pkgdown
 Config/testthat/edition: 3
 VignetteBuilder: knitr

@@ -112,7 +112,8 @@ perfect, and that is why it is a column of its own.
 be checked rolls forward. \code{\link[=xbrl_movements]{xbrl_movements()}} says what is tried before a
 block is said not to.
 \item \code{movements_cover} -- the notes together account for the fixed assets the
-balance sheet carries.
+balance sheet carries, if need be with classes the note leaves out taken
+from the balance sheet. \code{movements_missing} then names them.
 }
 
 They are six columns because a filing can pass any of them and fail the
@@ -132,9 +133,12 @@ not held back by it.
 \item \code{failed_checks} -- the names of the checks it failed, \code{NA} if none. Use it
 to set one aside: \code{movements_cover} alone means an incomplete note, not a
 wrong figure.
-\item \code{movements_missing} -- where \code{movements_cover} is \code{FALSE}, the classes the
-balance sheet has and the note does not, such as \code{"Ships"}. Investment
-added up from the note is then short of those.
+\item \code{movements_missing} -- the classes the balance sheet has and the note does
+not, such as \code{"Ships"}. Where \code{movements_cover} is \code{TRUE} they are in
+\code{movements} with figures from the rest of the report, which
+\code{\link[=xbrl_movements]{xbrl_movements()}} describes, and \code{is.na(movements_missing)} keeps the
+notes that are whole as filed. Where it is \code{FALSE} they do not account for
+the difference.
 \item \code{has_cash_flow} -- whether the filing has a cash flow statement, which
 tells an \code{NA} in \code{cashflow_reconciled} for want of a statement from one
 for want of figures to check it by.
@@ -187,7 +191,8 @@ figure with the sign it has in the result: income positive, costs negative,
 and 0 for subtotals and for lines that only itemise another. So
 \code{sum(contribution)} over a filing is its result for the year. The signs are
 the ones \code{\link[=check_cascade]{check_cascade()}} found to make the statement add up. Where it
-found none, the column is \code{NA} for the whole filing.
+found none, or found some of the costs only in the notes, the column is \code{NA}
+for the whole filing.
 }
 
 \section{As tagged, or put right}{
