@@ -107,3 +107,14 @@ test_that("a restated profit is reported", {
   expect_equal(check_continuity(rbind(dur("1", "2023", 500),
                                       dur("1", "2024", 800)))$verdict, "differs")
 })
+
+test_that("nothing to compare gives no rows but the same columns", {
+  x <- tibble::tibble(cvr = "1", elementid = "Equity", value = 1, year = 2023,
+                      instant = as.Date("2023-12-31"))
+  full <- check_continuity(rbind(x, transform(x, year = 2024)))
+  expect_equal(nrow(full), 1)
+  for (none in list(check_continuity(x), check_continuity(x[0, ]))) {
+    expect_equal(nrow(none), 0)
+    expect_equal(vapply(none, class, ""), vapply(full, class, ""))
+  }
+})

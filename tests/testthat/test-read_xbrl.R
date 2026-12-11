@@ -153,3 +153,16 @@ test_that("read_xbrl() names each filing it could not read by the reason", {
   expect_true(nzchar(names(failed)))
   expect_equal(basename(unique(x$file)), "good.xml")
 })
+
+test_that("a filing that cannot be read is reported wherever it is in the folder", {
+  for (bad in c("a.xml", "m.xml", "z.xml")) {
+    dir <- withr::local_tempdir()
+    for (f in c("b.xml", "n.xml"))
+      file.copy(test_path("fixtures", "minimal.xml"), file.path(dir, f))
+    writeLines("not XML", file.path(dir, bad))
+    expect_warning(
+      x <- suppressMessages(read_xbrl(dir, taxonomy = FALSE)), "could not be read")
+    expect_equal(basename(attr(x, "failed")), bad, ignore_attr = TRUE)
+    expect_equal(sort(unique(basename(x$file))), c("b.xml", "n.xml"))
+  }
+})

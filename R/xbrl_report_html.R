@@ -6,8 +6,8 @@
 #' archived or opened anywhere. It follows the reader's light or dark setting
 #' and is written without pandoc or any other tool outside R.
 #'
-#' @param d A report from [xbrl_report_data()], or facts from [read_xbrl()],
-#'   which are passed to it with `...`.
+#' @param d A report from [xbrl_report_data()]; or what [read_reports()]
+#'   returned, or facts from [read_xbrl()], which are passed to it with `...`.
 #' @param file Where to write the page.
 #' @param title The page's title. By default it names the company, or the
 #'   number of companies.
@@ -17,8 +17,8 @@
 #'
 #' @examples
 #' \dontrun{
-#' x <- read_xbrl("materiale/xbrl")
-#' xbrl_report(x, "report.html", cvr = "12345678")
+#' d <- read_reports("materiale")
+#' xbrl_report(d, "report.html", cvr = "12345678")
 #' }
 #'
 #' @seealso [xbrl_report_data()] for the content as data.

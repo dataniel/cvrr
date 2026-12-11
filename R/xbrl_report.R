@@ -24,14 +24,15 @@
 #' nothing to rank against, and the report says nothing about rank rather
 #' than rank a company against itself.
 #'
-#' @param x A tibble from [read_xbrl()], or from [xbrl_validate()] -- which
-#'   is the way to make several reports on the same filings without
-#'   validating them for each.
+#' @param x What [read_reports()] returned, or a tibble from [read_xbrl()] or
+#'   [xbrl_validate()]. The first and the last are the way to make several
+#'   reports on the same filings without validating them for each.
 #' @param cvr CVR numbers to report on. `NULL`, the default, reports on every
 #'   company in `x`.
 #' @param type `"filing"`, `"company"`, `"cross_section"` or `"panel"`; `NULL`
 #'   decides from the data.
-#' @param peers A panel from [xbrl_panel()] to rank against, or `NULL`.
+#' @param peers A panel from [xbrl_panel()] to rank against, or `NULL`. When
+#'   `x` is from [read_reports()] and `cvr` is given, its panel is used.
 #' @param group Columns that make companies comparable. Default `"class"`;
 #'   see [xbrl_ratios()].
 #' @param lang `"da"` (default) or `"en"`, for the sentences.
@@ -65,6 +66,11 @@
 xbrl_report_data <- function(x, cvr = NULL, type = NULL, peers = NULL,
                              group = "class", lang = c("da", "en")) {
   lang <- match.arg(lang)
+  if (inherits(x, "cvrr_reports")) {
+    # A report on some of the companies has the rest to rank them among.
+    if (!is.null(cvr)) peers <- peers %||% x$panel
+    x <- x$facts
+  }
   if (!"elementid" %in% names(x))
     cli::cli_abort(c("{.arg x} must be the facts from {.fn read_xbrl}.",
                      "i" = "The report screens the filings as well as their figures."))
@@ -87,7 +93,11 @@ xbrl_report_data <- function(x, cvr = NULL, type = NULL, peers = NULL,
   # peers that are not them.
   base <- p
   if (!is.null(peers)) {
-    other <- peers[!peers$cvr %in% cvrs, , drop = FALSE]
+    # Only the panel's own columns: peers that already carry the ratios would
+    # make the bound table look as if every row did, and the ratios of the
+    # companies reported on would then never be computed.
+    other <- tibble::as_tibble(peers)[!peers$cvr %in% cvrs,
+                                      intersect(names(peers), c(names(p), group))]
     base <- tibble::as_tibble(data.table::rbindlist(list(p, other), fill = TRUE))
     class(base) <- class(p)
   }

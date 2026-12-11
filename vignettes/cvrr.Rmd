@@ -25,6 +25,70 @@ for system-to-system access, and annual reports are public documents by
 law. Using it is legitimate. Using it *well* is a matter of a few habits,
 and this article is as much about those as about the function calls.
 
+## Two functions
+
+Most work needs two calls: one fetches the annual reports, the other reads
+them.
+
+```{r}
+fetch_reports(
+  cvr     = c("12345678", "87654321"),
+  year    = 2020:2024,
+  path    = "materiale",
+  contact = "you@example.com"
+)
+d <- read_reports("materiale")
+```
+
+`fetch_reports()` makes the choices the rest of this article explains: every
+hit is fetched, only the XBRL is downloaded, files are named by company and
+period, and what is already there is skipped. Run the same call again to
+finish an interrupted download. You choose the format with `type` (`"xml"`,
+`"pdf"`, `"xhtml"`, or several).
+
+It returns the hits, one row per document found, whatever its format, and
+saves them as `hits.rds` in the folder. Leave `path` out to search only, then
+filter the hits and give them back:
+
+```{r}
+hits <- fetch_reports("12345678", 2020:2024, contact = "you@example.com")
+hits <- hits[hits$slutdato >= "2023-01-01", ]
+fetch_reports(hits, path = "materiale", type = "pdf")
+```
+
+`read_reports()` reads the folder, corrects what is demonstrably tagged
+wrong, runs the checks, and returns the tables, all cut from the same
+corrected facts:
+
+```{r}
+d$panel                                     # one row per company and year
+d$balance                                   # the statements, line by line
+d$findings[d$findings$severity == "high", ] # what to look at first
+d$corrections                               # as filed, and as corrected
+table(d$left_out$reason)                    # what is not in the data
+```
+
+The statements hold every company and year, and `all_passed` on each row says
+whether the report passed every check:
+
+```{r}
+d$income_statement |>
+  dplyr::filter(format(period_end, "%Y") %in% 2022:2024, all_passed)
+d$panel[!d$panel$all_passed %in% TRUE, c("cvr", "period_end", "failed_checks")]
+```
+
+A report without a cash flow statement passes on what it has, has no rows in
+`d$cash_flow`, and is `FALSE` in `has_cash_flow`.
+
+A report that does not add up is marked and not removed, because leaving it
+out would skew the data without saying so. `d$facts` holds every fact, and
+the functions below take it: `xbrl_lines(d$facts, "equity")`. Given a
+register, the panel has the industry too, and companies are compared within
+it (see [The register on a date](#the-register-on-a-date)).
+
+The rest of this article is the steps one by one, and the habits behind the
+choices.
+
 ## The pipeline
 
 Four functions, one step each: build the query, send it, extract the

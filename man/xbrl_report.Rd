@@ -7,8 +7,8 @@
 xbrl_report(d, file, title = NULL, ...)
 }
 \arguments{
-\item{d}{A report from \code{\link[=xbrl_report_data]{xbrl_report_data()}}, or facts from \code{\link[=read_xbrl]{read_xbrl()}},
-which are passed to it with \code{...}.}
+\item{d}{A report from \code{\link[=xbrl_report_data]{xbrl_report_data()}}; or what \code{\link[=read_reports]{read_reports()}}
+returned, or facts from \code{\link[=read_xbrl]{read_xbrl()}}, which are passed to it with \code{...}.}
 
 \item{file}{Where to write the page.}
 
@@ -29,8 +29,8 @@ and is written without pandoc or any other tool outside R.
 }
 \examples{
 \dontrun{
-x <- read_xbrl("materiale/xbrl")
-xbrl_report(x, "report.html", cvr = "12345678")
+d <- read_reports("materiale")
+xbrl_report(d, "report.html", cvr = "12345678")
 }
 
 }

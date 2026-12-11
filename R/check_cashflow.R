@@ -651,3 +651,15 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
   }
   NULL
 }
+
+# The filings among these facts that have a cash flow statement: those that
+# report the total of an activity or the change in cash for their own year. Its
+# other lines are no sign of it, because the taxonomy shares them with the
+# other statements. Over 4,304 filings this is 308, and all 304 that could be
+# checked are among them.
+.cash_flow_files <- function(x) {
+  own <- x$elementid %in% c(.CF$sections, .CF$before_fx, .CF$change) &
+    x$is_line %in% TRUE & !is.na(x$value) & !is.na(x$period) &
+    !is.na(x$period_end) & x$period == x$period_end
+  unique(x$file[own])
+}

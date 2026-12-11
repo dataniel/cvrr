@@ -88,7 +88,7 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
     ifelse(is.na(d$instant), paste(d$startdate, d$enddate),
            as.character(d$instant))
   d <- d[!is.na(d$..when) & !grepl("NA", d$..when, fixed = TRUE), , drop = FALSE]
-  if (nrow(d) == 0) return(tibble::as_tibble(data.frame()))
+  if (nrow(d) == 0) return(.no_continuity(x, by, filing))
 
   # One value per filing, element and date: a filing repeating a figure is
   # still one claim.
@@ -99,7 +99,7 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
   twice <- key %in% key[duplicated(key)]
   d <- d[twice, , drop = FALSE]
   key <- key[twice]
-  if (nrow(d) == 0) return(tibble::as_tibble(data.frame()))
+  if (nrow(d) == 0) return(.no_continuity(x, by, filing))
 
   # The earliest filing to state a figure closed on it and the latest reopened
   # on it. Sorted once, the two ends of each run are its first and last rows.
@@ -134,4 +134,15 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
                ifelse(scaled, "scaled",
                ifelse(abs(r$rel) < rel, "rounding", "differs")))
   tibble::as_tibble(r)
+}
+
+# Nothing stated twice: no rows, but the columns a caller goes on to read.
+.no_continuity <- function(x, by, filing) {
+  r <- tibble::as_tibble(as.data.frame(x)[0, c(by, "elementid"), drop = FALSE])
+  r$period <- character()
+  r$closed_in <- x[[filing]][0]
+  r$opened_in <- x[[filing]][0]
+  for (v in c("closing", "opening", "diff", "rel")) r[[v]] <- numeric()
+  r$verdict <- character()
+  r
 }

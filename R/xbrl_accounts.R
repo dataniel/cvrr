@@ -37,7 +37,8 @@
 #'   \item{`balance`}{One row per line, with the lines the filer left out
 #'     derived and marked in `source`. See [xbrl_lines()].}
 #'   \item{`cash_flow`}{One row per line of the cash flow statement, as
-#'     reported. Class B may leave the statement out, and a parent company
+#'     reported, and no rows for a filing without one. Class B may leave the
+#'     statement out, and a parent company
 #'     that presents group accounts usually has one only on
 #'     `basis = "consolidated"`. See [check_cashflow()].}
 #'   \item{`movements`}{The fixed asset note, one row per movement per asset
@@ -60,8 +61,8 @@
 #'
 #' * `balance_reconciled` -- the balance sheet's debit side equals its credit
 #'   side, from [check_statement()].
-#' * `income_reconciled` -- no step of the income statement's cascade is left
-#'   unexplained, from [check_cascade()].
+#' * `income_reconciled` -- every step of the income statement's cascade
+#'   arrives at its subtotal, from [check_cascade()].
 #' * `cashflow_reconciled` -- the activities sum to the change in cash, the
 #'   change rolls the cash forward, and the closing cash is the balance
 #'   sheet's, from [check_cashflow()].
@@ -74,12 +75,26 @@
 #' * `movements_cover` -- the notes together account for the fixed assets the
 #'   balance sheet carries.
 #'
-#' They are six columns and never one verdict, because a filing can pass any
-#' of them and fail the rest: a balance sheet that closes says nothing about
-#' whether the income statement does, and a fixed asset schedule that rolls
-#' forward perfectly for land and buildings says nothing about the machinery it
-#' never mentions. `NA` means there was nothing of that kind to check, which is
-#' not the same as failing.
+#' They are six columns because a filing can pass any of them and fail the
+#' rest: a balance sheet that closes says nothing about whether the income
+#' statement does, and a fixed asset schedule that rolls forward perfectly for
+#' land and buildings says nothing about the machinery it never mentions. `NA`
+#' means there was nothing of that kind to check, which is not the same as
+#' failing.
+#'
+#' Three more sum them up:
+#'
+#' * `all_passed` -- `TRUE` where the filing failed none of the six and every
+#'   statement it presents could be checked, `FALSE` where it failed at least
+#'   one, and `NA` where it failed none but has a statement that could not be
+#'   checked. A filing *without* a cash flow statement or a fixed asset note is
+#'   not held back by it.
+#' * `failed_checks` -- the names of the checks it failed, `NA` if none. Use it
+#'   to set one aside: `movements_cover` alone means an incomplete note, not a
+#'   wrong figure.
+#' * `has_cash_flow` -- whether the filing has a cash flow statement, which
+#'   tells an `NA` in `cashflow_reconciled` for want of a statement from one
+#'   for want of figures to check it by.
 #'
 #' Each is a summary of something you can go and look at: `check_cascade()` on
 #' one filing's facts gives the income statement's steps one row each, and
@@ -221,6 +236,8 @@ xbrl_accounts <- function(x, what = NULL,
     d$movements_reconciled <- unname(.by_file(mv$reconciled, mv$file)[d$file])
     d$movements_cover <-
       unname(.by_file(mv$covers_fixed_assets, mv$file)[d$file])
+    d$has_cash_flow <- d$file %in% .cash_flow_files(x[x$basis %in% basis, ])
+    d <- .with_overall(d)
 
     grouped <- unlist(.COMPANY_GROUPS, use.names = FALSE)
     if ("company" %in% what)

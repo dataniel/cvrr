@@ -120,11 +120,14 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   why <- rep(NA_character_, length(files))
   for (i in seq_along(files)) {
     if (many) cli::cli_progress_update()
-    out[[i]] <- tryCatch(.read_instance(files[i], encoding),
-                         error = function(e) {
-                           why[i] <<- conditionMessage(e)
-                           NULL
-                         })
+    r <- tryCatch(.read_instance(files[i], encoding),
+                  error = function(e) {
+                    why[i] <<- conditionMessage(e)
+                    NULL
+                  })
+    # Assigning NULL removes the element, and a failure in the last file then
+    # went unreported. An unread filing keeps the NULL it already has.
+    if (!is.null(r)) out[[i]] <- r
   }
   if (many) cli::cli_progress_done()
 

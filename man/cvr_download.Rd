@@ -55,6 +55,7 @@ files[!files$downloaded, ]
 
 }
 \seealso{
+\code{\link[=fetch_reports]{fetch_reports()}}, which searches and downloads in one call;
 \code{\link[=cvr_query]{cvr_query()}}, \code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}}, and \code{\link[=read_xbrl]{read_xbrl()}}
 for the machine-readable filings. A PDF filing has no parser here; it
 goes through \code{taxmill}.

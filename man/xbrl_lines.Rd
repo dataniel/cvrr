@@ -71,6 +71,14 @@ appears in several steps. Summing components into it would double-count, so
 back as reported. \code{\link[=check_cascade]{check_cascade()}} is what says whether it reconciles.
 }
 
+\section{A filing without a cash flow statement}{
+
+has no rows for \code{"cashflow"}. The taxonomy counts the result for the year and
+the cash among that statement's lines, so every filing has facts placed in
+it; only one that reports the total of an activity, or the change in cash,
+has the statement.
+}
+
 \section{Conflicting figures are settled first}{
 
 A filing can tag the same line twice with different values -- the same

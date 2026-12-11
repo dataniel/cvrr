@@ -12,8 +12,8 @@
 # it can be looked up from any of the four tables.
 #
 # The balance sheet is a partition and reconciles when its two sides agree.
-# The income statement is a cascade and reconciles when no step is left
-# unexplained -- a step that is merely absent from the filing is not a failure.
+# The income statement is a cascade and reconciles when every step arrives at
+# its subtotal -- a step that is merely absent from the filing is not a failure.
 #
 # `checks` is the check's own output, already computed over every basis --
 # xbrl_screen() keeps it -- so that a caller who has screened the filings does
@@ -31,7 +31,7 @@
       return(.by_file(ch$verdict %in% "sides agree", ch$file))
     }
     if (nrow(ch) == 0) return(stats::setNames(logical(), character()))
-    return(.by_file(!ch$status %in% "unexplained", ch$file))
+    return(.by_file(!ch$status %in% .CASCADE_FAILED, ch$file))
   }
 
   want <- .statement_names(statement)
@@ -52,7 +52,7 @@
   ch <- .or_null(check_cascade(d, by = by), "The income statement check")
   if (is.null(ch) || nrow(ch) == 0)
     return(stats::setNames(logical(), character()))
-  .by_file(!ch$status %in% "unexplained", ch$file)
+  .by_file(!ch$status %in% .CASCADE_FAILED, ch$file)
 }
 
 
@@ -144,3 +144,31 @@
           if (length(judged) == 1) "" else "s")
 }
 
+
+# The statuses of check_cascade() that say a step does not arrive: no signs
+# make its lines reach the subtotal, or the subtotal moved with no line to say
+# why. xbrl_screen() reports both. An ambiguous step does arrive, in more ways
+# than one.
+.CASCADE_FAILED <- c("unsolved", "unexplained")
+
+
+# Every check of a filing as one answer, with the names of those it failed.
+#
+# A check that found nothing to judge is usually a statement or a note the
+# filing does not have, and does not count against it. The exception is a
+# statement the filing does present and that could not be checked: then nobody
+# knows, and the answer is NA rather than TRUE.
+.VERDICTS <- c("income_reconciled", "balance_reconciled", "cashflow_reconciled",
+               "cashflow_debt_backed", "movements_reconciled", "movements_cover")
+
+.with_overall <- function(d) {
+  v <- as.matrix(as.data.frame(d)[.VERDICTS])
+  bad <- !is.na(v) & !v
+  any_bad <- rowSums(bad) > 0
+  unknown <- is.na(d$income_reconciled) | is.na(d$balance_reconciled) |
+    (d$has_cash_flow & is.na(d$cashflow_reconciled))
+  d$all_passed <- ifelse(any_bad, FALSE, ifelse(unknown, NA, TRUE))
+  d$failed_checks <- apply(bad, 1, function(z)
+    if (any(z)) paste(.VERDICTS[z], collapse = ", ") else NA_character_)
+  d
+}

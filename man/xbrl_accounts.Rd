@@ -73,7 +73,8 @@ reported. See \code{\link[=xbrl_lines]{xbrl_lines()}}.}
 \item{\code{balance}}{One row per line, with the lines the filer left out
 derived and marked in \code{source}. See \code{\link[=xbrl_lines]{xbrl_lines()}}.}
 \item{\code{cash_flow}}{One row per line of the cash flow statement, as
-reported. Class B may leave the statement out, and a parent company
+reported, and no rows for a filing without one. Class B may leave the
+statement out, and a parent company
 that presents group accounts usually has one only on
 \code{basis = "consolidated"}. See \code{\link[=check_cashflow]{check_cashflow()}}.}
 \item{\code{movements}}{The fixed asset note, one row per movement per asset
@@ -98,8 +99,8 @@ the per-filing conclusions in one place, at the grain the question is asked:
 \itemize{
 \item \code{balance_reconciled} -- the balance sheet's debit side equals its credit
 side, from \code{\link[=check_statement]{check_statement()}}.
-\item \code{income_reconciled} -- no step of the income statement's cascade is left
-unexplained, from \code{\link[=check_cascade]{check_cascade()}}.
+\item \code{income_reconciled} -- every step of the income statement's cascade
+arrives at its subtotal, from \code{\link[=check_cascade]{check_cascade()}}.
 \item \code{cashflow_reconciled} -- the activities sum to the change in cash, the
 change rolls the cash forward, and the closing cash is the balance
 sheet's, from \code{\link[=check_cashflow]{check_cashflow()}}.
@@ -113,12 +114,27 @@ be checked rolls forward.
 balance sheet carries.
 }
 
-They are six columns and never one verdict, because a filing can pass any
-of them and fail the rest: a balance sheet that closes says nothing about
-whether the income statement does, and a fixed asset schedule that rolls
-forward perfectly for land and buildings says nothing about the machinery it
-never mentions. \code{NA} means there was nothing of that kind to check, which is
-not the same as failing.
+They are six columns because a filing can pass any of them and fail the
+rest: a balance sheet that closes says nothing about whether the income
+statement does, and a fixed asset schedule that rolls forward perfectly for
+land and buildings says nothing about the machinery it never mentions. \code{NA}
+means there was nothing of that kind to check, which is not the same as
+failing.
+
+Three more sum them up:
+\itemize{
+\item \code{all_passed} -- \code{TRUE} where the filing failed none of the six and every
+statement it presents could be checked, \code{FALSE} where it failed at least
+one, and \code{NA} where it failed none but has a statement that could not be
+checked. A filing \emph{without} a cash flow statement or a fixed asset note is
+not held back by it.
+\item \code{failed_checks} -- the names of the checks it failed, \code{NA} if none. Use it
+to set one aside: \code{movements_cover} alone means an incomplete note, not a
+wrong figure.
+\item \code{has_cash_flow} -- whether the filing has a cash flow statement, which
+tells an \code{NA} in \code{cashflow_reconciled} for want of a statement from one
+for want of figures to check it by.
+}
 
 Each is a summary of something you can go and look at: \code{check_cascade()} on
 one filing's facts gives the income statement's steps one row each, and

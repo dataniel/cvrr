@@ -25,6 +25,12 @@
 #' `fill` does nothing outside the balance sheet, and an income statement comes
 #' back as reported. [check_cascade()] is what says whether it reconciles.
 #'
+#' @section A filing without a cash flow statement:
+#' has no rows for `"cashflow"`. The taxonomy counts the result for the year and
+#' the cash among that statement's lines, so every filing has facts placed in
+#' it; only one that reports the total of an activity, or the change in cash,
+#' has the statement.
+#'
 #' @section Conflicting figures are settled first:
 #' A filing can tag the same line twice with different values -- the same
 #' figure at two precisions, or a nil comparative column. [xbrl_resolve()]
@@ -119,6 +125,11 @@ xbrl_lines <- function(x, statement = "balance",
   # depends on this: derive a subtotal from breakdowns as well as lines and it
   # is counted twice.
   d <- d[d$is_line %in% TRUE, , drop = FALSE]
+  # The taxonomy lists the result for the year and the cash among the cash
+  # flow statement's lines, so every filing has facts placed in it. Most have
+  # no such statement, and those few rows would pass for one.
+  if (all(want %in% .statement_names("cashflow")))
+    d <- d[d$file %in% .cash_flow_files(d), , drop = FALSE]
   if (nrow(d) == 0) return(.empty_lines())
 
   # Filling is a balance-sheet operation. On a cascade it double-counts.

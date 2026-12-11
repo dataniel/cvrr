@@ -41,17 +41,11 @@
 #' @export
 cvr_query <- function(cvr, enddate_from, enddate_to, size = 2999) {
   cvr <- as.character(cvr)
-  bad <- cvr[!grepl("^\\d{8}$", cvr)]
-  if (length(bad) > 0)
-    cli::cli_abort(c(
-      "All CVR numbers must be exactly 8 digits.",
-      "x" = "{cli::qty(length(bad))}Invalid value{?s}: {.val {utils::head(bad, 5)}}.",
-      "i" = "{.fn clean_cvr} removes a DK prefix, spaces and dashes."
-    ))
+  .check_cvr(cvr)
   if (length(cvr) > 1000)
     cli::cli_abort(c(
       "Too many CVR numbers ({length(cvr)}); the API allows at most 1000 per query.",
-      "i" = "Split the CVR numbers into batches and combine the results."
+      "i" = "{.fn fetch_reports} takes any number and splits them itself."
     ))
 
   from <- .parse_date(enddate_from, "enddate_from")
@@ -76,6 +70,16 @@ cvr_query <- function(cvr, enddate_from, enddate_to, size = 2999) {
     ),
     size = size
   )
+}
+
+.check_cvr <- function(cvr) {
+  bad <- cvr[!grepl("^\\d{8}$", cvr)]
+  if (length(bad) > 0)
+    cli::cli_abort(c(
+      "All CVR numbers must be exactly 8 digits.",
+      "x" = "{cli::qty(length(bad))}Invalid value{?s}: {.val {utils::head(bad, 5)}}.",
+      "i" = "{.fn clean_cvr} removes a DK prefix, spaces and dashes."
+    ))
 }
 
 #' Send a query to the CVR distribution service
@@ -318,7 +322,8 @@ cvr_hits <- function(response) {
 #' files[!files$downloaded, ]
 #' }
 #'
-#' @seealso [cvr_query()], [cvr_search()], [cvr_hits()], and [read_xbrl()]
+#' @seealso [fetch_reports()], which searches and downloads in one call;
+#'   [cvr_query()], [cvr_search()], [cvr_hits()], and [read_xbrl()]
 #'   for the machine-readable filings. A PDF filing has no parser here; it
 #'   goes through `taxmill`.
 #' @family cvr
@@ -340,8 +345,6 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
   if (!isTRUE(overwrite) && !isFALSE(overwrite) && !identical(overwrite, "skip"))
     cli::cli_abort('{.arg overwrite} must be `TRUE`, `FALSE`, or `"skip"`.')
 
-  dir.create(path, recursive = TRUE, showWarnings = FALSE)
-
   # File names: the name_by columns + extension from the url (query strings
   # stripped); repeated names get a _2, _3, ... suffix
   stem <- do.call(paste, c(lapply(name_by, function(k) as.character(hits[[k]])),
@@ -356,6 +359,14 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
   occurrence <- stats::ave(seq_along(stem), stem, FUN = seq_along)
   suffix <- ifelse(occurrence > 1, paste0("_", occurrence), "")
   filenames <- paste0(stem, suffix, dot_ext)
+  .download_documents(hits, path, filenames, sleep, overwrite)
+}
+
+# The transfer itself: each row of `hits` to its name in `path`. The caller
+# has settled the names, because cvr_download() and fetch_reports() name files
+# differently.
+.download_documents <- function(hits, path, filenames, sleep, overwrite) {
+  dir.create(path, recursive = TRUE, showWarnings = FALSE)
   out_paths <- file.path(path, filenames)
 
   exists_already <- file.exists(out_paths)

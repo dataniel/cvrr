@@ -14,9 +14,9 @@ xbrl_report_data(
 )
 }
 \arguments{
-\item{x}{A tibble from \code{\link[=read_xbrl]{read_xbrl()}}, or from \code{\link[=xbrl_validate]{xbrl_validate()}} -- which
-is the way to make several reports on the same filings without
-validating them for each.}
+\item{x}{What \code{\link[=read_reports]{read_reports()}} returned, or a tibble from \code{\link[=read_xbrl]{read_xbrl()}} or
+\code{\link[=xbrl_validate]{xbrl_validate()}}. The first and the last are the way to make several
+reports on the same filings without validating them for each.}
 
 \item{cvr}{CVR numbers to report on. \code{NULL}, the default, reports on every
 company in \code{x}.}
@@ -24,7 +24,8 @@ company in \code{x}.}
 \item{type}{\code{"filing"}, \code{"company"}, \code{"cross_section"} or \code{"panel"}; \code{NULL}
 decides from the data.}
 
-\item{peers}{A panel from \code{\link[=xbrl_panel]{xbrl_panel()}} to rank against, or \code{NULL}.}
+\item{peers}{A panel from \code{\link[=xbrl_panel]{xbrl_panel()}} to rank against, or \code{NULL}. When
+\code{x} is from \code{\link[=read_reports]{read_reports()}} and \code{cvr} is given, its panel is used.}
 
 \item{group}{Columns that make companies comparable. Default \code{"class"};
 see \code{\link[=xbrl_ratios]{xbrl_ratios()}}.}
