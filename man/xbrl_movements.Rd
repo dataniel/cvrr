@@ -114,6 +114,26 @@ absorbed in 130 of 130. That is what solving the signs is for, because
 filers write a disposal either way.
 }
 
+\section{A block that does not close as tagged}{
+
+Two things are tried before a block is said not to roll forward, and each is
+kept only if the block then does.
+\itemize{
+\item One balance is below zero and the other above, as when accumulated
+depreciation is 3,689,000 at the start of the year and -3,991,000 at the
+end. The negative one is turned: \code{tagged} is as filed, \code{sign} is -1.
+\item A movement is tagged with an element few use: an impairment beside the
+depreciation, what came with a merger, a change of accounting policy or of
+exchange rates. It is added to the row of its kind, or has a row of its
+own, with \code{item} \code{"adjustments"} for the last two. Where the block closes
+without them they are left out, because they are then a detail of a figure
+already there.
+}
+
+Of the 59 filings in the corpus with a block that did not close, 54 did
+after this.
+}
+
 \section{What is derived, and what is checked}{
 
 \code{source} is \code{"reported"}, \code{"derived: layers"}, or \code{"derived: first year"}
@@ -134,7 +154,7 @@ to check.
 \item \code{covers_balance} -- do the note's classes add up to the balance sheet line
 they belong to? A note covering land and buildings and stopping there is
 not wrong, but a figure taken from it is not the company's fixed assets.
-Over 4,304 filings, 1,378 class-broken notes cover their line and 99 do
+Over 4,304 filings, 1,379 class-broken notes cover their line and 98 do
 not. \code{NA} where the note has no class breakdown, because then the note's
 figure and the balance sheet's are the same fact and comparing them would
 be a tautology reported as a check.
@@ -142,7 +162,7 @@ be a tautology reported as a check.
 assets the balance sheet carries? Per filing. A note can pass
 \code{covers_balance} and fail this: a filing that breaks down its tangible
 assets in full and says nothing about its intangibles is complete on the
-line it covers and silent on the rest. 1,198 filings pass and 109 fail;
+line it covers and silent on the rest. 1,200 filings pass and 107 fail;
 the remainder have no class-broken note to judge.
 \item \code{continuous} -- is the block's opening balance last year's closing
 balance? A schedule can close perfectly in every year and still break

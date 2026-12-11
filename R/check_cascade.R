@@ -24,21 +24,27 @@
 #' (see the next section).
 #'
 #' @section Looser readings, only where the strict one fails:
-#' A statement the strict reading leaves unsettled is offered three more, in
+#' A statement the strict reading leaves unsettled is offered five more, in
 #' order. Each is kept only if it settles more steps and every step that was
 #' unique stays unique, and `pass` names the reading that settled it:
 #'
 #' * `"retried"` -- a line a step did not need goes to the step below rather
 #'   than being consumed.
 #' * `"decimals"` -- the filing's own precision as the tolerance.
-#' * `"two left out"` -- that, with one more line allowed to fall out of a
-#'   step.
+#' * `"entry lines set aside"` -- the lines above the gross figure the filing
+#'   starts from are left out of the steps below it. They are there where the
+#'   gross figure does not follow from them, and the rest of the statement may
+#'   still add up.
+#' * `"two left out"` -- the filing's precision, with one more line allowed to
+#'   fall out of a step.
+#' * `"the other amount"` -- a line is stated with two amounts, and the second
+#'   is the one that makes the statement arrive.
 #'
-#' Over the corpus the strict reading settles every step in 4,234 filings, and
-#' the three readings take that to 4,257, with no unique step lost. The
-#' solutions with two lines left out take the taxonomy's debit/credit direction
-#' on all 72 of the lines they use, but leaving lines out is still the weakest
-#' of the claims, and `pass` lets it be filtered out.
+#' Over the corpus these settle every step in 4,284 of 4,304 filings, with no
+#' unique step lost. 18 are settled by `"retried"`, 12 by `"decimals"`, 26 by
+#' `"entry lines set aside"`, 3 by `"two left out"` and 1 by
+#' `"the other amount"`. Leaving two lines out is the weakest of the claims,
+#' and `pass` lets it be filtered out.
 #'
 #' @section Why step by step:
 #' Reconciling the whole statement at once fails in both directions. It fails
@@ -218,6 +224,13 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
     readings <- list(
       list(pass = "retried",  tol = tol, max_zeros = max_zeros, defer = TRUE),
       list(pass = "decimals", tol = "decimals", max_zeros = max_zeros, defer = TRUE),
+      # The lines above the figure the filing starts from, left where they are.
+      # They are handed down in case the next step needs them, and where it
+      # does not there are three or four to leave out and no reading does.
+      # Before "two left out", which given those lines can find a sum that
+      # happens to fit, with the revenue subtracted.
+      list(pass = "entry lines set aside", tol = "decimals",
+           max_zeros = max_zeros, defer = TRUE, hand_down = FALSE),
       list(pass = "two left out", tol = "decimals", max_zeros = max_zeros + 1L,
            defer = TRUE))
     # Asked for the filing's own precision already, there is no looser
@@ -225,11 +238,24 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
     if (identical(tol, "decimals")) readings <- readings[-2]
     for (rd in readings) {
       if (unsettled(out) == 0) break
-      again <- .cascade_one(g, cache[[ref]], by, rd$max_zeros, rd$tol, rd$defer)
+      again <- .cascade_one(g, cache[[ref]], by, rd$max_zeros, rd$tol, rd$defer,
+                            hand_down = !isFALSE(rd$hand_down))
       if (better(again, out)) {
         again$pass <- rd$pass
         out <- again
       }
+    }
+    if (unsettled(out) == 0) return(out)
+
+    # A line stated with two amounts, of which the first was read. Where the
+    # other makes the statement arrive, that is the one it is built on.
+    for (alt in .other_amounts(g)) {
+      again <- .cascade_one(alt, cache[[ref]], by, max_zeros, "decimals", TRUE)
+      if (better(again, out)) {
+        again$pass <- "the other amount"
+        out <- again
+      }
+      if (unsettled(out) == 0) break
     }
     out
   })
@@ -239,6 +265,18 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   attr(out, "signs") <- as.data.frame(
     data.table::rbindlist(lapply(rows, attr, "signs"), fill = TRUE))
   out
+}
+
+# The same statement with the second, or third, amount first where a line has
+# more than one. Sixteen at most: past four such lines any total can be made.
+.other_amounts <- function(g) {
+  at <- split(seq_len(nrow(g)), g$elementid)
+  at <- lapply(at, function(i) i[!duplicated(g$value[i])])
+  at <- at[lengths(at) > 1]
+  if (!length(at) || prod(lengths(at)) > 16) return(list())
+  grid <- expand.grid(at)
+  lapply(seq_len(nrow(grid))[-1], function(r)
+    g[c(unlist(grid[r, ]), setdiff(seq_len(nrow(g)), unlist(grid[r, ]))), , drop = FALSE])
 }
 
 # How far apart two figures may be and still be the same figure, given what the
@@ -328,7 +366,8 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   steps
 }
 
-.cascade_one <- function(d, steps, by, max_zeros, tol, defer_spare = FALSE) {
+.cascade_one <- function(d, steps, by, max_zeros, tol, defer_spare = FALSE,
+                         hand_down = TRUE) {
   carried <- numeric(0)
   entry <- NA_character_
   # Lines belonging to a subtotal the filer never reported, waiting for one
@@ -352,6 +391,12 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
 
   rows <- lapply(steps, function(st) {
     reported_targets <- intersect(st$targets, d$elementid)
+    # Nought at the foot of a group, after a figure that is not nought, is a
+    # line reported as nil and not where the statement has got to: the tax on
+    # extraordinary items, of a company that had none.
+    nil <- d$value[match(reported_targets, d$elementid)] == 0
+    if (length(carried) && unname(carried[1]) != 0 && !identical(st$name, "tail"))
+      reported_targets <- reported_targets[!nil]
     if (length(reported_targets) == 0) {
       # The filer did not report this step's subtotal. Its lines are still
       # theirs to explain, so they wait for the next subtotal that is reported
@@ -447,7 +492,7 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
                                            positive = names(carried),
                                            max_zeros = max_zeros, tol = step_tol))
       if (!identical(trial$status[1], "unique")) {
-        pending <<- c(pending, inputs$elementid)
+        if (hand_down) pending <<- c(pending, inputs$elementid)
         start_at(target)
         carried <<- stats::setNames(total, target)
         first_step <<- FALSE

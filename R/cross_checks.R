@@ -39,6 +39,19 @@
              "ReversedRevaluationsDuringReportingPeriod",
              "OtherComprehensiveIncome", "IncreaseDecreaseOfEquity"))
 
+# Lines of the balance sheet whose own change moves equity: what the owners
+# have paid in, and the reserves that are adjusted past the income statement.
+# Retained earnings are not among them, because their change is the thing to be
+# explained, nor is the reserve under the equity method, which is filled from
+# the result.
+.PAID_IN <- c("ContributedCapital", "SharePremium")
+.OWN_RESERVES <- c("RevaluationReserve", "ReserveForCurrentValueOfHedging",
+                   "ReserveForCurrentValueAdjustmentsOfCurrencyGains")
+
+# With this many ways to explain a change, does it still catch an error? Put
+# into the closing equity of 600 filings that pass, an error of 9,000, of
+# 100,000 or of 14 per cent went unnoticed twice in 1,800.
+
 # The columns per filing, for the files given and in that order.
 .cross_checks <- function(x, basis, files, statement = NULL, movements = NULL) {
   d <- x[x$basis %in% basis & !is.na(x$value) & !is.na(x$period_end), , drop = FALSE]
@@ -65,6 +78,7 @@
   none <- data.frame(file = character(), ok = logical(), by = character(),
                      gap = numeric())
   keep <- d$elementid %in% c("Equity", "ProfitLoss", unlist(.EQUITY_MOVES),
+                             .PAID_IN, .OWN_RESERVES,
                              "ProposedDividendRecognisedInEquity",
                              "ProposedExtraordinaryDividendRecognisedInEquity")
   d <- as.data.frame(d[keep, , drop = FALSE])
@@ -132,6 +146,25 @@
     ((g$elementid == "ProposedDividendRecognisedInEquity" & g$class == "") |
      (g$elementid == "Equity" & g$class == "ProposedDividendRecognisedInEquityMember"))]
   if (length(prop)) ways[["dividend proposed last year"]] <- -abs(prop[1])
+  # A dividend paid during the year is often tagged only in the distribution
+  # of the result.
+  paid <- c(ProposedExtraordinaryDividendRecognisedInEquityMember = "extraordinary dividend",
+            DistributionsMember = "distributions",
+            ProposedDividendRecognisedInEquityMember = "dividend")
+  for (m in names(paid)) {
+    v <- own$value[own$elementid == "ProfitLoss" & own$class == m]
+    if (length(v)) ways[[paste(paid[[m]], "in the distribution of the result")]] <- -abs(v[1])
+  }
+  # And a change in what the owners have paid in only in the balance sheet.
+  # Where a movement is tagged it is the better account of the same amount.
+  for (el in c(.PAID_IN, .OWN_RESERVES)) {
+    at <- function(when) g$value[g$elementid == el & g$class == "" & !is.na(g$instant) &
+                                   as.numeric(g$instant) == as.numeric(when)]
+    now <- at(end)
+    was <- at(open_day)
+    if (length(now))
+      ways[[paste("change in", el)]] <- now[1] - if (length(was)) was[1] else 0
+  }
   ways <- ways[vapply(ways, function(z) any(z != 0), NA)]
 
   # What rounding allows: each of the three figures at its own precision, since
@@ -142,9 +175,23 @@
     .room("decimals", g$decimals[i], g$value[i], floor = 0.5)
   }
   unit <- precision("Equity", closing)
+  # The statement of changes in equity has its own opening balance, by class.
+  # It is the year's own figure, where the comparative may be a rounded one.
+  by_class <- g[g$elementid == "Equity" & g$class != "" &
+                  g$instant %in% g$period_start[1], , drop = FALSE]
+  by_class <- by_class[!duplicated(by_class$class), , drop = FALSE]
+  if (nrow(by_class) > 1) {
+    # Some filers write the opening balances as credits, below zero.
+    s <- sum(by_class$value)
+    if (abs(-s - opening[1]) < abs(s - opening[1])) s <- -s
+    # Near the comparative, or it is a table half tagged.
+    near <- abs(s - opening) <= pmax(10, 0.5 * 10^3 * (abs(opening) %% 1000 == 0))
+    if (any(near)) opening <- unique(c(opening, s))
+  }
   for (o in opening) {
     gap <- closing - o - profit
-    room <- unit + precision("Equity", o) + precision("ProfitLoss", profit)
+    # Equity is itself a sum of lines rounded one by one, so it counts twice.
+    room <- 2 * unit + 2 * precision("Equity", o) + precision("ProfitLoss", profit)
     by <- .bridge(gap, ways, room, unit)
     if (!is.null(by))
       return(data.frame(file = g$file[1], ok = TRUE,
@@ -187,6 +234,16 @@
   line <- c(tangible = "PropertyPlantAndEquipment", intangible = "IntangibleAssets")
   held <- unique(d[d$elementid %in% line & d$is_line %in% TRUE & d$value != 0 &
                      !is.na(d$instant), c("file", "elementid")])
+  # An impairment may stand beside the year's depreciation in the note and
+  # inside it in the income statement.
+  imp <- d[d$elementid %in% c("ImpairmentLossesOfPropertyPlantAndEquipment",
+                              "ImpairmentLossesOfIntangibleAssets") &
+             is.na(d$instant) & d$enddate == d$period_end & d$value != 0, , drop = FALSE]
+  imp <- imp[!duplicated(imp[c("file", "elementid", "explicit_member", "value")]), , drop = FALSE]
+  imp <- vapply(split(imp$value, imp$file), function(v) sum(abs(v)), numeric(1))
+  short <- movements[["covers_fixed_assets"]] %in% FALSE |
+    movements[["covers_balance"]] %in% FALSE
+  part_only <- if (any(short)) unique(movements$file[short]) else character()
   ch <- split(as.data.frame(ch), ch$file)
   inc <- split(as.data.frame(inc), inc$file)
   do.call(rbind, lapply(files, function(f) {
@@ -195,18 +252,23 @@
     parts <- vapply(split(n, n$category), function(z)
       if (any(!is.na(z$class))) sum(abs(z$value[!is.na(z$class)]))
       else abs(z$value[1]), numeric(1))
-    note <- sum(parts)
     r <- inc[[f]]
     r <- r[!duplicated(r$value), , drop = FALSE]
-    diff <- note - abs(r$value)
+    diff <- sum(parts) - abs(r$value)
+    if (f %in% names(imp)) {
+      with <- diff + imp[[f]]
+      better <- abs(with) < abs(diff)
+      diff[better] <- with[better]
+    }
     i <- which.min(abs(diff))
     room <- .room("decimals", rep(r$decimals[i], nrow(n) + 1L), c(r$value[i], n$value))
     ok <- abs(diff[i]) <= room
     # Short, and the note says nothing of assets the balance sheet has: there
-    # the rest may be, so this is not a disagreement.
+    # the rest may be, so this is not a disagreement. Nor is it where the note
+    # leaves out a class, such as the ships.
     unseen <- setdiff(names(line)[line %in% held$elementid[held$file == f]],
                       names(parts))
-    if (!ok && diff[i] < 0 && length(unseen)) return(NULL)
+    if (!ok && diff[i] < 0 && (length(unseen) || f %in% part_only)) return(NULL)
     data.frame(file = f, ok = ok, gap = if (ok) 0 else diff[i])
   })) %||% none
 }

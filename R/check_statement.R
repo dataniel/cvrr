@@ -70,7 +70,9 @@
 #' @return A tibble with one row per subtotal that has reported detail:
 #'   the `by` columns, `statement`, `code`, `elementid`, `label`, `total`,
 #'   `specified` (the sum of the nearest reported descendants), `residual`,
-#'   `n_children` and `verdict`.
+#'   `n_children`, `verdict`, and `conflicting`: whether the subtotal or a line
+#'   below it is stated with two different amounts. Where one of them makes the
+#'   statement add up, the verdict says so.
 #'
 #' @examples
 #' \dontrun{
@@ -158,9 +160,10 @@ check_statement <- function(x, by = NULL, period = "closing",
   clash <- vapply(seq_along(has), function(j)
     any(c(g$code[has[j]], g$code[kids_of[[has[j]]]]) %in% conflicting),
     logical(1))
-  verdict <- ifelse(clash, "conflicting duplicates",
-             ifelse(abs(residual) <= room, "complete",
+  # Unless the arithmetic decides: one of the two amounts fits the statement.
+  verdict <- ifelse(abs(residual) <= room, "complete",
              ifelse(!is.na(n_part), "two groupings",
+             ifelse(clash, "conflicting duplicates",
              ifelse(residual > 0, "unspecified remainder", "over-specified"))))
 
   out <- cbind(
@@ -169,7 +172,7 @@ check_statement <- function(x, by = NULL, period = "closing",
                elementid = g$elementid[has], label = g$label[has],
                total = total, specified = unname(specified),
                residual = unname(residual), n_children = unname(n_kids),
-               n_partition = n_part, verdict = verdict,
+               n_partition = n_part, verdict = verdict, conflicting = clash,
                stringsAsFactors = FALSE),
     row.names = NULL)
   rbind(out, .check_sides(g, by, tol, structure_of(g), up))
@@ -224,6 +227,7 @@ check_statement <- function(x, by = NULL, period = "closing",
                  total = sum(dr), specified = sum(cr), residual = diff,
                  n_children = kids$n, n_partition = NA_integer_,
                  verdict = if (abs(diff) <= room) "sides agree" else "sides differ",
+                 conflicting = FALSE,
                  stringsAsFactors = FALSE),
       row.names = NULL
     )

@@ -109,7 +109,8 @@ borrowed shows up as long-term debt in the balance sheet. It is \code{FALSE}
 for Greenland Airports' 2025 group accounts, whose internal arithmetic is
 perfect, and that is why it is a column of its own.
 \item \code{movements_reconciled} -- every block of the fixed asset note that could
-be checked rolls forward.
+be checked rolls forward. \code{\link[=xbrl_movements]{xbrl_movements()}} says what is tried before a
+block is said not to.
 \item \code{movements_cover} -- the notes together account for the fixed assets the
 balance sheet carries.
 }
@@ -121,7 +122,7 @@ land and buildings says nothing about the machinery it never mentions. \code{NA}
 means there was nothing of that kind to check, which is not the same as
 failing.
 
-Three more sum them up:
+Four more sum them up:
 \itemize{
 \item \code{all_passed} -- \code{TRUE} where the filing failed none of the six and every
 statement it presents could be checked, \code{FALSE} where it failed at least
@@ -131,6 +132,9 @@ not held back by it.
 \item \code{failed_checks} -- the names of the checks it failed, \code{NA} if none. Use it
 to set one aside: \code{movements_cover} alone means an incomplete note, not a
 wrong figure.
+\item \code{movements_missing} -- where \code{movements_cover} is \code{FALSE}, the classes the
+balance sheet has and the note does not, such as \code{"Ships"}. Investment
+added up from the note is then short of those.
 \item \code{has_cash_flow} -- whether the filing has a cash flow statement, which
 tells an \code{NA} in \code{cashflow_reconciled} for want of a statement from one
 for want of figures to check it by.
@@ -157,7 +161,9 @@ a filing that lacks one of the figures.
 \item \code{equity_explained} -- opening equity plus the result for the year, and the
 dividends, capital changes and adjustments the filing tags, is the closing
 equity. \code{equity_explained_by} says what it took: \code{"profit"}, or
-\code{"profit, DividendPaid"}. \code{equity_gap} is the change in equity that the
+\code{"profit, DividendPaid"}. It looks in the statement of changes in equity,
+in the distribution of the result, in last year's proposed dividend, and
+at the change in paid-in capital in the balance sheet. \code{equity_gap} is the change in equity that the
 result does not account for, and 0 where it is explained. Up to four
 tagged amounts are combined to close the gap, so the explanation is the
 shortest that fits and not proof that it is the filer's.
@@ -165,8 +171,8 @@ shortest that fits and not proof that it is the filer's.
 the year's charge in the fixed asset note. \code{depreciation_gap} is the note
 less the income statement; below zero, the note leaves something out, such
 as an impairment or a gain or loss on a sale booked with the depreciation.
-\code{NA} too where the note is short and says nothing of a kind of asset the
-balance sheet has.
+\code{NA} too where the note is short and leaves out assets the balance sheet
+has: the rest may be there, and the two cannot be compared.
 \item \code{subtotals_add_up} -- no subtotal in the balance sheet is less than the
 lines below it, and no line is stated with two amounts. \code{subtotal_gap} is
 the largest difference. \code{\link[=read_reports]{read_reports()}} lists them in \code{subtotals}.

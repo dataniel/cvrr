@@ -180,7 +180,7 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
                               sides$residual, "high",
                               sprintf("debit %s, credit %s", .num(sides$total),
                                       .num(sides$specified)))
-      dup <- st[st$verdict %in% "conflicting duplicates", , drop = FALSE]
+      dup <- st[st$conflicting %in% TRUE, , drop = FALSE]
       dup <- dup[!duplicated(dup[c("file", "basis")]), , drop = FALSE]
       found$dup <- .finding(dup, "balance sheet", "a line stated with two amounts",
                             NA_real_, "medium", paste("under", dup$label))

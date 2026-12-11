@@ -461,7 +461,8 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
   checks   = c("income_reconciled", "balance_reconciled",
                "cashflow_reconciled", "cashflow_debt_backed",
                "movements_reconciled", "movements_cover", "has_cash_flow",
-               "all_passed", "failed_checks", .CROSS_CHECKS))
+               "all_passed", "failed_checks",
+             "movements_missing", .CROSS_CHECKS))
 
 # Elements whose presence says the company is part of a group.
 .GROUP_ELEMENTS <- c(

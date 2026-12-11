@@ -112,7 +112,7 @@ test_that("a conflicting subtotal is settled from below as well as above", {
     line("400.00.010.020", "B",      30),
     line("400.00.020",     "C",      30)
   )
-  expect_equal(check_statement(x)$verdict[1], "conflicting duplicates")
+  expect_true(check_statement(x)$conflicting[1])
 
   r <- xbrl_resolve(x)
   expect_equal(r$value[r$elementid == "Sub"], 70)

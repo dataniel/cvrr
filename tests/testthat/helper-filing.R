@@ -37,3 +37,20 @@ write_filing <- function(path, cvr, year = 2023, equity = 400, profit = 430,
     num("ShorttermLiabilitiesOtherThanProvisions", 900 - equity, "i"),
     "</xbrli:xbrl>"), path)
 }
+
+# More facts in a filing already written. `when` is "y" for the year and "i"
+# for its last day, "o" for the last day of the year before.
+add_facts <- function(path, ..., drop = character()) {
+  s <- readLines(path)
+  for (el in drop) s <- s[!grepl(paste0("<fsa:", el, " "), s, fixed = TRUE)]
+  if (!any(grepl('context id="o"', s))) {
+    year <- as.integer(sub(".*<xbrli:instant>(\\d{4}).*", "\\1", grep('context id="i"', s, value = TRUE)))
+    s <- append(s, after = grep('context id="i"', s), sprintf(
+      '<xbrli:context id="o"><xbrli:period><xbrli:instant>%d-12-31</xbrli:instant></xbrli:period></xbrli:context>',
+      year - 1L))
+  }
+  f <- vapply(list(...), function(r) sprintf(
+    '<fsa:%s contextRef="%s" unitRef="DKK" decimals="0">%s</fsa:%s>',
+    r[[1]], r[[3]], format(r[[2]], scientific = FALSE), r[[1]]), "")
+  writeLines(append(s, f, after = length(s) - 1L), path)
+}

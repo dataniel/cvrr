@@ -69,6 +69,23 @@
 #' absorbed in 130 of 130. That is what solving the signs is for, because
 #' filers write a disposal either way.
 #'
+#' @section A block that does not close as tagged:
+#' Two things are tried before a block is said not to roll forward, and each is
+#' kept only if the block then does.
+#'
+#' * One balance is below zero and the other above, as when accumulated
+#'   depreciation is 3,689,000 at the start of the year and -3,991,000 at the
+#'   end. The negative one is turned: `tagged` is as filed, `sign` is -1.
+#' * A movement is tagged with an element few use: an impairment beside the
+#'   depreciation, what came with a merger, a change of accounting policy or of
+#'   exchange rates. It is added to the row of its kind, or has a row of its
+#'   own, with `item` `"adjustments"` for the last two. Where the block closes
+#'   without them they are left out, because they are then a detail of a figure
+#'   already there.
+#'
+#' Of the 59 filings in the corpus with a block that did not close, 54 did
+#' after this.
+#'
 #' @section What is derived, and what is checked:
 #' `source` is `"reported"`, `"derived: layers"`, or `"derived: first year"`
 #' for the opening balance of a company that did not yet exist. The three
@@ -88,7 +105,7 @@
 #' * `covers_balance` -- do the note's classes add up to the balance sheet line
 #'   they belong to? A note covering land and buildings and stopping there is
 #'   not wrong, but a figure taken from it is not the company's fixed assets.
-#'   Over 4,304 filings, 1,378 class-broken notes cover their line and 99 do
+#'   Over 4,304 filings, 1,379 class-broken notes cover their line and 98 do
 #'   not. `NA` where the note has no class breakdown, because then the note's
 #'   figure and the balance sheet's are the same fact and comparing them would
 #'   be a tautology reported as a check.
@@ -96,7 +113,7 @@
 #'   assets the balance sheet carries? Per filing. A note can pass
 #'   `covers_balance` and fail this: a filing that breaks down its tangible
 #'   assets in full and says nothing about its intangibles is complete on the
-#'   line it covers and silent on the rest. 1,198 filings pass and 109 fail;
+#'   line it covers and silent on the rest. 1,200 filings pass and 107 fail;
 #'   the remainder have no class-broken note to judge.
 #' * `continuous` -- is the block's opening balance last year's closing
 #'   balance? A schedule can close perfectly in every year and still break
@@ -188,7 +205,9 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
             "elementid", "value", "instant", "enddate", "dimensions",
             "explicit_member", "unit", "basis", "decimals")
   d <- x[intersect(keep, names(x))]
-  d <- d[!is.na(d$value) & d$elementid %in% map$elementid, , drop = FALSE]
+  d <- d[!is.na(d$value) & d$elementid %in%
+           c(map$elementid, .RARE_MOVEMENTS$elementid,
+             unlist(lapply(category, .asset_lines))), , drop = FALSE]
 
   # A group and its parent both report a fixed asset note, and the two sit next
   # to each other undimensioned by class. Without this the same block appears
@@ -231,6 +250,9 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   # is negative in it whatever the filer wrote -- and `tagged` is that filer's
   # own number, kept so the reading can be checked and so nothing is quietly
   # rewritten. A derived row has no tagged figure, because no one tagged it.
+  # A balance whose own sign was turned has the turn in `sign` as well.
+  out$sign <- out$sign * out$flip
+  out$value <- out$value * out$flip
   out$tagged <- ifelse(out$source == "reported", out$value, NA_real_)
   out$value  <- out$value * out$sign
 
@@ -351,23 +373,30 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # Af- og nedskrivninger primo / Aarets af- og nedskrivninger / Tilbagefoersel
 # ved afgang / Af- og nedskrivninger ultimo / Opskrivninger primo / Aarets
 # opskrivninger / Tilbagefoerte opskrivninger / Opskrivninger ultimo /
-# Regnskabsmaessig vaerdi primo / Regnskabsmaessig vaerdi ultimo.
+# Regnskabsmaessig vaerdi primo / Regnskabsmaessig vaerdi ultimo. Tilgang ved
+# fusion and Regulering are the rare ones, from .RARE_MOVEMENTS.
 .MOVEMENT_LABELS <- c(
   "cost/opening"              = "Kostpris primo",
   "cost/additions"            = "Tilgang",
   "cost/disposals"            = "Afgang",
   "cost/transfers"            = "Overf\u00f8rsel",
+  "cost/adjustments"          = "Regulering",
   "cost/closing"              = "Kostpris ultimo",
 
   "depreciation/opening"      = "Af- og nedskrivninger primo",
   "depreciation/charge"       = "\u00c5rets af- og nedskrivninger",
   "depreciation/reversals"    = "Tilbagef\u00f8rsel ved afgang",
   "depreciation/transfers"    = "Overf\u00f8rsel",
+  "depreciation/additions"    = "Tilgang ved fusion",
+  "depreciation/adjustments"  = "Regulering",
   "depreciation/closing"      = "Af- og nedskrivninger ultimo",
 
   "revaluation/opening"       = "Opskrivninger primo",
   "revaluation/revaluations"  = "\u00c5rets opskrivninger",
   "revaluation/reversals"     = "Tilbagef\u00f8rte opskrivninger",
+  "revaluation/additions"     = "Tilgang ved fusion",
+  "revaluation/transfers"     = "Overf\u00f8rsel",
+  "revaluation/adjustments"   = "Regulering",
   "revaluation/closing"       = "Opskrivninger ultimo",
 
   "carrying/opening"          = "Regnskabsm\u00e6ssig v\u00e6rdi primo",
@@ -438,6 +467,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 
   out <- do.call(rbind, rows)
   out$source <- "reported"
+  out <- .rescue_blocks(out, d, end)
   if (fill && first_year) out <- .first_year_opening(out)
   if (fill) out <- .fill_layers(out)
   out <- .reconcile_layers(out)
@@ -511,7 +541,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
                      unique(paste(d$category, d$layer))),
                match(out$item, c("opening", "additions", "disposals",
                                  "transfers", "charge", "reversals",
-                                 "revaluations", "closing")))
+                                 "revaluations", "adjustments", "closing")))
   out[ord, , drop = FALSE]
 }
 
@@ -732,7 +762,14 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   # this one not at all. Financial assets are deliberately outside both: buying
   # shares in a subsidiary is not capital formation.
   d$covers_fixed_assets <- NA
+  # Where the total is not stated, the lines it would be the sum of are.
+  of_lines <- function(cat) {
+    v <- vapply(.asset_lines(cat), bs_of, numeric(1))
+    if (all(is.na(v))) NA_real_ else sum(v, na.rm = TRUE)
+  }
   bs <- c(bs_of("IntangibleAssets"), bs_of("PropertyPlantAndEquipment"))
+  if (is.na(bs[1])) bs[1] <- of_lines("intangible")
+  if (is.na(bs[2])) bs[2] <- of_lines("tangible")
   nt <- c(note_of("intangible"), note_of("tangible"))
 
   # A line the balance sheet does not state is nought, not unknown: a company

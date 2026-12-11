@@ -71,7 +71,8 @@
 #'   for Greenland Airports' 2025 group accounts, whose internal arithmetic is
 #'   perfect, and that is why it is a column of its own.
 #' * `movements_reconciled` -- every block of the fixed asset note that could
-#'   be checked rolls forward.
+#'   be checked rolls forward. [xbrl_movements()] says what is tried before a
+#'   block is said not to.
 #' * `movements_cover` -- the notes together account for the fixed assets the
 #'   balance sheet carries.
 #'
@@ -82,7 +83,7 @@
 #' means there was nothing of that kind to check, which is not the same as
 #' failing.
 #'
-#' Three more sum them up:
+#' Four more sum them up:
 #'
 #' * `all_passed` -- `TRUE` where the filing failed none of the six and every
 #'   statement it presents could be checked, `FALSE` where it failed at least
@@ -92,6 +93,9 @@
 #' * `failed_checks` -- the names of the checks it failed, `NA` if none. Use it
 #'   to set one aside: `movements_cover` alone means an incomplete note, not a
 #'   wrong figure.
+#' * `movements_missing` -- where `movements_cover` is `FALSE`, the classes the
+#'   balance sheet has and the note does not, such as `"Ships"`. Investment
+#'   added up from the note is then short of those.
 #' * `has_cash_flow` -- whether the filing has a cash flow statement, which
 #'   tells an `NA` in `cashflow_reconciled` for want of a statement from one
 #'   for want of figures to check it by.
@@ -115,7 +119,9 @@
 #' * `equity_explained` -- opening equity plus the result for the year, and the
 #'   dividends, capital changes and adjustments the filing tags, is the closing
 #'   equity. `equity_explained_by` says what it took: `"profit"`, or
-#'   `"profit, DividendPaid"`. `equity_gap` is the change in equity that the
+#'   `"profit, DividendPaid"`. It looks in the statement of changes in equity,
+#'   in the distribution of the result, in last year's proposed dividend, and
+#'   at the change in paid-in capital in the balance sheet. `equity_gap` is the change in equity that the
 #'   result does not account for, and 0 where it is explained. Up to four
 #'   tagged amounts are combined to close the gap, so the explanation is the
 #'   shortest that fits and not proof that it is the filer's.
@@ -123,8 +129,8 @@
 #'   the year's charge in the fixed asset note. `depreciation_gap` is the note
 #'   less the income statement; below zero, the note leaves something out, such
 #'   as an impairment or a gain or loss on a sale booked with the depreciation.
-#'   `NA` too where the note is short and says nothing of a kind of asset the
-#'   balance sheet has.
+#'   `NA` too where the note is short and leaves out assets the balance sheet
+#'   has: the rest may be there, and the two cannot be compared.
 #' * `subtotals_add_up` -- no subtotal in the balance sheet is less than the
 #'   lines below it, and no line is stated with two amounts. `subtotal_gap` is
 #'   the largest difference. [read_reports()] lists them in `subtotals`.
@@ -291,6 +297,8 @@ xbrl_accounts <- function(x, what = NULL,
     d$movements_reconciled <- unname(.by_file(mv$reconciled, mv$file)[d$file])
     d$movements_cover <-
       unname(.by_file(mv$covers_fixed_assets, mv$file)[d$file])
+    lacks <- .missing_classes(x, d$file[d$movements_cover %in% FALSE], basis, mv)
+    d$movements_missing <- unname(lacks[d$file])
     d$has_cash_flow <- d$file %in% .cash_flow_files(mine)
     d <- .with_overall(d)
     if ("checks" %in% what) {

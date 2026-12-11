@@ -22,7 +22,8 @@ year <- function(closing, ...) .equity_bridge(facts(
 
 test_that("equity is explained by the result, and by what else is tagged", {
   expect_equal(year(1200)$by, "profit")
-  expect_true(year(1201)$ok)
+  expect_true(year(1202)$ok)
+  expect_false(year(1203)$ok)
   expect_equal(year(1100, list("DividendPaid", 100, "year"))$by,
                "profit, DividendPaid")
   # A dividend lowers equity, whatever sign it was written with.
@@ -32,6 +33,20 @@ test_that("equity is explained by the result, and by what else is tagged", {
   expect_equal(
     year(1150, list("ProposedDividendRecognisedInEquity", 50, "open"))$by,
     "profit, dividend proposed last year")
+})
+
+test_that("what moved equity is found where small filings leave it", {
+  # Paid in, and seen only in the balance sheet.
+  r <- year(1700, list("ContributedCapital", 50, "open"),
+            list("ContributedCapital", 550, "end"))
+  expect_equal(r$by, "profit, change in ContributedCapital")
+  # Paid out during the year, and seen only in the distribution of the result.
+  r <- year(1100, list("ProfitLoss", 100, "year",
+                       "ProposedExtraordinaryDividendRecognisedInEquityMember"))
+  expect_equal(r$by, "profit, extraordinary dividend in the distribution of the result")
+  # Retained earnings are what is to be explained, and explain nothing.
+  expect_false(year(1700, list("RetainedEarnings", 0, "open"),
+                    list("RetainedEarnings", 500, "end"))$ok)
 })
 
 test_that("a movement tagged per class of equity is summed over the classes", {
@@ -63,6 +78,13 @@ test_that("depreciation is held against the note, its classes summed", {
   short <- tie(note(250, NA))
   expect_false(short$ok)
   expect_equal(short$gap, -50)
+  # An impairment beside the depreciation is part of the same line.
+  expect_true(tie(note(250, NA), list("ImpairmentLossesOfPropertyPlantAndEquipment", 50, "year"))$ok)
+  # A note known to leave a class out cannot be held to the whole.
+  part <- note(250, "A")
+  part$covers_balance <- NA
+  part$covers_fixed_assets <- FALSE
+  expect_equal(nrow(tie(part) %||% data.frame()), 0)
   # Intangibles the note does not mention may be the rest.
   expect_null(tie(note(250, NA), list("IntangibleAssets", 900, "end")) |>
                 (\(z) if (nrow(z)) z)())

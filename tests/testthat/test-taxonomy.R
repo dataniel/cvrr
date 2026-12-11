@@ -155,7 +155,11 @@ test_that("check_statement() collapses agreeing repeats but names conflicting on
   clash <- solo[solo$elementid == "Inventories", ]
   clash$value <- 999
   ch2 <- check_statement(rbind(solo, clash))
-  expect_equal(ch2$verdict[ch2$code == "400.00.020"], "conflicting duplicates")
+  # The amount that fits settles it, and the other is still reported.
+  expect_equal(ch2$verdict[ch2$code == "400.00.020"], "complete")
+  expect_true(ch2$conflicting[ch2$code == "400.00.020"])
+  ch3 <- check_statement(rbind(clash, solo))
+  expect_equal(ch3$verdict[ch3$code == "400.00.020"], "conflicting duplicates")
 })
 
 # Checking each subtotal against the lines below it never reaches the identity

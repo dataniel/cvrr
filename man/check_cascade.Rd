@@ -90,22 +90,28 @@ stays at one krone, and the filing's own precision is offered as a fallback
 
 \section{Looser readings, only where the strict one fails}{
 
-A statement the strict reading leaves unsettled is offered three more, in
+A statement the strict reading leaves unsettled is offered five more, in
 order. Each is kept only if it settles more steps and every step that was
 unique stays unique, and \code{pass} names the reading that settled it:
 \itemize{
 \item \code{"retried"} -- a line a step did not need goes to the step below rather
 than being consumed.
 \item \code{"decimals"} -- the filing's own precision as the tolerance.
-\item \code{"two left out"} -- that, with one more line allowed to fall out of a
-step.
+\item \code{"entry lines set aside"} -- the lines above the gross figure the filing
+starts from are left out of the steps below it. They are there where the
+gross figure does not follow from them, and the rest of the statement may
+still add up.
+\item \code{"two left out"} -- the filing's precision, with one more line allowed to
+fall out of a step.
+\item \code{"the other amount"} -- a line is stated with two amounts, and the second
+is the one that makes the statement arrive.
 }
 
-Over the corpus the strict reading settles every step in 4,234 filings, and
-the three readings take that to 4,257, with no unique step lost. The
-solutions with two lines left out take the taxonomy's debit/credit direction
-on all 72 of the lines they use, but leaving lines out is still the weakest
-of the claims, and \code{pass} lets it be filtered out.
+Over the corpus these settle every step in 4,284 of 4,304 filings, with no
+unique step lost. 18 are settled by \code{"retried"}, 12 by \code{"decimals"}, 26 by
+\code{"entry lines set aside"}, 3 by \code{"two left out"} and 1 by
+\code{"the other amount"}. Leaving two lines out is the weakest of the claims,
+and \code{pass} lets it be filtered out.
 }
 
 \section{Why step by step}{

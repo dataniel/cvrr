@@ -30,7 +30,9 @@ is an absolute tolerance in the reporting currency.}
 A tibble with one row per subtotal that has reported detail:
 the \code{by} columns, \code{statement}, \code{code}, \code{elementid}, \code{label}, \code{total},
 \code{specified} (the sum of the nearest reported descendants), \code{residual},
-\code{n_children} and \code{verdict}.
+\code{n_children}, \code{verdict}, and \code{conflicting}: whether the subtotal or a line
+below it is stated with two different amounts. Where one of them makes the
+statement add up, the verdict says so.
 }
 \description{
 Checks every subtotal in a tidied statement against the lines below it, and
