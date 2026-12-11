@@ -12,7 +12,7 @@ cannot where it works a class out.
 ## Usage
 
 ``` r
-read_pdf_movements(path, reconciled_only = TRUE)
+read_pdf_movements(path, reconciled_only = TRUE, cores = 1)
 ```
 
 ## Arguments
@@ -28,12 +28,17 @@ read_pdf_movements(path, reconciled_only = TRUE)
   Return only classes whose sums hold? `TRUE` by default. With `FALSE`
   the others come too, to see what was read.
 
+- cores:
+
+  How many R processes to share the files between. `1`, the default,
+  uses only this session. See the section on many reports.
+
 ## Value
 
 A tibble in the shape of
 [`xbrl_movements()`](https://dataniel.github.io/cvrr/reference/xbrl_movements.md),
-one row per line of the note and class: `cvr`, `period_end`, `report`
-(its number in the file, see
+one row per line of the note and class: `id` and `cvr`, `period_end`,
+`report` (its number in the file, see
 [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)),
 `category`, `class` (the taxonomy's name, `NA` where the heading was not
 recognised), `heading` (as printed), `layer`, `item`, `label` (as

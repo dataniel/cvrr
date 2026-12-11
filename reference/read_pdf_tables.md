@@ -8,7 +8,7 @@ of.
 ## Usage
 
 ``` r
-read_pdf_tables(path)
+read_pdf_tables(path, cores = 1)
 ```
 
 ## Arguments
@@ -19,9 +19,15 @@ read_pdf_tables(path)
   [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
   fills with `type = "pdf"`.
 
+- cores:
+
+  How many R processes to share the files between. `1`, the default,
+  uses only this session. See the section on many reports.
+
 ## Value
 
-A tibble with one row per figure: `cvr`, `period_end` and `report` as
+A tibble with one row per figure: `id`, `cvr`, `period_end` and `report`
+as
 [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)
 finds them, `page`, `table` (numbered down the page), `title` (the
 nearest line of words over it), `line` (on the page), `label` (the words

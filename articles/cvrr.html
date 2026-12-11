@@ -112,7 +112,7 @@ also against the XBRL filing for the same company and year. Nothing
 leaves the machine:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">filed</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span></span>
-<span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_pdf_accounts.html">read_pdf_accounts</a></span><span class="op">(</span><span class="st">"internt"</span>, xbrl <span class="op">=</span> <span class="va">filed</span><span class="op">)</span></span>
+<span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_pdf_accounts.html">read_pdf_accounts</a></span><span class="op">(</span><span class="st">"internt"</span>, xbrl <span class="op">=</span> <span class="va">filed</span><span class="op">)</span>   <span class="co"># cores = 8 for many</span></span>
 <span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">reports</span>                                   <span class="co"># whose, and is it verified?</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">[</span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">$</span><span class="va">ok</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">FALSE</span>, <span class="op">]</span>          <span class="co"># what to look at by hand</span></span>
@@ -120,6 +120,10 @@ leaves the machine:</p>
 <span><span class="va">a</span><span class="op">$</span><span class="va">movements</span>                                 <span class="co"># the fixed asset note</span></span>
 <span></span>
 <span><span class="fu">writexl</span><span class="fu">::</span><span class="fu">write_xlsx</span><span class="op">(</span><span class="va">a</span>, <span class="st">"regnskaber.xlsx"</span><span class="op">)</span>   <span class="co"># a sheet for each</span></span></code></pre></div>
+<p>The income statement and its notes may be in separate documents. Put
+them in the same folder, one for each company, and with the year in the
+file name if the document does not say; <code>a$reports$documents</code>
+shows what was put together.</p>
 <p>The parts can be read one by one. <code><a href="../reference/read_pdf_income.html">read_pdf_income()</a></code>
 reads the income statement and the notes to it. It goes by the sums and
 not by the names of the lines, so it also reads reports that were never

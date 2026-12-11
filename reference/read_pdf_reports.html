@@ -46,7 +46,7 @@ function to see what they go by.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_reports</span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_reports</span><span class="op">(</span><span class="va">path</span>, cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -56,11 +56,18 @@ function to see what they go by.</p>
 <dl><dt id="arg-path">path<a class="anchor" aria-label="anchor" href="#arg-path"></a></dt>
 <dd><p>PDF files, or a folder of them.</p></dd>
 
+
+<dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
+<dd><p>How many R processes to share the files between. <code>1</code>, the
+default, uses only this session. See the section on many reports.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A tibble with one row per report: <code>cvr</code>, <code>name</code>, <code>period_start</code>,
-<code>period_end</code>, <code>report</code> (its number in the file), <code>first_page</code>, <code>last_page</code>
+    <p>A tibble with one row per report and document: <code>id</code> (the same for
+documents that are put together), <code>cvr</code>, <code>name</code>, <code>period_start</code>,
+<code>period_end</code>, <code>holds</code> (<code>"statement"</code>, <code>"notes"</code> to the one with the same
+<code>id</code>, or <code>"no statement"</code>), <code>report</code> (its number in the file), <code>first_page</code>, <code>last_page</code>
 and <code>file</code>. What the text does not say is <code>NA</code>.</p>
     </div>
     <div class="section level2">
@@ -74,6 +81,9 @@ statement follows in full some pages after the first, as when specifications
 are bound in behind the accounts. The statements of a group and of its parent
 are in one report and stay together. A part that does not say whose it is
 gets the company and the period of the one before it.</p>
+<p>A document with no income statement of its own is taken to be the notes to
+one that has, for the same company and period. See the section on accounts in
+several documents in <code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code>.</p>
 <p>Where the file holds one report and has a name such as
 <code>12345678_2023-12-31.pdf</code>, the name decides.</p>
     </div>

@@ -49,7 +49,7 @@ revenue and costs. Nothing leaves the machine.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_accounts</span><span class="op">(</span><span class="va">path</span>, xbrl <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_accounts</span><span class="op">(</span><span class="va">path</span>, xbrl <span class="op">=</span> <span class="cn">NULL</span>, cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -64,11 +64,17 @@ revenue and costs. Nothing leaves the machine.</p>
 <dd><p>The filings to hold the reports against: what <code><a href="read_reports.html">read_reports()</a></code>
 or <code><a href="read_xbrl.html">read_xbrl()</a></code> returned, or a folder of XBRL files. <code>NULL</code> for none.</p></dd>
 
+
+<dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
+<dd><p>How many R processes to share the files between. <code>1</code>, the
+default, uses only this session. See the section on many reports.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list of tibbles:</p><dl><dt><code>reports</code></dt>
-<dd><p>one row per report, as <code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>, with
+<dd><p>one row per report, as <code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>, with the
+<code>documents</code> it was read from,
 <code>verified</code> and the checks that said no in <code>failed</code></p></dd>
 
 <dt><code>accounts</code></dt>
@@ -83,6 +89,34 @@ or <code><a href="read_xbrl.html">read_xbrl()</a></code> returned, or a folder o
 
 
 </dl><p>The list can be given to <code>writexl::write_xlsx()</code> as it is, for one sheet each.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="accounts-in-several-documents">Accounts in several documents<a class="anchor" aria-label="anchor" href="#accounts-in-several-documents"></a></h2>
+
+
+<p>Put the documents in one folder. The income statement may be in one of them
+and the notes in others: a document with no income statement of its own is
+taken to be the notes to one that has, and they are read as one.</p>
+<p>They are matched by company, as CVR number or name, and by period. Where a
+document does not say whose it is, it goes with the accounts in its folder,
+if they are all one company's; where it does not say for which period, by the
+year in its file name or over its columns. So with several companies, give
+each a folder, and with several years put the year in the file name, such as
+<code>noter 2023.pdf</code>. A document that could belong to more than one is left by
+itself and named in a warning. <code>documents</code> in <code>reports</code> lists what was put
+together, and <code>file</code> and <code>page</code> say where each figure is from.</p>
+<p>Two documents that each have an income statement, such as the filed report
+and the internal one, stay two reports. Notes go with the longer of them. A
+line may be explained in the accounts and again in another document; both are
+returned, so take one <code>file</code> at a time when adding up notes.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="many-reports">Many reports<a class="anchor" aria-label="anchor" href="#many-reports"></a></h2>
+
+
+<p>A report takes about a second. With <code>cores</code> the files are shared out between
+that many R processes, which needs the package mirai; the result is the same.
+It takes some seconds to start them, so it pays from some twenty files on.</p>
     </div>
     <div class="section level2">
     <h2 id="the-checks">The checks<a class="anchor" aria-label="anchor" href="#the-checks"></a></h2>

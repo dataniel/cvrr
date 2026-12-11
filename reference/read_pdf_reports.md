@@ -11,7 +11,7 @@ do this by themselves; use this function to see what they go by.
 ## Usage
 
 ``` r
-read_pdf_reports(path)
+read_pdf_reports(path, cores = 1)
 ```
 
 ## Arguments
@@ -20,11 +20,19 @@ read_pdf_reports(path)
 
   PDF files, or a folder of them.
 
+- cores:
+
+  How many R processes to share the files between. `1`, the default,
+  uses only this session. See the section on many reports.
+
 ## Value
 
-A tibble with one row per report: `cvr`, `name`, `period_start`,
-`period_end`, `report` (its number in the file), `first_page`,
-`last_page` and `file`. What the text does not say is `NA`.
+A tibble with one row per report and document: `id` (the same for
+documents that are put together), `cvr`, `name`, `period_start`,
+`period_end`, `holds` (`"statement"`, `"notes"` to the one with the same
+`id`, or `"no statement"`), `report` (its number in the file),
+`first_page`, `last_page` and `file`. What the text does not say is
+`NA`.
 
 ## Details
 
@@ -39,6 +47,11 @@ specifications are bound in behind the accounts. The statements of a
 group and of its parent are in one report and stay together. A part that
 does not say whose it is gets the company and the period of the one
 before it.
+
+A document with no income statement of its own is taken to be the notes
+to one that has, for the same company and period. See the section on
+accounts in several documents in
+[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md).
 
 Where the file holds one report and has a name such as
 `12345678_2023-12-31.pdf`, the name decides.

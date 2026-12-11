@@ -49,7 +49,7 @@ sales, which <code><a href="xbrl_movements.html">xbrl_movements()</a></code> can
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_movements</span><span class="op">(</span><span class="va">path</span>, reconciled_only <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_pdf_movements</span><span class="op">(</span><span class="va">path</span>, reconciled_only <span class="op">=</span> <span class="cn">TRUE</span>, cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -65,11 +65,16 @@ with <code>type = "pdf"</code>.</p></dd>
 <dd><p>Return only classes whose sums hold? <code>TRUE</code> by
 default. With <code>FALSE</code> the others come too, to see what was read.</p></dd>
 
+
+<dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
+<dd><p>How many R processes to share the files between. <code>1</code>, the
+default, uses only this session. See the section on many reports.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A tibble in the shape of <code><a href="xbrl_movements.html">xbrl_movements()</a></code>, one row per line of the
-note and class: <code>cvr</code>, <code>period_end</code>, <code>report</code> (its number in the file, see
+note and class: <code>id</code> and <code>cvr</code>, <code>period_end</code>, <code>report</code> (its number in the file, see
 <code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>), <code>category</code>, <code>class</code> (the taxonomy's
 name, <code>NA</code> where the heading was not recognised), <code>heading</code> (as printed),
 <code>layer</code>, <code>item</code>, <code>label</code> (as printed), <code>value</code>, with a disposal below zero,

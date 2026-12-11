@@ -8,7 +8,7 @@ specifications: no line has to have a name that is known beforehand.
 ## Usage
 
 ``` r
-read_pdf_income(path)
+read_pdf_income(path, cores = 1)
 ```
 
 ## Arguments
@@ -17,9 +17,14 @@ read_pdf_income(path)
 
   PDF files, or a folder of them.
 
+- cores:
+
+  How many R processes to share the files between. `1`, the default,
+  uses only this session. See the section on many reports.
+
 ## Value
 
-A tibble with one row per figure: `cvr`, `name`, `period_start`,
+A tibble with one row per figure: `id`, `cvr`, `name`, `period_start`,
 `period_end` and `report` as
 [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)
 finds them, `part` (`"statement"` or `"note"`), `level` (0 for the

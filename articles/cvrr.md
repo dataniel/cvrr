@@ -68,7 +68,7 @@ leaves the machine:
 
 ``` r
 filed <- read_reports("materiale")
-a <- read_pdf_accounts("internt", xbrl = filed)
+a <- read_pdf_accounts("internt", xbrl = filed)   # cores = 8 for many
 
 a$reports                                   # whose, and is it verified?
 a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
@@ -77,6 +77,11 @@ a$movements                                 # the fixed asset note
 
 writexl::write_xlsx(a, "regnskaber.xlsx")   # a sheet for each
 ```
+
+The income statement and its notes may be in separate documents. Put
+them in the same folder, one for each company, and with the year in the
+file name if the document does not say; `a$reports$documents` shows what
+was put together.
 
 The parts can be read one by one.
 [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)
