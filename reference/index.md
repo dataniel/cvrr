@@ -103,8 +103,14 @@
 
 ## Read the printed report
 
+- [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  : Printed accounts, put together and checked
+- [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)
+  : The income statement of a printed report, and its notes
 - [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md)
   : The fixed asset note of a printed report
+- [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)
+  : The reports in a PDF: whose, and for which period
 - [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
   : The tables of a printed report
 

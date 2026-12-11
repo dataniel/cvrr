@@ -58,6 +58,49 @@ t <- read_pdf_tables("materiale")
 t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
 ```
 
+For accounts that were never filed, such as internal ones with
+specifications of revenue and costs,
+[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+does it all: whose they are, the income statement with its notes and the
+notes to those, the movements in fixed assets, and a check of each part,
+also against the XBRL filing for the same company and year. Nothing
+leaves the machine:
+
+``` r
+filed <- read_reports("materiale")
+a <- read_pdf_accounts("internt", xbrl = filed)
+
+a$reports                                   # whose, and is it verified?
+a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
+a$accounts                                  # the statement and its notes
+a$movements                                 # the fixed asset note
+
+writexl::write_xlsx(a, "regnskaber.xlsx")   # a sheet for each
+```
+
+The parts can be read one by one.
+[`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)
+reads the income statement and the notes to it. It goes by the sums and
+not by the names of the lines, so it also reads reports that were never
+filed, with a company’s own specifications. `reconciled` says if the
+figures vouch for each other. A note on costs gets the sign of its line
+in the statement, so the two can be held together, and `turned` marks
+where that was done:
+
+``` r
+p <- read_pdf_income("internt")
+p[p$part == "statement" & p$column == 1, c("note", "label", "role", "value")]
+p[p$part == "note" & p$explains == "Personaleomkostninger", c("label", "header", "value")]
+```
+
+The company and the period are read from the front page. Where two
+reports are bound together in one file they are told apart, and `report`
+numbers them:
+
+``` r
+read_pdf_reports("internt")                 # whose, which period, which pages
+```
+
 [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
 reads the folder, corrects what is demonstrably tagged wrong, runs the
 checks, and returns the tables, all cut from the same corrected facts:

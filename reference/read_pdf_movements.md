@@ -32,8 +32,10 @@ read_pdf_movements(path, reconciled_only = TRUE)
 
 A tibble in the shape of
 [`xbrl_movements()`](https://dataniel.github.io/cvrr/reference/xbrl_movements.md),
-one row per line of the note and class: `cvr`, `period_end`, `category`,
-`class` (the taxonomy's name, `NA` where the heading was not
+one row per line of the note and class: `cvr`, `period_end`, `report`
+(its number in the file, see
+[`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)),
+`category`, `class` (the taxonomy's name, `NA` where the heading was not
 recognised), `heading` (as printed), `layer`, `item`, `label` (as
 printed), `value`, with a disposal below zero, and in kroner also where
 the note is in thousands, `unit` (1 or 1,000), `reconciled`, `page` and

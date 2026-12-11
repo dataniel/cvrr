@@ -21,16 +21,17 @@ read_pdf_tables(path)
 
 ## Value
 
-A tibble with one row per figure: `cvr` and `period_end` where the file
-name has them, as files from
-[`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
-do, `page`, `line` (numbered down the page), `label` (the words of the
-line, with those of the lines above it that had no figures and ran on
-into it), `column` (from left to right within a run of lines), `header`
-(the words printed above the column), `value` as printed, and `file`. An
-amount in parentheses, or with a minus before or after it, is below
-zero. Whether a table is in thousands is in its `header`, or in the
-words above it.
+A tibble with one row per figure: `cvr`, `period_end` and `report` as
+[`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)
+finds them, `page`, `table` (numbered down the page), `title` (the
+nearest line of words over it), `line` (on the page), `label` (the words
+of the line, with those of the lines above it that had no figures and
+ran on into it), `role` (`"sum"` for a line that is the total of those
+above it, else `"line"`), `column` (from left to right within a run of
+lines), `header` (the words printed above the column), `value` as
+printed, and `file`. An amount in parentheses, or with a minus before or
+after it, is below zero. Whether a table is in thousands is in its
+`header`, or in the words above it.
 
 ## Details
 

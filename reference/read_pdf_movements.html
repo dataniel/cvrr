@@ -69,7 +69,8 @@ default. With <code>FALSE</code> the others come too, to see what was read.</p><
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A tibble in the shape of <code><a href="xbrl_movements.html">xbrl_movements()</a></code>, one row per line of the
-note and class: <code>cvr</code>, <code>period_end</code>, <code>category</code>, <code>class</code> (the taxonomy's
+note and class: <code>cvr</code>, <code>period_end</code>, <code>report</code> (its number in the file, see
+<code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>), <code>category</code>, <code>class</code> (the taxonomy's
 name, <code>NA</code> where the heading was not recognised), <code>heading</code> (as printed),
 <code>layer</code>, <code>item</code>, <code>label</code> (as printed), <code>value</code>, with a disposal below zero,
 and in kroner also where the note is in thousands, <code>unit</code> (1 or 1,000),

@@ -493,12 +493,24 @@
 </tr></thead>
 <tbody>
 <tr>
+<td><code><a href="reference/read_pdf_accounts.html">read_pdf_accounts()</a></code></td>
+<td>The whole route for printed and internal accounts: statement, notes in several steps, fixed assets, checked within the report and against the XBRL filing</td>
+</tr>
+<tr>
+<td><code><a href="reference/read_pdf_income.html">read_pdf_income()</a></code></td>
+<td>The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement</td>
+</tr>
+<tr>
 <td><code><a href="reference/read_pdf_movements.html">read_pdf_movements()</a></code></td>
 <td>The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read</td>
 </tr>
 <tr>
+<td><code><a href="reference/read_pdf_reports.html">read_pdf_reports()</a></code></td>
+<td>Whose report it is and for which period, and how many there are where several are bound together in one file</td>
+</tr>
+<tr>
 <td><code><a href="reference/read_pdf_tables.html">read_pdf_tables()</a></code></td>
-<td>Every line with a figure in a PDF, with its words, column and heading</td>
+<td>Every table in a PDF, line by line, with its title, columns, and which lines are sums</td>
 </tr>
 </tbody>
 </table>

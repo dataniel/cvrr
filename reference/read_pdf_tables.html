@@ -57,10 +57,11 @@ with <code>type = "pdf"</code>.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A tibble with one row per figure: <code>cvr</code> and <code>period_end</code> where the
-file name has them, as files from <code><a href="fetch_reports.html">fetch_reports()</a></code> do, <code>page</code>, <code>line</code>
-(numbered down the page), <code>label</code> (the words of the line, with those of
-the lines above it that had no figures and ran on into it), <code>column</code> (from
+    <p>A tibble with one row per figure: <code>cvr</code>, <code>period_end</code> and <code>report</code>
+as <code><a href="read_pdf_reports.html">read_pdf_reports()</a></code> finds them, <code>page</code>, <code>table</code> (numbered down the page),
+<code>title</code> (the nearest line of words over it), <code>line</code> (on the page), <code>label</code> (the words of the line, with those of
+the lines above it that had no figures and ran on into it), <code>role</code> (<code>"sum"</code>
+for a line that is the total of those above it, else <code>"line"</code>), <code>column</code> (from
 left to right within a run of lines), <code>header</code> (the words printed above
 the column), <code>value</code> as printed, and <code>file</code>. An amount in parentheses, or
 with a minus before or after it, is below zero. Whether a table is in
