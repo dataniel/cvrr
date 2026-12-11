@@ -131,7 +131,7 @@ check_movement <- function(x, statement = NULL, period = NULL,
     })
   d$..group <- sub("[.][0-9]{3}$", "", d$code)
 
-  key <- do.call(paste, c(d[c(by, "..group")], sep = "\r"))
+  key <- .row_key(d[c(by, "..group")], sep = "\r")
   rows <- unlist(lapply(unique(key), function(k)
     .movement_group(d[key == k, , drop = FALSE], by, tol, period, assume_nil)),
     recursive = FALSE)

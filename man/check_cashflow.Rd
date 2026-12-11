@@ -4,7 +4,7 @@
 \alias{check_cashflow}
 \title{Reconcile a cash flow statement, and tie it to the balance sheet}
 \usage{
-check_cashflow(x, by = NULL, tol = 1, rel = 0.05)
+check_cashflow(x, by = NULL, tol = "decimals", rel = 0.05)
 }
 \arguments{
 \item{x}{A tibble from \code{\link[=read_xbrl]{read_xbrl()}}, with the taxonomy on it.}
@@ -12,7 +12,10 @@ check_cashflow(x, by = NULL, tol = 1, rel = 0.05)
 \item{by}{Columns identifying one statement instance. \code{NULL}, the default,
 uses whichever of \code{file} and \code{basis} the table has.}
 
-\item{tol}{Absolute tolerance in the reporting currency. Default \code{1}.}
+\item{tol}{How far two figures may be apart. \code{"decimals"}, the default,
+takes it from the precision the filing states for each figure that goes
+in, and is never less than one. A number is an absolute tolerance in the
+reporting currency.}
 
 \item{rel}{Relative tolerance for \code{"debt vs balance"}, as a share of the
 larger of the two figures. Debt moves for reasons that move no cash, and a

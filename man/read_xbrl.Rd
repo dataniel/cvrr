@@ -4,7 +4,7 @@
 \alias{read_xbrl}
 \title{Read XBRL filings}
 \usage{
-read_xbrl(path, taxonomy = TRUE, recurse = TRUE, encoding = "UTF-8")
+read_xbrl(path, taxonomy = TRUE, recurse = TRUE, encoding = "UTF-8", cores = 1)
 }
 \arguments{
 \item{path}{A directory, a path to a single filing, or a vector of either.
@@ -20,6 +20,10 @@ afterwards.}
 are usually filed by year.}
 
 \item{encoding}{Character encoding of the files. Defaults to \code{"UTF-8"}.}
+
+\item{cores}{How many processes to read with. \code{1}, the default, reads in
+this session. More needs the package \pkg{mirai}, and pays from a few
+hundred filings. See \code{\link[=read_reports]{read_reports()}}.}
 }
 \value{
 A \code{\link[tibble:tibble]{tibble}} with one row per fact: \code{file}, \code{cvr},

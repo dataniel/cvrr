@@ -60,7 +60,12 @@
 #'   for itself and leaves its comparative out -- a comparative is usually
 #'   partial, and its gaps are not the filing's. `NULL` checks every period the
 #'   table carries.
-#' @param tol Absolute tolerance in the reporting currency. Default `1`.
+#' @param tol How far a sum may be off. `"decimals"`, the default, takes it
+#'   from the filing: half a unit of the stated precision for each figure that
+#'   goes in, and never less than one. A balance sheet in whole kroner whose
+#'   lines were rounded one by one is then not reported as wrong for being a
+#'   krone or two off, and one in thousands may be off by thousands. A number
+#'   is an absolute tolerance in the reporting currency.
 #'
 #' @return A tibble with one row per subtotal that has reported detail:
 #'   the `by` columns, `statement`, `code`, `elementid`, `label`, `total`,
@@ -85,7 +90,9 @@
 #' @importFrom data.table rbindlist
 #' @importFrom tibble as_tibble
 #' @export
-check_statement <- function(x, by = NULL, period = "closing", tol = 1) {
+check_statement <- function(x, by = NULL, period = "closing",
+                            tol = "decimals") {
+  .check_tol(tol)
   by <- .default_by(x, by)
   x  <- .closing_only(x, period)
   need <- c("statement", "code", "elementid", "label", "value")
@@ -110,7 +117,7 @@ check_statement <- function(x, by = NULL, period = "closing", tol = 1) {
   # paste, not interaction(): interaction() takes its factors through `...`,
   # so handing it one list groups everything into a handful of buckets and the
   # checks run across companies that have nothing to do with each other.
-  key <- do.call(paste, c(d[c(by, "statement")], sep = "\r"))
+  key <- .row_key(d[c(by, "statement")], sep = "\r")
   rows <- lapply(split(seq_len(nrow(d)), key), function(i) {
     g <- d[i, , drop = FALSE]
     conflicting <- .conflicting_codes(g, tol)
@@ -137,9 +144,13 @@ check_statement <- function(x, by = NULL, period = "closing", tol = 1) {
   total     <- g$value[has]
   specified <- vapply(kids_of[has], function(k) sum(g$value[k]), numeric(1))
   residual  <- total - specified
+  room <- vapply(has, function(j) {
+    i <- c(j, kids_of[[j]])
+    .room(tol, g$decimals[i], g$value[i])
+  }, numeric(1))
   n_part <- vapply(seq_along(has), function(j)
-    if (abs(residual[j]) < tol) n_kids[[j]]
-    else as.integer(.subset_hitting(g$value[kids_of[[has[j]]]], total[j], tol)),
+    if (abs(residual[j]) <= room[j]) n_kids[[j]]
+    else as.integer(.subset_hitting(g$value[kids_of[[has[j]]]], total[j], room[j])),
     integer(1))
 
   # A line stated twice with two different amounts makes the subtotal above
@@ -148,7 +159,7 @@ check_statement <- function(x, by = NULL, period = "closing", tol = 1) {
     any(c(g$code[has[j]], g$code[kids_of[[has[j]]]]) %in% conflicting),
     logical(1))
   verdict <- ifelse(clash, "conflicting duplicates",
-             ifelse(abs(residual) < tol, "complete",
+             ifelse(abs(residual) <= room, "complete",
              ifelse(!is.na(n_part), "two groupings",
              ifelse(residual > 0, "unspecified remainder", "over-specified"))))
 
@@ -205,13 +216,14 @@ check_statement <- function(x, by = NULL, period = "closing", tol = 1) {
     kids <- list(n = length(k))
 
     diff <- sum(dr) - sum(cr)
+    room <- .room(tol, g$decimals[k], val[k])
     cbind(
       g[1, by, drop = FALSE],
       data.frame(statement = g$statement[1], code = rt, elementid = NA_character_,
                  label = "debit side vs credit side",
                  total = sum(dr), specified = sum(cr), residual = diff,
                  n_children = kids$n, n_partition = NA_integer_,
-                 verdict = if (abs(diff) < tol) "sides agree" else "sides differ",
+                 verdict = if (abs(diff) <= room) "sides agree" else "sides differ",
                  stringsAsFactors = FALSE),
       row.names = NULL
     )
@@ -232,8 +244,9 @@ rows_or_null <- function(x) x[!vapply(x, is.null, logical(1))]
 .conflicting_codes <- function(g, tol) {
   dup <- unique(g$code[duplicated(g$code)])
   dup[vapply(dup, function(cd) {
-    v <- g$value[g$code == cd]
-    diff(range(v)) >= tol
+    i <- g$code == cd
+    v <- g$value[i]
+    diff(range(v)) > .room(tol, g$decimals[i], v)
   }, logical(1))]
 }
 

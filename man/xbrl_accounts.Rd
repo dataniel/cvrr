@@ -139,6 +139,49 @@ for want of figures to check it by.
 Each is a summary of something you can go and look at: \code{check_cascade()} on
 one filing's facts gives the income statement's steps one row each, and
 \code{movements} gives the note's blocks one row per movement.
+
+Figures are allowed to miss by what rounding explains: half a unit of the
+precision the filing states, for each figure that goes into the sum, and
+never less than one krone. A filing that states thousands but gives its
+amounts to the krone is held to the krone.
+}
+
+\section{Between the statements}{
+
+Each statement can add up and still not belong with the others. These
+columns of \code{checks} compare them. They are \strong{not} part of \code{all_passed},
+because a difference often has an explanation the filing gives only in
+words. The amount is there too, so you can draw the line yourself. \code{NA} is
+a filing that lacks one of the figures.
+\itemize{
+\item \code{equity_explained} -- opening equity plus the result for the year, and the
+dividends, capital changes and adjustments the filing tags, is the closing
+equity. \code{equity_explained_by} says what it took: \code{"profit"}, or
+\code{"profit, DividendPaid"}. \code{equity_gap} is the change in equity that the
+result does not account for, and 0 where it is explained. Up to four
+tagged amounts are combined to close the gap, so the explanation is the
+shortest that fits and not proof that it is the filer's.
+\item \code{depreciation_matches_note} -- the depreciation in the income statement is
+the year's charge in the fixed asset note. \code{depreciation_gap} is the note
+less the income statement; below zero, the note leaves something out, such
+as an impairment or a gain or loss on a sale booked with the depreciation.
+\code{NA} too where the note is short and says nothing of a kind of asset the
+balance sheet has.
+\item \code{subtotals_add_up} -- no subtotal in the balance sheet is less than the
+lines below it, and no line is stated with two amounts. \code{subtotal_gap} is
+the largest difference. \code{\link[=read_reports]{read_reports()}} lists them in \code{subtotals}.
+}
+}
+
+\section{The income statement as a sum}{
+
+\code{value} in \code{income_statement} is the figure as the filer wrote it, and
+costs are mostly written as positive amounts. \code{contribution} is the same
+figure with the sign it has in the result: income positive, costs negative,
+and 0 for subtotals and for lines that only itemise another. So
+\code{sum(contribution)} over a filing is its result for the year. The signs are
+the ones \code{\link[=check_cascade]{check_cascade()}} found to make the statement add up. Where it
+found none, the column is \code{NA} for the whole filing.
 }
 
 \section{As tagged, or put right}{

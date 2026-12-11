@@ -119,7 +119,7 @@ xbrl_resolve <- function(x, by = c("basis", "period"), max_readings = 256L,
     }
   }
 
-  key <- do.call(paste, c(x[d, c(by, "statement")], sep = "\r"))
+  key <- .row_key(x[d, c(by, "statement")], sep = "\r")
   drop <- integer()
   for (k in unique(key)) {
     i <- d[key == k]
@@ -178,7 +178,7 @@ xbrl_resolve <- function(x, by = c("basis", "period"), max_readings = 256L,
 # narrow: a context whose every disputed figure is nil, where another context
 # has real ones, is an empty column rather than a rival reading.
 .nil_context_duplicates <- function(x, d, by, tol) {
-  grp <- do.call(paste, c(x[d, c(by, "statement")], sep = "\r"))
+  grp <- .row_key(x[d, c(by, "statement")], sep = "\r")
   keep <- integer(); drop <- integer()
   for (k in unique(grp)) {
     i <- d[grp == k]

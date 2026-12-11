@@ -30,7 +30,7 @@
 # The `...Disclosures` points are excluded: they are the notes to a statement,
 # not the statement, and they have no cascade of their own.
 .INCOME_STATEMENTS <- function() {
-  s <- unique(cvrr_line$statement)
+  s <- unique(cvrr::cvrr_line$statement)
   s <- s[!is.na(s) & startsWith(s, "IncomeStatement")]
   s[!endsWith(s, "Disclosures")]
 }

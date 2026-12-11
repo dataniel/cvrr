@@ -89,7 +89,7 @@ check_breakdown <- function(x, by = NULL, period = "closing", tol = 1) {
   line  <- x[x$is_line %in% TRUE & !is.na(x$statement), , drop = FALSE]
   if (nrow(parts) == 0 || nrow(line) == 0) return(NULL)
 
-  key <- function(z) do.call(paste, c(z[c(by, "elementid")], sep = "\r"))
+  key <- function(z) .row_key(z[c(by, "elementid")], sep = "\r")
   parts_key <- key(parts)
   line_key  <- key(line)
 

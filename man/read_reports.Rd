@@ -9,7 +9,8 @@ read_reports(
   register = NULL,
   basis = c("parent", "consolidated"),
   group = NULL,
-  taxonomy = TRUE
+  taxonomy = TRUE,
+  cores = 1
 )
 }
 \arguments{
@@ -28,6 +29,9 @@ the register gives it, and otherwise \code{"class"}, the accounting class.}
 
 \item{taxonomy}{As in \code{\link[=read_xbrl]{read_xbrl()}}: a taxonomy from \code{\link[=read_taxonomy]{read_taxonomy()}} for
 filings newer than those the package knows.}
+
+\item{cores}{How many R processes to share the work between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
 A list of tibbles of class \code{cvrr_reports}:
@@ -36,6 +40,11 @@ A list of tibbles of class \code{cvrr_reports}:
 the checks.
 \item \code{company}, \code{location}, \code{audit}, \code{checks}, \code{income_statement},
 \code{balance}, \code{cash_flow}, \code{movements}, \code{prose}: as in \code{\link[=xbrl_accounts]{xbrl_accounts()}}.
+\item \code{subtotals}: the subtotals in the balance sheet that are not the sum of
+the lines below them, with the \code{residual}. \code{"over-specified"} is more
+below than the subtotal holds, \code{"conflicting duplicates"} a line stated
+with two amounts, and \code{"unspecified remainder"} a detail the filing left
+out, which is no error.
 \item \code{findings}: what does not hold together, the most serious first, as in
 \code{\link[=xbrl_screen]{xbrl_screen()}}.
 \item \code{corrections}: every figure changed, with \code{value_tagged} as filed and
@@ -89,6 +98,13 @@ it has no rows in \code{cash_flow}, and \code{has_cash_flow} is \code{FALSE}.
 the rest of the report does not matter. \code{\link[=xbrl_accounts]{xbrl_accounts()}} explains each
 check. The auditor's opinion is not one of them; it is in \code{findings}.
 
+Whether the statements agree with each other is a separate question, and
+not part of \code{all_passed}: \code{equity_explained}, \code{depreciation_matches_note}
+and \code{subtotals_add_up} in the panel, each with the amount it is off by.
+
+To add up an income statement, sum \code{contribution} and not \code{value}: there
+costs are negative and subtotals 0.
+
 What is not in the data is in \code{left_out}, with the reason: a file that
 could not be read, a report replaced by a later one, and, where the folder
 was filled by \code{\link[=fetch_reports]{fetch_reports()}}, a report that was found but exists only as
@@ -97,9 +113,23 @@ PDF or XHTML, or was not downloaded.
 
 \section{Save the result}{
 
-A handful of filings takes seconds; 4,304 of them took twelve minutes. Keep
+A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
 the object with \code{saveRDS(d, "reports.rds")} and read it back with
 \code{\link[=readRDS]{readRDS()}} instead of checking the same folder again.
+}
+
+\section{Many reports}{
+
+\code{cores = 1} runs everything in your own session and needs nothing installed.
+With more, the reports are shared out between that many R processes, which
+needs the package mirai. The result is the same. The 4,304 filings took
+six and a half minutes with one and under two minutes with eight. Reading the files is
+quick; it is the checks that gain.
+
+Each process holds its own share of the figures, so leave a core or two for
+everything else, and use fewer where memory is short. On a computer where
+new processes are blocked, stay with \code{cores = 1}. Below a few hundred reports
+there is little to gain.
 }
 
 \examples{
@@ -114,6 +144,9 @@ table(d$left_out$reason)
 # The income statements of some years, from reports that passed every check
 year <- format(d$income_statement$period_end, "\%Y")
 d$income_statement[year \%in\% 2022:2024 & d$income_statement$all_passed \%in\% TRUE, ]
+
+# A large folder, shared between eight processes
+d <- read_reports("materiale", cores = 8)
 
 # With the register, and compared within the industry
 d <- read_reports("materiale", register = cvr_register("register.rds"))

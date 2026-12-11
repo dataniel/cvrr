@@ -84,15 +84,15 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
   # As text, both of them: ifelse() given a Date beside a string keeps the
   # Date's day count and drops its class, so an instant came back as "19722"
   # rather than "2023-12-31".
-  d$..when <- if (!"startdate" %in% names(d)) as.character(d$instant) else
-    ifelse(is.na(d$instant), paste(d$startdate, d$enddate),
-           as.character(d$instant))
+  d$..when <- if (!"startdate" %in% names(d)) .date_text(d$instant) else
+    ifelse(is.na(d$instant), .row_key(d[c("startdate", "enddate")], sep = " "),
+           .date_text(d$instant))
   d <- d[!is.na(d$..when) & !grepl("NA", d$..when, fixed = TRUE), , drop = FALSE]
   if (nrow(d) == 0) return(.no_continuity(x, by, filing))
 
   # One value per filing, element and date: a filing repeating a figure is
   # still one claim.
-  key <- do.call(paste, c(d[c(by, "elementid", "..when")], sep = "\r"))
+  key <- .row_key(d[c(by, "elementid", "..when")], sep = "\r")
   once <- !duplicated(paste(key, d[[filing]], sep = "\r"))
   d <- d[once, , drop = FALSE]
   key <- key[once]

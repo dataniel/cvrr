@@ -80,6 +80,9 @@
 #' @param recurse Descend into subdirectories. Default `TRUE`, because filings
 #'   are usually filed by year.
 #' @param encoding Character encoding of the files. Defaults to `"UTF-8"`.
+#' @param cores How many processes to read with. `1`, the default, reads in
+#'   this session. More needs the package \pkg{mirai}, and pays from a few
+#'   hundred filings. See [read_reports()].
 #'
 #' @return A [`tibble`][tibble::tibble] with one row per fact: `file`, `cvr`,
 #'   `period_start`, `period_end`, `prev_start`, `prev_end`, `elementid` (local
@@ -110,26 +113,24 @@
 #' @importFrom tibble as_tibble
 #' @export
 read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
-                      encoding = "UTF-8") {
+                      encoding = "UTF-8", cores = 1) {
+  cores <- .check_cores(cores)
   files <- .xbrl_files(path, recurse)
   many  <- length(files) > 1L
   t0    <- Sys.time()
 
-  if (many) cli::cli_progress_bar("Reading filings", total = length(files))
-  out <- vector("list", length(files))
-  why <- rep(NA_character_, length(files))
-  for (i in seq_along(files)) {
-    if (many) cli::cli_progress_update()
-    r <- tryCatch(.read_instance(files[i], encoding),
-                  error = function(e) {
-                    why[i] <<- conditionMessage(e)
-                    NULL
-                  })
-    # Assigning NULL removes the element, and a failure in the last file then
-    # went unreported. An unread filing keeps the NULL it already has.
-    if (!is.null(r)) out[[i]] <- r
-  }
-  if (many) cli::cli_progress_done()
+  # Biggest files spread out: a listed group's filing holds as much as two
+  # hundred small ones, so portions are cut by bytes as well as by number.
+  size <- file.size(files)
+  size[is.na(size)] <- 0
+  load <- cumsum(size / max(mean(size), 1) + 1)
+  part <- ceiling(load / 50)
+  part <- split(seq_along(files), match(part, unique(part)))
+  got <- .run_portions(lengths(part), function(i) files[part[[i]]], .read_files,
+                       encoding = encoding, label = "Reading reports",
+                       cores = cores)
+  out <- unlist(lapply(got, `[[`, "facts"), recursive = FALSE)
+  why <- unlist(lapply(got, `[[`, "why"), use.names = FALSE)
 
   # The path and the reason together: a list of paths says which files to look
   # at and nothing about whether they share one cause.
@@ -146,7 +147,7 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   # steps come after it: binding a directory's worth of tables, and resolving
   # the taxonomy. Left silent they read as a hang -- the bar has finished, so
   # the work looks finished.
-  if (many) cli::cli_progress_step("Binding {length(out)} filings")
+  if (many) cli::cli_progress_message("Putting {length(out)} reports together")
   x <- tibble::as_tibble(data.table::rbindlist(out, fill = TRUE))
   if (many) cli::cli_progress_done()
 
@@ -291,8 +292,24 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
 
 # Dates are Date. A filing occasionally writes a datetime or a malformed date;
 # that becomes NA rather than stopping the read of 4,000 other filings.
+# Each different date once. A corpus has a million of them and a few hundred
+# that differ, and reading text as a date is slow: 1.5 million took 14.8
+# seconds one by one and 0.03 this way.
 .as_date <- function(x) {
-  as.Date(suppressWarnings(substr(x, 1, 10)), format = "%Y-%m-%d")
+  u <- unique(x)
+  as.Date(suppressWarnings(substr(u, 1, 10)), format = "%Y-%m-%d")[match(x, u)]
+}
+
+# The other way, for the same reason.
+.date_text <- function(x) {
+  u <- unique(x)
+  as.character(u)[match(x, u)]
+}
+
+# The columns of `d` as one key per row.
+.row_key <- function(d, sep = "\r") {
+  cols <- lapply(as.list(d), function(v) if (inherits(v, "Date")) .date_text(v) else v)
+  do.call(paste, c(unname(cols), sep = sep))
 }
 
 .first_fact <- function(x, elementid) {
@@ -371,3 +388,21 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
 }
 
 .strip_prefix <- function(x) sub("^[^:]+:", "", x)
+
+# A portion of the files: the facts of each, NULL where it could not be read,
+# and the reason.
+.read_files <- function(files, encoding) {
+  why <- rep(NA_character_, length(files))
+  facts <- vector("list", length(files))
+  for (i in seq_along(files)) {
+    r <- tryCatch(.read_instance(files[i], encoding),
+                  error = function(e) {
+                    why[i] <<- conditionMessage(e)
+                    NULL
+                  })
+    # list() around it: assigning NULL removes the element, and a failure in
+    # the last file then went unreported.
+    facts[i] <- list(r)
+  }
+  list(facts = facts, why = why)
+}

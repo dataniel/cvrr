@@ -122,13 +122,15 @@ NULL
   entry <- basename(ref)
   if (identical(version, ref)) return(NULL)
 
-  offered <- cvrr_entry$statement[cvrr_entry$version == version &
-                                    cvrr_entry$entry == entry]
+  # With `cvrr::`: package data is on the search path only once the package is
+  # attached, and `cvrr::read_reports()` or another process never attaches it.
+  entries <- cvrr::cvrr_entry
+  lines <- cvrr::cvrr_line
+  offered <- entries$statement[entries$version == version & entries$entry == entry]
   if (length(offered) == 0) return(NULL)
 
-  l <- cvrr_line[cvrr_line$version == version &
-                   cvrr_line$statement %in% offered &
-                   (is.na(cvrr_line$entry) | cvrr_line$entry == entry), ,
+  l <- lines[lines$version == version & lines$statement %in% offered &
+               (is.na(lines$entry) | lines$entry == entry), ,
                  drop = FALSE]
   if (nrow(l) == 0) return(NULL)
 
@@ -165,6 +167,7 @@ NULL
   }
   if (is.na(ref)) return(NULL)
   version <- sub("^.*/taxonomy/([^/]+)/.*$", "\\1", ref)
-  d <- cvrr_default[cvrr_default$version == version, , drop = FALSE]
+  d <- cvrr::cvrr_default
+  d <- d[d$version == version, , drop = FALSE]
   if (nrow(d) == 0) NULL else d
 }

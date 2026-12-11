@@ -80,6 +80,31 @@ d$panel[!d$panel$all_passed %in% TRUE, c("cvr", "period_end", "failed_checks")]
 A report without a cash flow statement passes on what it has, has no rows in
 `d$cash_flow`, and is `FALSE` in `has_cash_flow`.
 
+In the income statement, `value` is the figure as the filer wrote it, with
+costs mostly positive. `contribution` has the sign the figure has in the
+result, and 0 for subtotals, so it sums to the result for the year:
+
+```{r}
+d$income_statement |>
+  dplyr::filter(all_passed) |>
+  dplyr::summarise(result = sum(contribution), .by = c(cvr, period_end))
+```
+
+Whether the statements agree with *each other* is asked separately, and does
+not count in `all_passed`: equity also moves for reasons a small company gives
+only in words. Each answer has the amount beside it:
+
+```{r}
+d$panel[c("cvr", "period_end", "equity_explained", "equity_explained_by",
+          "equity_gap", "depreciation_matches_note", "depreciation_gap",
+          "subtotals_add_up", "subtotal_gap")]
+d$subtotals   # balance sheet subtotals that are not the sum of their lines
+```
+
+With thousands of reports, `read_reports("materiale", cores = 8)` shares the
+work between eight R processes. It needs the package mirai, the result is the
+same, and a bar shows how far it is.
+
 A report that does not add up is marked and not removed, because leaving it
 out would skew the data without saying so. `d$facts` holds every fact, and
 the functions below take it: `xbrl_lines(d$facts, "equity")`. Given a

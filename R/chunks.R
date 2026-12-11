@@ -1,0 +1,142 @@
+# Many filings, a portion at a time
+#
+# Every check is a statement about one filing, or one company over the years,
+# so a corpus can be worked through in portions and put together again. That
+# gives three things at once: a progress bar that knows how far the whole run
+# is, work that grows with the number of filings and not faster, and portions
+# that can be handed to several processes.
+#
+# One path for both: `cores = 1` runs the same portions in this session, so
+# the result cannot depend on how many cores it was made with.
+
+.check_cores <- function(cores, call = parent.frame()) {
+  if (!is.numeric(cores) || length(cores) != 1 || is.na(cores) || cores < 1 ||
+      cores != round(cores)) {
+    have <- parallel::detectCores()
+    cli::cli_abort(c(
+      "{.arg cores} must be a whole number, 1 or more.",
+      "i" = "This computer has {have}; leave one or two for everything else."),
+      call = call)
+  }
+  if (cores > 1 && !requireNamespace("mirai", quietly = TRUE))
+    cli::cli_abort(c(
+      "{.code cores = {cores}} needs the package {.pkg mirai}.",
+      "i" = "Install it with {.code install.packages(\"mirai\")}, or leave {.arg cores} out."),
+      call = call)
+  as.integer(cores)
+}
+
+# Run `fun` on each portion and return the results in order.
+#
+# `portion(i)` cuts portion i, and is called only when there is a process free
+# to take it: cut up front, a corpus would be in memory twice. `size` is the
+# number of filings in each, which is what the bar counts.
+#
+# `fun` must be a function of the package and take nothing from its
+# surroundings, because another process gets only what it is handed.
+.run_portions <- function(size, portion, fun, ..., label, cores = 1L) {
+  n <- length(size)
+  out <- vector("list", n)
+  total <- sum(size)
+  bar <- NULL
+  if (total > 1)
+    bar <- cli::cli_progress_bar(
+      total = total, clear = TRUE,
+      format = paste0("{cli::col_cyan(cli::pb_spin)} ", label,
+                      " {cli::pb_bar} {cli::pb_percent} ",
+                      "{cli::col_grey(paste0(cli::pb_current, ' of ', cli::pb_total))}",
+                      "{cli::col_grey(.time_left(cli::pb_eta))}"))
+  tick <- function(by = 0) if (!is.null(bar)) cli::cli_progress_update(inc = by, id = bar)
+  # Shown at once: the first portion can take longer than cli waits.
+  tick()
+
+  cores <- min(cores, n)
+  if (cores <= 1L) {
+    for (i in seq_len(n)) {
+      # list() around it: assigning a bare NULL would remove the element.
+      out[i] <- list(.keep_warnings(fun, portion(i), ...))
+      tick(size[i])
+    }
+  } else {
+    # A profile of its own, so that daemons the caller has set up are left
+    # alone, and closed again however this ends.
+    mirai::daemons(cores, .compute = "cvrr")
+    on.exit(mirai::daemons(0, .compute = "cvrr"), add = TRUE)
+    # One thread each: the processes are the parallelism.
+    ready <- quote({
+      .libPaths(lib)
+      loadNamespace("cvrr")
+      data.table::setDTthreads(1L)
+    })
+    work <- quote(run(fun, d, args))
+    mirai::everywhere(ready, lib = .libPaths(), .compute = "cvrr")
+
+    running <- list()
+    nxt <- 1L
+    while (nxt <= n || length(running)) {
+      # One more than there are processes, so none waits for this loop.
+      while (nxt <= n && length(running) <= cores) {
+        running[[as.character(nxt)]] <- mirai::mirai(
+          work,
+          run = .keep_warnings_list, fun = fun, d = portion(nxt), args = list(...),
+          .compute = "cvrr")
+        nxt <- nxt + 1L
+      }
+      done <- names(running)[!vapply(running, mirai::unresolved, logical(1))]
+      for (k in done) {
+        r <- running[[k]]$data
+        if (mirai::is_error_value(r)) {
+          why <- .cli_literal(if (mirai::is_mirai_error(r)) as.character(r) else
+            paste("the process stopped, code", unclass(r)))
+          cli::cli_abort(c("A portion of the filings could not be processed.",
+                           "x" = why,
+                           "i" = "{.code cores = 1} runs the same work in this session."))
+        }
+        out[as.integer(k)] <- list(r)
+        running[[k]] <- NULL
+        tick(size[as.integer(k)])
+      }
+      if (!length(done)) {
+        Sys.sleep(0.05)
+        tick()
+      }
+    }
+  }
+  if (!is.null(bar)) cli::cli_progress_done(id = bar)
+
+  # A warning once, not once per portion, and not lost in another process.
+  said <- unique(unlist(lapply(out, `[[`, "warnings")))
+  for (w in utils::head(said, 5)) cli::cli_warn("{w}")
+  if (length(said) > 5) cli::cli_warn("... and {length(said) - 5} more warning{?s}.")
+  lapply(out, `[[`, "value")
+}
+
+# cli has "?" until it knows.
+.time_left <- function(eta) {
+  eta <- trimws(format(eta))
+  if (nzchar(eta) && !startsWith(eta, "?")) paste0("  about ", eta, " left") else ""
+}
+
+.keep_warnings <- function(fun, d, ...) .keep_warnings_list(fun, d, list(...))
+
+.keep_warnings_list <- function(fun, d, args) {
+  old <- options(cvrr.in_portion = TRUE)
+  on.exit(options(old))
+  said <- character()
+  value <- withCallingHandlers(
+    suppressMessages(do.call(fun, c(list(d), args))),
+    warning = function(w) {
+      said <<- c(said, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  list(value = value, warnings = said)
+}
+
+# Which portion each element belongs to: groups kept whole, in their order,
+# and about `about` elements in each.
+.portions <- function(group, about) {
+  g <- match(group, unique(group))
+  n <- tabulate(g)
+  as.integer(ceiling(cumsum(as.numeric(n)) / about))[g] |>
+    (\(p) match(p, unique(p)))()
+}

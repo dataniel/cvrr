@@ -100,6 +100,44 @@
 #' one filing's facts gives the income statement's steps one row each, and
 #' `movements` gives the note's blocks one row per movement.
 #'
+#' Figures are allowed to miss by what rounding explains: half a unit of the
+#' precision the filing states, for each figure that goes into the sum, and
+#' never less than one krone. A filing that states thousands but gives its
+#' amounts to the krone is held to the krone.
+#'
+#' @section Between the statements:
+#' Each statement can add up and still not belong with the others. These
+#' columns of `checks` compare them. They are **not** part of `all_passed`,
+#' because a difference often has an explanation the filing gives only in
+#' words. The amount is there too, so you can draw the line yourself. `NA` is
+#' a filing that lacks one of the figures.
+#'
+#' * `equity_explained` -- opening equity plus the result for the year, and the
+#'   dividends, capital changes and adjustments the filing tags, is the closing
+#'   equity. `equity_explained_by` says what it took: `"profit"`, or
+#'   `"profit, DividendPaid"`. `equity_gap` is the change in equity that the
+#'   result does not account for, and 0 where it is explained. Up to four
+#'   tagged amounts are combined to close the gap, so the explanation is the
+#'   shortest that fits and not proof that it is the filer's.
+#' * `depreciation_matches_note` -- the depreciation in the income statement is
+#'   the year's charge in the fixed asset note. `depreciation_gap` is the note
+#'   less the income statement; below zero, the note leaves something out, such
+#'   as an impairment or a gain or loss on a sale booked with the depreciation.
+#'   `NA` too where the note is short and says nothing of a kind of asset the
+#'   balance sheet has.
+#' * `subtotals_add_up` -- no subtotal in the balance sheet is less than the
+#'   lines below it, and no line is stated with two amounts. `subtotal_gap` is
+#'   the largest difference. [read_reports()] lists them in `subtotals`.
+#'
+#' @section The income statement as a sum:
+#' `value` in `income_statement` is the figure as the filer wrote it, and
+#' costs are mostly written as positive amounts. `contribution` is the same
+#' figure with the sign it has in the result: income positive, costs negative,
+#' and 0 for subtotals and for lines that only itemise another. So
+#' `sum(contribution)` over a filing is its result for the year. The signs are
+#' the ones [check_cascade()] found to make the statement add up. Where it
+#' found none, the column is `NA` for the whole filing.
+#'
 #' @section As tagged, or put right:
 #' The tables are cut from the facts as they are given. Straight from
 #' [read_xbrl()] that is every figure as the filer tagged it. From
@@ -195,10 +233,22 @@ xbrl_accounts <- function(x, what = NULL,
   # the lines shown, both from the standardised figures.
   w <- .validated(x)
   none <- stats::setNames(logical(), character())
-  ok_income <- if (any(c("checks", "income_statement") %in% what))
-    .reconciles(x, "income", basis, w$cascade) else none
-  ok_balance <- if (any(c("checks", "balance") %in% what))
-    .reconciles(x, "balance", basis, w$statement) else none
+  mine <- x[x$basis %in% basis, , drop = FALSE]
+  cascade <- statement <- NULL
+  ok_income <- ok_balance <- none
+  if (any(c("checks", "income_statement") %in% what)) {
+    cascade <- w$cascade %||% .or_null(
+      suppressWarnings(suppressMessages(check_cascade(mine))),
+      "The income statement check")
+    if (!is.null(cascade)) ok_income <- .reconciles(x, "income", basis, cascade)
+  }
+  if (any(c("checks", "balance") %in% what)) {
+    statement <- w$statement %||% .or_null(
+      suppressMessages(check_statement(
+        mine[mine$statement %in% .BALANCE_STATEMENTS, , drop = FALSE])),
+      "The balance sheet check")
+    if (!is.null(statement)) ok_balance <- .reconciles(x, "balance", basis, statement)
+  }
   ok_cash <- if (any(c("checks", "cash_flow") %in% what))
     .cashflow_verdicts(x, basis, w$cashflow) else
       list(reconciled = none, debt = none)
@@ -209,6 +259,11 @@ xbrl_accounts <- function(x, what = NULL,
   if ("income_statement" %in% what)
     out$income_statement <- step("Income statement", .with_verdict(
       xbrl_lines(x, "income", basis = basis, taxonomy = taxonomy), ok_income))
+  if ("income_statement" %in% what) {
+    out$income_statement$contribution <-
+      .contributions(out$income_statement, cascade, basis)
+    out$income_statement <- .key_first(out$income_statement)
+  }
   if ("balance" %in% what)
     out$balance <- step("Balance sheet", .with_verdict(
       xbrl_lines(x, "balance", basis = basis, taxonomy = taxonomy), ok_balance))
@@ -236,8 +291,12 @@ xbrl_accounts <- function(x, what = NULL,
     d$movements_reconciled <- unname(.by_file(mv$reconciled, mv$file)[d$file])
     d$movements_cover <-
       unname(.by_file(mv$covers_fixed_assets, mv$file)[d$file])
-    d$has_cash_flow <- d$file %in% .cash_flow_files(x[x$basis %in% basis, ])
+    d$has_cash_flow <- d$file %in% .cash_flow_files(mine)
     d <- .with_overall(d)
+    if ("checks" %in% what) {
+      cc <- .cross_checks(x, basis, d$file, statement, mv)
+      for (v in names(cc)) d[[v]] <- cc[[v]]
+    }
 
     grouped <- unlist(.COMPANY_GROUPS, use.names = FALSE)
     if ("company" %in% what)

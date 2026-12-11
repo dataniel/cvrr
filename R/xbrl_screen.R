@@ -220,7 +220,7 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
   }
 
   if ("continuity" %in% what && "instant" %in% names(d) &&
-      any(duplicated(unique(d[c("cvr", "period_end")])$cvr))) {
+      anyDuplicated(unique(d[!duplicated(d$file), c("cvr", "period_end")])$cvr)) {
     found$cont <- .continuity_findings(d, units = !isTRUE(standardise))
   }
 
@@ -238,8 +238,7 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
     out <- out[!(small & out$severity == "low"), , drop = FALSE]
     rank <- match(out$severity, c("high", "medium", "low"))
     out <- out[order(rank, -ifelse(is.na(out$share), 0, out$share)), , drop = FALSE]
-    key <- unique(x[c("file", "cvr", "period_start", "period_end")])
-    key <- key[!duplicated(key$file), , drop = FALSE]
+    key <- x[!duplicated(x$file), c("file", "cvr", "period_start", "period_end")]
     i <- match(out$file, key$file)
     out$cvr <- key$cvr[i]
     out$period_start <- key$period_start[i]

@@ -4,7 +4,7 @@
 \alias{check_statement}
 \title{Reconcile a statement against its own hierarchy}
 \usage{
-check_statement(x, by = NULL, period = "closing", tol = 1)
+check_statement(x, by = NULL, period = "closing", tol = "decimals")
 }
 \arguments{
 \item{x}{A tibble from \code{\link[=add_taxonomy]{add_taxonomy()}}.}
@@ -19,7 +19,12 @@ for itself and leaves its comparative out -- a comparative is usually
 partial, and its gaps are not the filing's. \code{NULL} checks every period the
 table carries.}
 
-\item{tol}{Absolute tolerance in the reporting currency. Default \code{1}.}
+\item{tol}{How far a sum may be off. \code{"decimals"}, the default, takes it
+from the filing: half a unit of the stated precision for each figure that
+goes in, and never less than one. A balance sheet in whole kroner whose
+lines were rounded one by one is then not reported as wrong for being a
+krone or two off, and one in thousands may be off by thousands. A number
+is an absolute tolerance in the reporting currency.}
 }
 \value{
 A tibble with one row per subtotal that has reported detail:

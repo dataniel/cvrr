@@ -120,7 +120,10 @@
 #' @param x A tibble from [read_xbrl()], with the taxonomy on it.
 #' @param by Columns identifying one statement instance. `NULL`, the default,
 #'   uses whichever of `file` and `basis` the table has.
-#' @param tol Absolute tolerance in the reporting currency. Default `1`.
+#' @param tol How far two figures may be apart. `"decimals"`, the default,
+#'   takes it from the precision the filing states for each figure that goes
+#'   in, and is never less than one. A number is an absolute tolerance in the
+#'   reporting currency.
 #' @param rel Relative tolerance for `"debt vs balance"`, as a share of the
 #'   larger of the two figures. Debt moves for reasons that move no cash, and a
 #'   krone's tolerance would flag every company with a lease. Default `0.05`.
@@ -151,7 +154,8 @@
 #' @importFrom data.table rbindlist
 #' @importFrom tibble as_tibble
 #' @export
-check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
+check_cashflow <- function(x, by = NULL, tol = "decimals", rel = 0.05) {
+  .check_tol(tol)
   by <- .default_by(x, by, want = c("file", "basis"))
   need <- c("statement", "code", "elementid", "value", "balance", "is_line",
             "period", "period_end", "period_start")
@@ -175,11 +179,11 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
   # dimension, so those facts are not lines and have to be fetched beside them.
   a <- x[x$elementid %in% unlist(.CF_ADDITIONS) & !is.na(x$value) &
            !is.na(x$period) & !x$is_line %in% TRUE, , drop = FALSE]
-  a_key <- do.call(paste, c(a[by], sep = "\r"))
+  a_key <- .row_key(a[by], sep = "\r")
 
   # Split once rather than compare the key on every pass: a corpus is over a
   # million facts, and a thousand filings scanning all of them is minutes.
-  key <- do.call(paste, c(d[by], sep = "\r"))
+  key <- .row_key(d[by], sep = "\r")
   todo <- unique(key[has_cf])
   idx <- split(seq_len(nrow(d)), key)[todo]
   a_idx <- split(seq_len(nrow(a)), a_key)
@@ -276,7 +280,15 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
       expected = expected, residual = reported - expected,
       adjustment = adjustment, offset_by = NA_character_, verdict = verdict,
       stringsAsFactors = FALSE)
-  agrees <- function(a, b) !is.na(a) && !is.na(b) && abs(a - b) <= tol
+  # What rounding allows between figures built from these elements, each counted
+  # as often as it goes in.
+  room_of <- function(ids) {
+    i <- match(ids, g$elementid)
+    i <- i[!is.na(i)]
+    .room(tol, g$decimals[i], g$value[i])
+  }
+  agrees <- function(a, b, ids)
+    !is.na(a) && !is.na(b) && abs(a - b) <= room_of(ids)
 
   # -- the activities sum to the change in cash
   sec <- vapply(.CF$sections, now, numeric(1))
@@ -296,16 +308,18 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
   target <- if (!is.na(before)) before else change
   if (!is.na(target) && sum(!is.na(sec)) >= 2) {
     s <- sum(sec, na.rm = TRUE)
-    if (agrees(s, target)) {
+    parts <- c(.CF$sections[!is.na(sec)],
+               if (!is.na(before)) .CF$before_fx else .CF$change)
+    if (agrees(s, target, parts)) {
       add("activities", s, target, "agrees")
-    } else if (!is.na(fx) && agrees(s + fx, target)) {
+    } else if (!is.na(fx) && agrees(s + fx, target, c(parts, .CF$fx))) {
       add("activities", s + fx, target, "agrees, adjusted", "exchange rates")
     } else {
       # The other convention: outflow activities written as positive figures.
       # Every sign pattern of three activities is tried, and only one that
       # closes exactly counts.
       add("activities", s, target,
-          if (.signs_close(sec[!is.na(sec)], target, tol)) "agrees, unsigned"
+          if (.signs_close(sec[!is.na(sec)], target, room_of(parts))) "agrees, unsigned"
           else "differs")
     }
   }
@@ -315,9 +329,10 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
   cash_open <- opening(.CF$cash)
   if (!is.na(cash_end) && !is.na(cash_open) && !is.na(change)) {
     roll <- cash_open + change
-    if (agrees(roll, cash_end)) {
+    parts <- c(.CF$cash, .CF$cash, .CF$change)
+    if (agrees(roll, cash_end, parts)) {
       add("rollforward", roll, cash_end, "agrees")
-    } else if (!is.na(fx) && agrees(roll + fx, cash_end)) {
+    } else if (!is.na(fx) && agrees(roll + fx, cash_end, c(parts, .CF$fx))) {
       add("rollforward", roll + fx, cash_end, "agrees, adjusted",
           "exchange rates")
     } else {
@@ -328,7 +343,7 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
   # -- the closing cash is the balance sheet's
   bs <- now(.CF$bs_cash)
   if (!is.na(cash_end) && !is.na(bs)) {
-    if (agrees(cash_end, bs)) {
+    if (agrees(cash_end, bs, c(.CF$cash, .CF$bs_cash))) {
       add("cash vs balance", cash_end, bs, "agrees")
     } else {
       plus  <- vapply(.CF$cash_plus, now, numeric(1))
@@ -336,7 +351,8 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
       cand <- c(stats::setNames(plus, names(.CF$cash_plus)),
                 stats::setNames(-abs(minus), names(.CF$cash_minus)))
       cand <- cand[!is.na(cand) & cand != 0]
-      hit <- .first_closing_subset(cand, cash_end - bs, tol)
+      hit <- .first_closing_subset(cand, cash_end - bs,
+                                   room_of(c(.CF$cash, .CF$bs_cash)))
       if (is.null(hit)) {
         add("cash vs balance", cash_end, bs, "differs")
       } else {
@@ -361,11 +377,12 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
     part <- sum(.cf_direction(kids$value, kids$balance, out_pos))
     untagged[[nm]] <- tot - part
     add(paste0("untagged: ", nm), tot, part,
-        if (agrees(tot, part)) "complete" else "untagged remainder")
+        if (agrees(tot, part, c(.CF$sections[[nm]], kids$elementid))) "complete" else "untagged remainder")
   }
 
   # -- lines whose sign contradicts their element
-  contrary <- .contrary_lines(cf, sect, out_pos, tol)
+  least <- if (identical(tol, "decimals")) 1 else tol
+  contrary <- .contrary_lines(cf, sect, out_pos, least)
   for (j in seq_len(nrow(contrary)))
     add(paste0("sign: ", contrary$section[j]), contrary$value[j], NA_real_,
         "against its element", elementid = contrary$elementid[j])
@@ -436,7 +453,7 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
       all_financing = if (!is.na(non_owner)) non_owner - moved_all else NA_real_)
     readings <- readings[!is.na(readings)]
     gap <- readings[which.min(abs(readings))]
-    room <- max(tol, rel * max(abs(net), abs(moved)))
+    room <- max(least, rel * max(abs(net), abs(moved)))
     add("debt vs balance", net, net - gap,
         if (abs(gap) <= room) "agrees"
         # The one that matters: cash raised that the balance sheet does not
@@ -478,7 +495,7 @@ check_cashflow <- function(x, by = NULL, tol = 1, rel = 0.05) {
     if (is.na(v) || is.na(w) || (v == 0 && w == 0)) next
     v <- abs(v)
     w <- abs(w)
-    room <- max(tol, rel * max(v, w))
+    room <- max(least, rel * max(v, w))
     add(tie$check, v, w,
         if (abs(v - w) <= room) "agrees"
         else if (v > w) "cash flow larger" else "cash flow smaller")

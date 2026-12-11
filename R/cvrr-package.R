@@ -105,6 +105,3 @@
 #' @keywords internal
 "_PACKAGE"
 
-# The taxonomy tables are lazy-loaded package data, so R's checker sees them as
-# undeclared globals where the package's own code reads them.
-utils::globalVariables(c("cvrr_line", "cvrr_entry", "cvrr_default"))

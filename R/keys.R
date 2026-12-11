@@ -28,8 +28,9 @@
 .filing_names <- function(x) {
   if (!all(c("file", "elementid", "fact") %in% names(x)))
     return(stats::setNames(character(), character()))
-  h <- x[x$elementid %in% "NameOfReportingEntity" & !is.na(x$fact) &
-           nzchar(trimws(x$fact)), c("file", "fact")]
+  h <- x[x$elementid %in% "NameOfReportingEntity" & !is.na(x$fact),
+         c("file", "fact")]
+  h <- h[nzchar(trimws(h$fact)), , drop = FALSE]
   h <- h[!duplicated(h$file), , drop = FALSE]
   stats::setNames(trimws(h$fact), h$file)
 }
@@ -52,8 +53,9 @@
 # One row per company and year: `cvr`, `period_end`, `file`, and `n`, the
 # number of filings there were to choose from.
 .current_files <- function(x) {
-  f <- unique(x[c("cvr", "period_end", "file")])
-  f <- as.data.frame(f[!duplicated(f$file), , drop = FALSE])
+  # The first row of each filing. unique() over three columns of a million
+  # facts gives the same and took a tenth of the whole run.
+  f <- as.data.frame(x[!duplicated(x$file), c("cvr", "period_end", "file")])
   f$order <- seq_len(nrow(f))
   f$when <- as.Date(NA)
   if ("fact" %in% names(x)) {
@@ -122,7 +124,8 @@
 # because cli ties a bar to the frame that created it and the update happens
 # inside a loop's closure.
 .file_progress <- function(files, label) {
-  if (length(files) < 2L) return(NULL)
+  # Inside a portion the bar over the whole run is the one to watch.
+  if (length(files) < 2L || isTRUE(getOption("cvrr.in_portion"))) return(NULL)
   cli::cli_progress_bar(label, total = length(files), .envir = parent.frame())
 }
 

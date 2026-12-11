@@ -1,43 +1,6 @@
 # The whole way, from XBRL files on disk written against the packaged
 # taxonomy.
 
-REF <- paste0("http://archprod.service.eogs.dk/taxonomy/20231001/",
-              "entryDanishGAAPBalanceSheetAccountFormIncomeStatementByNature",
-              "IncludingManagementsReviewStatisticsAndTax20231001.xsd")
-
-write_filing <- function(path, cvr, year = 2023, equity = 400, profit = 430,
-                         approved = paste0(year + 1, "-05-01"), assets = 1000) {
-  text <- function(el, v) sprintf('<gsd:%s contextRef="y">%s</gsd:%s>', el, v, el)
-  num <- function(el, v, ctx) sprintf(
-    '<fsa:%s contextRef="%s" unitRef="DKK" decimals="0">%s</fsa:%s>', el, ctx, v, el)
-  writeLines(c(
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"',
-    ' xmlns:link="http://www.xbrl.org/2003/linkbase"',
-    ' xmlns:xlink="http://www.w3.org/1999/xlink"',
-    ' xmlns:iso4217="http://www.xbrl.org/2003/iso4217"',
-    ' xmlns:gsd="http://xbrl.dcca.dk/gsd" xmlns:fsa="http://xbrl.dcca.dk/fsa">',
-    sprintf('<link:schemaRef xlink:type="simple" xlink:href="%s"/>', REF),
-    sprintf('<xbrli:context id="y"><xbrli:period><xbrli:startDate>%d-01-01</xbrli:startDate><xbrli:endDate>%d-12-31</xbrli:endDate></xbrli:period></xbrli:context>', year, year),
-    sprintf('<xbrli:context id="i"><xbrli:period><xbrli:instant>%d-12-31</xbrli:instant></xbrli:period></xbrli:context>', year),
-    '<xbrli:unit id="DKK"><xbrli:measure>iso4217:DKK</xbrli:measure></xbrli:unit>',
-    text("IdentificationNumberCvrOfReportingEntity", cvr),
-    text("NameOfReportingEntity", paste("Selskab", cvr)),
-    text("ReportingPeriodStartDate", paste0(year, "-01-01")),
-    text("ReportingPeriodEndDate", paste0(year, "-12-31")),
-    text("DateOfGeneralMeeting", approved),
-    num("GrossProfitLoss", 800, "y"),
-    num("EmployeeBenefitsExpense", 300, "y"),
-    num("ProfitLossFromOrdinaryOperatingActivities", 500, "y"),
-    num("OtherFinanceExpenses", 20, "y"),
-    num("ProfitLossFromOrdinaryActivitiesBeforeTax", 480, "y"),
-    num("TaxExpense", 50, "y"),
-    num("ProfitLoss", profit, "y"),
-    num("Assets", assets, "i"), num("LiabilitiesAndEquity", 1000, "i"),
-    num("Equity", equity, "i"), num("Provisions", 100, "i"),
-    num("ShorttermLiabilitiesOtherThanProvisions", 900 - equity, "i"),
-    "</xbrli:xbrl>"), path)
-}
 folder <- function(env = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = env)
   write_filing(file.path(dir, "11111111_2022-12-31.xml"), "11111111", 2022)
@@ -52,7 +15,7 @@ test_that("a folder becomes one object with every table", {
   expect_s3_class(d, "cvrr_reports")
   expect_named(d, c("panel", "company", "location", "audit", "checks",
                     "income_statement", "balance", "cash_flow", "movements",
-                    "prose", "findings", "corrections", "left_out", "facts"))
+                    "prose", "subtotals", "findings", "corrections", "left_out", "facts"))
   expect_equal(nrow(d$panel), 3)
   expect_equal(d$panel$equity_ratio, c(0.4, 0.5, 0.3))
   expect_true("n_factors" %in% names(d$panel))

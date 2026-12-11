@@ -119,15 +119,18 @@ xbrl_fill <- function(x, taxonomy = NULL, statement = c("BalanceSheetAccountForm
   if (!is.null(statement)) d <- d[d$statement %in% statement, , drop = FALSE]
   if (nrow(d) == 0) return(tibble::as_tibble(x))
 
-  key   <- do.call(paste, c(d[c(by, "statement")], sep = "\r"))
+  key   <- .row_key(d[c(by, "statement")], sep = "\r")
   keys  <- unique(key)
   refs  <- d$schemaref[match(keys, key)]
+  # Split once: compared with the key on every pass, a corpus is scanned as
+  # many times as it has statements.
+  at    <- split(seq_along(key), factor(key, levels = keys))
   cache <- new.env(parent = emptyenv())
 
   rows <- lapply(seq_along(keys), function(i) {
     ref <- refs[i]
     if (is.na(ref)) return(NULL)
-    g <- d[key == keys[i], , drop = FALSE]
+    g <- d[at[[i]], , drop = FALSE]
     if (is.null(cache[[ref]])) {
       st0 <- .structure_for(ref, taxonomy)
       if (is.null(st0)) return(NULL)

@@ -186,7 +186,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 
   keep <- c("file", "cvr", "period_start", "period_end", "prev_end",
             "elementid", "value", "instant", "enddate", "dimensions",
-            "explicit_member", "unit", "basis")
+            "explicit_member", "unit", "basis", "decimals")
   d <- x[intersect(keep, names(x))]
   d <- d[!is.na(d$value) & d$elementid %in% map$elementid, , drop = FALSE]
 
@@ -430,6 +430,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
                category = m$category, class = h$class, layer = m$layer,
                item = m$item, label = .movement_label(m$layer, m$item),
                elementid = h$elementid, value = h$value,
+               decimals = if (is.null(h$decimals)) NA_character_ else h$decimals,
                currency = currency, stringsAsFactors = FALSE)
   })
   rows <- rows[!vapply(rows, is.null, logical(1))]
@@ -616,6 +617,11 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 
     target <- close - open
     fits <- .sign_fits(g$value[real], target, tol)
+    # Then within the rounding the filing states. Only then: an exact reading
+    # is the better one, and with more room more than one may fit.
+    if (!length(fits))
+      fits <- .sign_fits(g$value[real], target,
+                         max(tol, .room("decimals", g$decimals, g$value)))
 
     d$reconciled[i] <- length(fits) > 0
     d$sign[i[nil]] <- 1
@@ -693,6 +699,15 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
     if (length(v) == 1 && !is.na(v)) v else NA_real_
   }
 
+  # Every class was rounded on its own, so a sum of them may miss the line.
+  room <- function(cats) {
+    i <- which(d$category %in% cats & d$layer %in% "carrying" &
+                 d$item %in% "closing" & !is.na(d$class))
+    j <- match(unlist(line[cats]), facts$elementid)
+    max(tol, .room("decimals", c(d$decimals[i], facts$decimals[j]),
+                   c(d$value[i], facts$value[j])))
+  }
+
   # The note's own total: the class rows summed. Only a class-broken note says
   # anything here -- where the filer tagged one undimensioned figure, that
   # figure *is* the balance sheet line, and comparing them would be a tautology
@@ -707,7 +722,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
     bs <- bs_of(line[[cat]])
     nt <- note_of(cat)
     if (is.na(bs) || is.na(nt)) next
-    d$covers_balance[d$category == cat] <- abs(nt - bs) <= tol
+    d$covers_balance[d$category == cat] <- abs(nt - bs) <= room(cat)
   }
 
   # And the two notes together against the whole of fixed assets. A note can
@@ -727,7 +742,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   # check fails, which is the point.
   if (any(!is.na(bs)) && any(!is.na(nt))) {
     z <- function(v) sum(ifelse(is.na(v), 0, v))
-    d$covers_fixed_assets <- abs(z(nt) - z(bs)) <= tol
+    d$covers_fixed_assets <- abs(z(nt) - z(bs)) <= room(names(line))
   }
   d
 }
@@ -756,8 +771,14 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   open <- which(d$item %in% "opening")
   hit <- match(k(d[open, , drop = FALSE], d$prev_end[open]),
                k(close, close$period_end))
+  # The comparative is often in thousands beside a year given to the krone.
+  room <- vapply(seq_along(open), function(i) {
+    if (is.na(hit[i])) return(tol)
+    max(tol, .room("decimals", c(d$decimals[open[i]], close$decimals[hit[i]]),
+                   c(d$value[open[i]], close$value[hit[i]])))
+  }, numeric(1))
   d$continuous[open] <- ifelse(is.na(hit), NA,
-                               abs(d$value[open] - close$value[hit]) <= tol)
+                               abs(d$value[open] - close$value[hit]) <= room)
 
   # The verdict belongs to the block, not to the one row the comparison was
   # made on. `reconciled` and the two coverage columns are already set on every
@@ -766,7 +787,7 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   blk <- paste(d$file, d$category, d$class, d$layer, sep = "\r")
   v <- tapply(d$continuous, blk,
               function(z) if (all(is.na(z))) NA else all(z, na.rm = TRUE))
-  d$continuous <- unname(v[blk])
+  d$continuous <- as.vector(v[blk])
   d
 }
 

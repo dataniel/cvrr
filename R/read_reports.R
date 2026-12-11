@@ -38,15 +38,34 @@
 #' the rest of the report does not matter. [xbrl_accounts()] explains each
 #' check. The auditor's opinion is not one of them; it is in `findings`.
 #'
+#' Whether the statements agree with each other is a separate question, and
+#' not part of `all_passed`: `equity_explained`, `depreciation_matches_note`
+#' and `subtotals_add_up` in the panel, each with the amount it is off by.
+#'
+#' To add up an income statement, sum `contribution` and not `value`: there
+#' costs are negative and subtotals 0.
+#'
 #' What is not in the data is in `left_out`, with the reason: a file that
 #' could not be read, a report replaced by a later one, and, where the folder
 #' was filled by [fetch_reports()], a report that was found but exists only as
 #' PDF or XHTML, or was not downloaded.
 #'
 #' @section Save the result:
-#' A handful of filings takes seconds; 4,304 of them took twelve minutes. Keep
+#' A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
 #' the object with `saveRDS(d, "reports.rds")` and read it back with
 #' [readRDS()] instead of checking the same folder again.
+#'
+#' @section Many reports:
+#' `cores = 1` runs everything in your own session and needs nothing installed.
+#' With more, the reports are shared out between that many R processes, which
+#' needs the package mirai. The result is the same. The 4,304 filings took
+#' six and a half minutes with one and under two minutes with eight. Reading the files is
+#' quick; it is the checks that gain.
+#'
+#' Each process holds its own share of the figures, so leave a core or two for
+#' everything else, and use fewer where memory is short. On a computer where
+#' new processes are blocked, stay with `cores = 1`. Below a few hundred reports
+#' there is little to gain.
 #'
 #' @param path A folder, with its subfolders, or XBRL files.
 #' @param register Optional register from [cvr_register()]. Its columns are
@@ -59,6 +78,8 @@
 #'   the register gives it, and otherwise `"class"`, the accounting class.
 #' @param taxonomy As in [read_xbrl()]: a taxonomy from [read_taxonomy()] for
 #'   filings newer than those the package knows.
+#' @param cores How many R processes to share the work between. `1`, the
+#'   default, uses only this session. See the section on many reports.
 #'
 #' @return A list of tibbles of class `cvrr_reports`:
 #'
@@ -66,6 +87,11 @@
 #'     the checks.
 #'   * `company`, `location`, `audit`, `checks`, `income_statement`,
 #'     `balance`, `cash_flow`, `movements`, `prose`: as in [xbrl_accounts()].
+#'   * `subtotals`: the subtotals in the balance sheet that are not the sum of
+#'     the lines below them, with the `residual`. `"over-specified"` is more
+#'     below than the subtotal holds, `"conflicting duplicates"` a line stated
+#'     with two amounts, and `"unspecified remainder"` a detail the filing left
+#'     out, which is no error.
 #'   * `findings`: what does not hold together, the most serious first, as in
 #'     [xbrl_screen()].
 #'   * `corrections`: every figure changed, with `value_tagged` as filed and
@@ -88,6 +114,9 @@
 #' year <- format(d$income_statement$period_end, "%Y")
 #' d$income_statement[year %in% 2022:2024 & d$income_statement$all_passed %in% TRUE, ]
 #'
+#' # A large folder, shared between eight processes
+#' d <- read_reports("materiale", cores = 8)
+#'
 #' # With the register, and compared within the industry
 #' d <- read_reports("materiale", register = cvr_register("register.rds"))
 #'
@@ -102,8 +131,9 @@
 #' @export
 read_reports <- function(path, register = NULL,
                          basis = c("parent", "consolidated"), group = NULL,
-                         taxonomy = TRUE) {
+                         taxonomy = TRUE, cores = 1) {
   basis <- match.arg(basis)
+  cores <- .check_cores(cores)
   if (isFALSE(taxonomy))
     cli::cli_abort(c("{.fn read_reports} needs the taxonomy to check the filings.",
                      "i" = "{.fn read_xbrl} reads them without it."))
@@ -112,15 +142,16 @@ read_reports <- function(path, register = NULL,
     .need_lifespans(register)
   }
 
-  x <- read_xbrl(path, taxonomy = taxonomy)
+  x <- read_xbrl(path, taxonomy = taxonomy, cores = cores)
   left_out <- .left_out(x, path)
   x <- x[!x$file %in% .superseded_files(x), , drop = FALSE]
 
   n <- length(unique(x$file))
-  cli::cli_alert_info("Checking {n} filing{?s}.")
-  v <- suppressMessages(xbrl_validate(x))
-  a <- suppressMessages(xbrl_accounts(v, basis = basis))
-  findings <- suppressMessages(xbrl_screen(v))
+  checked <- .check_reports(x, basis, cores)
+  v <- checked$facts
+  a <- checked$accounts
+  findings <- checked$findings
+  if (n > 1) cli::cli_progress_message("Building the panel")
   p <- suppressMessages(xbrl_panel(v, basis = basis))
   if (!is.null(register)) p <- cvr_register_join(p, register)
   group <- group %||%
@@ -130,7 +161,7 @@ read_reports <- function(path, register = NULL,
   # The overall verdict on every table that holds figures, so that "only the
   # reports that passed" is one filter wherever it is asked.
   i <- match(p$file, a$checks$file)
-  for (col in c("has_cash_flow", "all_passed", "failed_checks"))
+  for (col in c("has_cash_flow", "all_passed", "failed_checks", .CROSS_CHECKS))
     p[[col]] <- a$checks[[col]][i]
   p <- .key_first(p)
   for (t in c("income_statement", "balance", "cash_flow", "movements")) {
@@ -143,12 +174,14 @@ read_reports <- function(path, register = NULL,
     log[log$action %in% c("corrected comparative", "flipped sign"), ])
 
   out <- c(list(panel = p), unclass(a),
-           list(findings = findings, corrections = corrections,
+           list(subtotals = .open_subtotals(attr(v, "validated")$statement, basis, a$checks),
+                findings = findings, corrections = corrections,
                 left_out = left_out, facts = v))
   attr(out, "filings") <- n
   attr(out, "years") <- attr(a, "years")
   class(out) <- c("cvrr_reports", "cvrr_accounts", "list")
 
+  if (n > 1) cli::cli_progress_done()
   serious <- sum(findings$severity == "high")
   passed <- sum(a$checks$all_passed %in% TRUE)
   cli::cli_alert_success(
@@ -157,6 +190,87 @@ read_reports <- function(path, register = NULL,
     cli::cli_alert_warning(
       "{nrow(left_out)} report{?s} or file{?s} not in the data; {.field left_out} says why.")
   out
+}
+
+# xbrl_validate(), xbrl_accounts() and xbrl_screen() over all the filings, a
+# portion at a time, as if they had been run on the whole.
+.check_reports <- function(x, basis, cores) {
+  # On the whole first: it is quick, and every portion needs the result.
+  x <- suppressMessages(xbrl_standardise(x))
+  log <- attr(x, "standardisation")
+
+  # A company's years stay together. Last year's closing balance is checked
+  # against this year's opening one, and that needs both.
+  f <- x[!duplicated(x$file), c("file", "cvr")]
+  f <- f[order(f$cvr, f$file), ]
+  part <- .portions(ifelse(is.na(f$cvr), f$file, f$cvr), about = 25)
+  rows <- split(seq_len(nrow(x)), part[match(x$file, f$file)])
+  facts <- x
+  attr(facts, "standardisation") <- NULL
+  got <- .run_portions(
+    tabulate(part), function(i) {
+      d <- facts[rows[[i]], , drop = FALSE]
+      attr(d, "standardisation") <- log[log$file %in% d$file, , drop = FALSE]
+      d
+    },
+    .check_portion, basis = basis, label = "Checking reports", cores = cores)
+
+  order_by <- sort(f$file)
+  bind <- function(tables) {
+    d <- tibble::as_tibble(data.table::rbindlist(tables, fill = TRUE))
+    if (nrow(d) && "file" %in% names(d)) d <- d[order(match(d$file, order_by)), ]
+    d
+  }
+  take <- function(...) lapply(got, function(g) Reduce(`[[`, c(...), g))
+
+  work <- list()
+  for (t in c("company", "statement", "cascade", "cashflow"))
+    work[[t]] <- bind(take("work", t))
+  attr(work$cascade, "signs") <- as.data.frame(
+    data.table::rbindlist(lapply(take("work", "cascade"), attr, "signs"), fill = TRUE))
+  lines <- got[[1]]$work$lines
+  for (b in names(lines)) for (s in names(lines[[b]]))
+    lines[[b]][[s]] <- bind(take("work", "lines", b, s))
+  work$lines <- lines
+  work$fingerprint <- .fingerprint(x)
+  attr(x, "validated") <- work
+  class(x) <- unique(c("cvrr_validated", class(x)))
+
+  tables <- names(got[[1]]$accounts)
+  accounts <- lapply(stats::setNames(tables, tables), function(t)
+    .key_first(bind(take("accounts", t))))
+  ends <- x$period_end[!is.na(x$period_end)]
+  attr(accounts, "failed") <- attr(x, "failed")
+  attr(accounts, "filings") <- nrow(f)
+  attr(accounts, "years") <- if (length(ends)) range(ends)
+
+  list(facts = x, accounts = accounts,
+       findings = .bind_findings(take("findings"), nrow(f), log, work))
+}
+
+.check_portion <- function(x, basis) {
+  v <- xbrl_validate(x)
+  a <- xbrl_accounts(v, basis = basis)
+  s <- xbrl_screen(v)
+  attr(s, "checks") <- attr(s, "technical") <- NULL
+  work <- attr(v, "validated")
+  work$fingerprint <- NULL
+  list(work = work, accounts = unclass(a), findings = s)
+}
+
+# The findings of every portion as xbrl_screen() would have ordered them.
+.bind_findings <- function(tables, n, log, work) {
+  some <- vapply(tables, nrow, integer(1)) > 0
+  d <- if (any(some)) data.table::rbindlist(lapply(tables[some], as.data.frame), fill = TRUE)
+    else as.data.frame(tables[[1]])
+  d <- tibble::as_tibble(d)
+  d <- d[order(match(d$severity, c("high", "medium", "low")),
+               -ifelse(is.na(d$share), 0, d$share)), ]
+  attr(d, "screened") <- n
+  attr(d, "technical") <- log
+  attr(d, "checks") <- work[c("company", "statement", "cascade", "cashflow")]
+  class(d) <- c("cvrr_screen", class(d))
+  d
 }
 
 # What was there, or was found by the search, and is not in the data.

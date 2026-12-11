@@ -164,10 +164,14 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   # Steps are derived per declared taxonomy, not once: a single accounting year
   # of filings routinely spans several versions, and each states its own
   # hierarchy.
-  key  <- do.call(paste, c(d[c(by, "statement")], sep = "|"))
+  key  <- .row_key(d[c(by, "statement")], sep = "|")
   keys <- unique(key)
   refs <- d$schemaref[match(keys, key)]
   cache <- new.env(parent = emptyenv())
+
+  # Split once: compared with the key on every pass, a corpus is scanned as
+  # many times as it has statements.
+  at <- split(seq_along(key), factor(key, levels = keys))
 
   rows <- lapply(seq_along(keys), function(i) {
     ref <- refs[i]
@@ -182,7 +186,7 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
       cache[[ref]] <- .cascade_steps(st)
     }
     if (length(cache[[ref]]) == 0) return(NULL)
-    g <- d[key == keys[i], , drop = FALSE]
+    g <- d[at[[i]], , drop = FALSE]
     out <- .cascade_one(g, cache[[ref]], by, max_zeros, tol, FALSE)
     if (!retry) return(out)
 
@@ -229,7 +233,12 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
     }
     out
   })
-  tibble::as_tibble(data.table::rbindlist(rows, fill = TRUE))
+  out <- tibble::as_tibble(data.table::rbindlist(rows, fill = TRUE))
+  # For .contributions(): the checks are all a caller asks for, so the signs
+  # ride along rather than change the shape of the result.
+  attr(out, "signs") <- as.data.frame(
+    data.table::rbindlist(lapply(rows, attr, "signs"), fill = TRUE))
+  out
 }
 
 # How far apart two figures may be and still be the same figure, given what the
@@ -246,6 +255,30 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   n[is.na(n)] <- 0                     # unstated: assume the unit itself
   half <- ifelse(is.infinite(n), 0, 0.5 * 10^(-n))
   max(sum(half), floor)
+}
+
+# How far apart figures stated as `value` at `dec` may be. `tol` is a number,
+# taken as it is, or "decimals" for what the filing's own precision allows.
+#
+# A figure counts as rounded only where it looks it. Many small filings state
+# `decimals="-3"` beside amounts given to the krone, and those have to add up
+# to the krone whatever the attribute says.
+.room <- function(tol, dec, value, floor = 1) {
+  if (!identical(tol, "decimals")) return(tol)
+  if (length(dec) != length(value)) return(floor)
+  n <- suppressWarnings(as.numeric(dec))
+  exact <- !is.na(n) & n < 0 & !is.na(value) & abs(value) %% 10^(-n) > 1e-6
+  dec[exact] <- "0"
+  .decimals_tolerance(dec, floor = floor)
+}
+
+.check_tol <- function(tol, call = parent.frame()) {
+  if (identical(tol, "decimals") ||
+      (is.numeric(tol) && length(tol) == 1 && !is.na(tol) && tol >= 0))
+    return(invisible(tol))
+  cli::cli_abort(
+    "{.arg tol} must be {.val decimals} or a single number, not {.obj_type_friendly {tol}}.",
+    call = call)
 }
 
 # The cascade, read off the presentation hierarchy.
@@ -303,6 +336,19 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
   pending <- character()
   # The first step with a reported target: the filing's entry concept.
   first_step <- TRUE
+  # The sign each line was given on the way, which is the statement read as a
+  # sum: where it starts, and what is added and subtracted from there.
+  used <- list()
+  room <- 0
+  use <- function(elementid, sign) if (length(elementid))
+    used[[length(used) + 1L]] <<- data.frame(elementid = elementid, sign = sign,
+                                             stringsAsFactors = FALSE)
+
+  # A figure taken as given is where the sum begins, whatever came before it.
+  start_at <- function(elementid) {
+    used <<- list()
+    use(elementid, 1L)
+  }
 
   rows <- lapply(steps, function(st) {
     reported_targets <- intersect(st$targets, d$elementid)
@@ -375,6 +421,9 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
       status <- if (length(carried) == 0) "given"
                 else if (abs(unname(carried[1]) - total) <= step_tol) "unchanged"
                 else "unexplained"
+      if (status == "given") start_at(target)
+      if (status == "unexplained") use(target, NA_integer_)
+      room <<- room + step_tol
       carried <<- stats::setNames(total, target)
       return(data.frame(step = st$name, target = target, n_items = 0L,
                         status = status, stringsAsFactors = FALSE))
@@ -399,6 +448,7 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
                                            max_zeros = max_zeros, tol = step_tol))
       if (!identical(trial$status[1], "unique")) {
         pending <<- c(pending, inputs$elementid)
+        start_at(target)
         carried <<- stats::setNames(total, target)
         first_step <<- FALSE
         return(data.frame(step = st$name, target = target, n_items = 0L,
@@ -458,13 +508,31 @@ check_cascade <- function(x, taxonomy = NULL, statement = "income", by = NULL,
       spare <- res$label[!is.na(res$sign) & res$sign == 0L]
       pending <<- c(pending, intersect(spare, inputs$elementid))
     }
+    i <- res$label %in% inputs$elementid
+    # The step may reach its subtotal from the lines alone, past the figure
+    # carried in: revenue and costs given beside a gross result that is
+    # something else. Then the sum is those lines, and starts here.
+    if (length(carried) && res$sign[match(names(carried), res$label)] %in% 0L)
+      used <<- list()
+    use(res$label[i], res$sign[i])
+    room <<- room + step_tol
     carried <<- stats::setNames(total, target)
     data.frame(step = st$name, target = target, n_items = nrow(items) - 1L,
                status = res$status[1], stringsAsFactors = FALSE)
   })
 
   out <- do.call(rbind, rows)
-  cbind(d[1, by, drop = FALSE], out, entry = entry, row.names = NULL)
+  out <- cbind(d[1, by, drop = FALSE], out, entry = entry, row.names = NULL)
+  if (length(used)) {
+    s <- do.call(rbind, used)
+    # A line left out of one step and used in the next counts where it was used.
+    s <- s[!(s$sign %in% 0L), , drop = FALSE]
+    if (nrow(s))
+      attr(out, "signs") <- cbind(d[1, by, drop = FALSE], statement = d$statement[1],
+                                  s, total = unname(carried[1]), room = max(room, 1),
+                                  row.names = NULL)
+  }
+  out
 }
 
 # Within a set of reported lines, the ones with no reported line above them:

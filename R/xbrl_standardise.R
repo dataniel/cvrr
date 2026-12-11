@@ -136,23 +136,37 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
   # filing's comparative was taken for its own figure and the wrong one moved.
   own <- line & !is.na(x$period_end) & !is.na(x$period) &
     x$period == x$period_end
-  own_key <- paste(x$cvr, x$period_end, x$elementid, x$basis)[own]
   # A report filed twice: the later one is the company's for that year.
   files <- .current_files(x)
   file_of <- function(cvr, end)
     files$file[match(paste(cvr, end), paste(files$cvr, files$period_end))]
 
+  # Where each figure in doubt stands in its later filing. Looked up in that
+  # filing's own rows: asked of the whole table, once per figure, this was more
+  # than half of a run over 4,304 filings.
+  later_file <- file_of(sc$cvr, sc$opened_in)
+  mine <- which(line & x$file %in% later_file)
+  mine <- split(mine, x$file[mine])
+  found <- lapply(seq_len(nrow(sc)), function(i) {
+    j <- if (is.na(later_file[i])) integer() else mine[[later_file[i]]]
+    j <- j[x$elementid[j] == sc$elementid[i]]
+    when <- intersect(c("startdate", "enddate", "instant"), names(x))
+    j[.period_rows(x[j, when, drop = FALSE], sc$period[i])]
+  })
+  # The basis of the figure in the later filing: the comparison is only of
+  # undimensioned lines, and a filing states its parent and its group apart.
+  bases <- vapply(found, function(j)
+    if (length(j)) x$basis[j[1]] else NA_character_, character(1))
+  own <- which(own & x$elementid %in% sc$elementid)
+  thirds <- own[match(paste(sc$cvr, sc$opened_in, sc$elementid, bases),
+                      paste(x$cvr, x$period_end, x$elementid, x$basis)[own])]
+
   log_rows <- vector("list", nrow(sc))
   for (i in seq_len(nrow(sc))) {
     r <- sc[i, ]
-    later <- file_of(r$cvr, r$opened_in)
-    when <- .period_rows(x, r$period)
-    # The basis of the figure in the later filing: the comparison is only of
-    # undimensioned lines, and a filing states its parent and its group apart.
-    in_later <- which(line & x$file %in% later & x$elementid == r$elementid & when)
-    basis <- if (length(in_later)) x$basis[in_later[1]] else NA_character_
-    third <- x$value[own][match(paste(r$cvr, r$opened_in, r$elementid, basis),
-                                own_key)]
+    later <- later_file[i]
+    basis <- bases[i]
+    third <- x$value[thirds[i]]
     same <- function(a, b) !is.na(a) && !is.na(b) && a != 0 && b != 0 &&
       abs(log10(abs(a / b))) < 1.5
     # Only the case the later filing proves against itself: its own two
@@ -165,8 +179,7 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
               else "undecided"
     if (action == "corrected comparative") {
       f <- .thousands(r$closing / r$opening)
-      rows <- which(line & x$file %in% later & x$elementid == r$elementid &
-                      x$basis %in% basis & when)
+      rows <- found[[i]][x$basis[found[[i]]] %in% basis]
     } else {
       f <- NA_real_
       rows <- integer()
@@ -289,9 +302,9 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
   if (grepl(" ", period, fixed = TRUE)) {
     p <- strsplit(period, " ", fixed = TRUE)[[1]]
     !is.na(x$startdate) & !is.na(x$enddate) &
-      as.character(x$startdate) == p[1] & as.character(x$enddate) == p[2]
+      x$startdate == .as_date(p[1]) & x$enddate == .as_date(p[2])
   } else {
-    !is.na(x$instant) & as.character(x$instant) == period
+    !is.na(x$instant) & x$instant == .as_date(period)
   }
 }
 

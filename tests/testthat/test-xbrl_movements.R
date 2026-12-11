@@ -419,3 +419,18 @@ test_that("one row per class, per line", {
   k <- paste(m$category, m$class, m$layer, m$item)
   expect_false(any(duplicated(k)))
 })
+
+test_that("a note in thousands may miss by its rounding, one in kroner may not", {
+  x <- filing(
+    at("PropertyPlantAndEquipmentGross", PREV, 1000000),
+    over("AdditionsToPropertyPlantAndEquipment", 300000),
+    at("PropertyPlantAndEquipmentGross", END, 1301000))
+  x$decimals <- "-3"
+  expect_true(all(xbrl_movements(x, fill = FALSE)$reconciled))
+  x$decimals <- "0"
+  expect_false(any(xbrl_movements(x, fill = FALSE)$reconciled))
+  # Said to be in thousands, but given to the krone.
+  x$decimals <- "-3"
+  x$value <- c(1000001, 300002, 1301103)
+  expect_false(any(xbrl_movements(x, fill = FALSE)$reconciled))
+})

@@ -85,7 +85,7 @@
 #' @family taxonomy
 #'
 #' @importFrom cli cli_abort cli_warn cli_alert_success cli_progress_bar
-#' @importFrom cli cli_progress_update cli_progress_done cli_progress_step
+#' @importFrom cli cli_progress_update cli_progress_done cli_progress_message
 #' @importFrom data.table rbindlist
 #' @importFrom tibble as_tibble
 #' @export
@@ -136,7 +136,16 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
     # all.x keeps the facts the taxonomy places in no statement. They are what
     # xbrl_company() reads, and re-reading every filing to get them back would
     # cost more than the rows do.
-    merge(d, st, by = c("namespace", "elementid"), all.x = TRUE)
+    #
+    # Back in the filing's own order afterwards. merge() leaves the order of
+    # rows with the same key open, and where a filing states one line with two
+    # amounts the checks take the first: which one that was then depended on
+    # which other filings were read with it.
+    d$.row <- seq_len(nrow(d))
+    m <- merge(d, st, by = c("namespace", "elementid"), all.x = TRUE)
+    m <- m[order(m$.row, m$statement, m$code), , drop = FALSE]
+    m$.row <- NULL
+    m
   })
   if (length(unknown))
     cli::cli_warn(c(
@@ -152,7 +161,7 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
   # touches every dimensioned fact -- so the summary comes after it, not
   # before. A line that says "done" while a second of work remains is the
   # whole complaint.
-  if (!is.null(pb)) cli::cli_progress_step("Placing the facts")
+  if (!is.null(pb)) cli::cli_progress_message("Placing the facts in the statements")
 
   out <- .add_basis(out, .defaults_for(refs[1], taxonomy))
   out$is_line <- .is_statement_line(out$dimensions)

@@ -160,7 +160,9 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
   keep <- c("file", "cvr", "period_start", "period_end", "elementid", "fact",
             "decimals", "enddate", "instant", "unit", "basis", "value")
   d <- x[intersect(keep, names(x))]
-  d <- d[!is.na(d$fact) & trimws(d$fact) != "", , drop = FALSE]
+  # Trimmed here, once: every one of the fields below used to do it again.
+  d$fact <- trimws(d$fact)
+  d <- d[!is.na(d$fact) & d$fact != "", , drop = FALSE]
   # Once each. add_taxonomy() repeats a fact for every statement it is placed
   # in, and with only these columns kept the copies are identical rows; every
   # field below scanned all of them.
@@ -368,23 +370,20 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
 #
 # `collapse` is for the fields that are genuinely several -- a board has more
 # than one member -- and joins them rather than silently taking the first.
+# The text is trimmed and never blank: xbrl_company() sees to both.
 .company_fact <- function(x, els, end, collapse = NULL, idx = NULL) {
   # Rows by index, and the columns as vectors. Subsetting the filing as a data
   # frame for each of some fifty fields was half of what reading a company
   # cost. Sorted, so that the first answer is the first row, as it was.
   i <- if (is.null(idx)) which(x$elementid %in% els)
        else sort(unlist(idx[intersect(els, names(idx))], use.names = FALSE))
-  if (length(i)) {
-    f <- x$fact[i]
-    i <- i[!is.na(f) & trimws(f) != ""]
-  }
   if (length(i) == 0) return(NA_character_)
 
   if (!is.na(end)) {
     cur <- i[x$enddate[i] %in% end | x$instant[i] %in% end]
     if (length(cur) > 0) i <- cur
   }
-  v <- trimws(x$fact[i])
+  v <- x$fact[i]
   # The same fact tagged against several contexts is one answer, not several.
   v <- unique(v)
   if (is.null(collapse)) v[1] else paste(v, collapse = collapse)
@@ -462,7 +461,7 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
   checks   = c("income_reconciled", "balance_reconciled",
                "cashflow_reconciled", "cashflow_debt_backed",
                "movements_reconciled", "movements_cover", "has_cash_flow",
-               "all_passed", "failed_checks"))
+               "all_passed", "failed_checks", .CROSS_CHECKS))
 
 # Elements whose presence says the company is part of a group.
 .GROUP_ELEMENTS <- c(
