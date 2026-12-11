@@ -164,7 +164,8 @@ the question is asked:
   says what is tried before a block is said not to.
 
 - `movements_cover` – the notes together account for the fixed assets
-  the balance sheet carries.
+  the balance sheet carries, if need be with classes the note leaves out
+  taken from the balance sheet. `movements_missing` then names them.
 
 They are six columns because a filing can pass any of them and fail the
 rest: a balance sheet that closes says nothing about whether the income
@@ -185,9 +186,13 @@ Four more sum them up:
   it to set one aside: `movements_cover` alone means an incomplete note,
   not a wrong figure.
 
-- `movements_missing` – where `movements_cover` is `FALSE`, the classes
-  the balance sheet has and the note does not, such as `"Ships"`.
-  Investment added up from the note is then short of those.
+- `movements_missing` – the classes the balance sheet has and the note
+  does not, such as `"Ships"`. Where `movements_cover` is `TRUE` they
+  are in `movements` with figures from the rest of the report, which
+  [`xbrl_movements()`](https://dataniel.github.io/cvrr/reference/xbrl_movements.md)
+  describes, and `is.na(movements_missing)` keeps the notes that are
+  whole as filed. Where it is `FALSE` they do not account for the
+  difference.
 
 - `has_cash_flow` – whether the filing has a cash flow statement, which
   tells an `NA` in `cashflow_reconciled` for want of a statement from
@@ -245,8 +250,8 @@ negative, and 0 for subtotals and for lines that only itemise another.
 So `sum(contribution)` over a filing is its result for the year. The
 signs are the ones
 [`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)
-found to make the statement add up. Where it found none, the column is
-`NA` for the whole filing.
+found to make the statement add up. Where it found none, or found some
+of the costs only in the notes, the column is `NA` for the whole filing.
 
 ## As tagged, or put right
 

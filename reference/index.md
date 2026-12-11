@@ -101,6 +101,13 @@
 - [`xbrl_note_tables()`](https://dataniel.github.io/cvrr/reference/xbrl_note_tables.md)
   : Read the tables inside a filing's text notes
 
+## Read the printed report
+
+- [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md)
+  : The fixed asset note of a printed report
+- [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
+  : The tables of a printed report
+
 ## Does it add up?
 
 - [`xbrl_screen()`](https://dataniel.github.io/cvrr/reference/xbrl_screen.md)

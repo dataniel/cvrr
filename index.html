@@ -90,7 +90,7 @@
 <span></span>
 <span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">period_end</span>, <span class="st">"%Y"</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">2022</span><span class="op">:</span><span class="fl">2024</span>, <span class="va">all_passed</span><span class="op">)</span></span></code></pre></div>
-<p><code>d$balance</code> and <code>d$cash_flow</code> work the same way. <code>all_passed</code> is <code>TRUE</code> for a report that passed every check, <code>FALSE</code> for one that failed any, named in <code>failed_checks</code> in <code>d$panel</code>, and <code>NA</code> where a statement could not be checked. The commonest failure is a fixed asset note that leaves a class out, named in <code>movements_missing</code>. A report without a cash flow statement, as most small companies’ are, passes on what it has: it has no rows in <code>d$cash_flow</code>, and <code>has_cash_flow</code> is <code>FALSE</code>. <code>reconciled</code> is the narrower question, whether that one statement adds up.</p>
+<p><code>d$balance</code> and <code>d$cash_flow</code> work the same way. <code>all_passed</code> is <code>TRUE</code> for a report that passed every check, <code>FALSE</code> for one that failed any, named in <code>failed_checks</code> in <code>d$panel</code>, and <code>NA</code> where a statement could not be checked. A fixed asset note that leaves a class out, such as ships, is completed from the rest of the report, and <code>movements_missing</code> names the class. A report without a cash flow statement, as most small companies’ are, passes on what it has: it has no rows in <code>d$cash_flow</code>, and <code>has_cash_flow</code> is <code>FALSE</code>. <code>reconciled</code> is the narrower question, whether that one statement adds up.</p>
 <p><code>value</code> is the figure as the filer wrote it, with costs mostly positive. <code>contribution</code> has the sign it has in the result, and 0 for subtotals, so a statement can simply be summed:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span> <span class="op">|&gt;</span></span>
@@ -210,7 +210,7 @@
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_screen.html">xbrl_screen</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span><span class="va">s</span><span class="op">[</span><span class="va">s</span><span class="op">$</span><span class="va">severity</span> <span class="op">==</span> <span class="st">"high"</span>, <span class="op">]</span></span></code></pre></div>
 <p>The checks cover an auditor’s qualified, adverse or missing opinion and a going concern uncertainty, a balance sheet that does not balance, an income statement step no signs explain, a cash flow statement that does not add up or reports borrowing the balance sheet does not owe, and balances that reopen on a different amount in the next year’s filing. Each finding carries its amount and its share of total assets, so a rounding difference at a large company does not outrank a real gap at a small one.</p>
-<p>The tagging is put right before the accounts are screened. <code><a href="reference/xbrl_standardise.html">xbrl_standardise()</a></code> finds figures tagged in thousands where the filing is in kroner and puts them back. It also reverses a cash flow sign where the activity adds up only that way. A sign the activity adds up with is left alone, because then it means something. It keeps the figure as tagged beside the corrected one. Without that step, 41 of the 54 serious findings over 4,304 Danish and Greenlandic filings for 2020-2024 were such figures. With it, 147 figures and 17 signs are corrected first. Then 618 filings have a finding and 93 a serious one. The serious findings are 81 auditor’s opinions that are qualified, adverse or missing, and 13 cash flow statements that do not add up. Each finding carries the filing’s background (accounting class, legal form, level of assurance, part of a group or not), so like can be compared with like.</p>
+<p>The tagging is put right before the accounts are screened. <code><a href="reference/xbrl_standardise.html">xbrl_standardise()</a></code> finds figures tagged in thousands where the filing is in kroner and puts them back. It also reverses a cash flow sign where the activity adds up only that way. A sign the activity adds up with is left alone, because then it means something. It keeps the figure as tagged beside the corrected one. Without that step, 41 of the 54 serious findings over 4,304 Danish and Greenlandic filings for 2020-2024 were such figures. With it, 147 figures and 17 signs are corrected first. Then 579 filings have a finding and 90 a serious one. The serious findings are 81 auditor’s opinions that are qualified, adverse or missing, and 11 cash flow figures that do not add up. Each finding carries the filing’s background (accounting class, legal form, level of assurance, part of a group or not), so like can be compared with like.</p>
 <p>A finding is a reason to read the report, not a conclusion about it.</p>
 </div>
 <div class="section level2">
@@ -478,6 +478,27 @@
 <tr>
 <td><code><a href="reference/xbrl_note_tables.html">xbrl_note_tables()</a></code></td>
 <td>Read the tables inside a filing’s text notes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Read the printed report</strong> (needs <code>pdftools</code>)</p>
+<table class="table">
+<colgroup>
+<col width="43%">
+<col width="56%">
+</colgroup>
+<thead><tr>
+<th>Function</th>
+<th>Description</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="reference/read_pdf_movements.html">read_pdf_movements()</a></code></td>
+<td>The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read</td>
+</tr>
+<tr>
+<td><code><a href="reference/read_pdf_tables.html">read_pdf_tables()</a></code></td>
+<td>Every line with a figure in a PDF, with its words, column and heading</td>
 </tr>
 </tbody>
 </table>

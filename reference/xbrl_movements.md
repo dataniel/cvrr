@@ -147,11 +147,48 @@ each is kept only if the block then does.
 Of the 59 filings in the corpus with a block that did not close, 54 did
 after this.
 
+## Classes the note leaves out
+
+A note may stop at buildings and fixtures where the balance sheet also
+has ships. Read alone it then shows too little depreciation and too few
+purchases. The rest of the report is enough for a short schedule of such
+a class, and with `fill = TRUE` it is put in:
+
+- its opening and closing carrying amount, with `source`
+  `"balance sheet"`;
+
+- its `charge`, the depreciation in the income statement less what the
+  note gives to the other classes, with `source`
+  `"derived: income statement"`;
+
+- its `net additions`, the change in the carrying amount plus that
+  charge: purchases less sales, and transfers to and from other classes.
+  Gross purchases cannot be told from sales this way, so there is no row
+  called `additions`.
+
+It is done only where the classes then add up to the balance sheet
+total. The last two are given only where one class alone is missing, and
+not for investment property, which often changes because it is revalued.
+
+How good is it? One class was taken out of each of 1,113 notes that had
+them all, and worked out again. The charge came back in 668 of them,
+within 10 kroner of the note's own in 585. Where the note and the income
+statement agree on the depreciation to begin with it was 552 of 560, and
+where they do not, 9 of 83. Whether they do cannot be seen when a class
+is missing, so filter on `source` for figures the filer stated. In four
+reports where the printed note was looked up, the ships were in it, only
+not tagged, and both figures agreed to the krone.
+
+The carrying amounts of the classes are also corrected where they do not
+add up to the balance sheet total and then do: from cost less
+depreciation, as where the filer tagged the sum of two years, or from
+thousands to kroner.
+
 ## What is derived, and what is checked
 
-`source` is `"reported"`, `"derived: layers"`, or
-`"derived: first year"` for the opening balance of a company that did
-not yet exist. The three blocks are a partition of one asset – carrying
+`source` is `"reported"`, `"derived: layers"`, `"derived: first year"`
+for the opening balance of a company that did not yet exist, or one of
+the two above. The three blocks are a partition of one asset – carrying
 = cost - depreciation + revaluation at any instant – so a block the
 filer left out is determined by the other two. Over the whole corpus the
 identity closes to within a krone for 2,290 of the 2,358 blocks stating

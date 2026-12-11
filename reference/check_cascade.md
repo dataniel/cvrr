@@ -112,8 +112,8 @@ offered as a fallback (see the next section).
 
 ## Looser readings, only where the strict one fails
 
-A statement the strict reading leaves unsettled is offered five more, in
-order. Each is kept only if it settles more steps and every step that
+A statement the strict reading leaves unsettled is offered seven more,
+in order. Each is kept only if it settles more steps and every step that
 was unique stays unique, and `pass` names the reading that settled it:
 
 - `"retried"` – a line a step did not need goes to the step below rather
@@ -132,10 +132,18 @@ was unique stays unique, and `pass` names the reading that settled it:
 - `"the other amount"` – a line is stated with two amounts, and the
   second is the one that makes the statement arrive.
 
-Over the corpus these settle every step in 4,284 of 4,304 filings, with
+- `"part stated apart"` – an amount printed under a heading it is not
+  part of, because it is larger, is a line of its own.
+
+- `"costs from the notes"` – a statement by function names no costs
+  between the gross result and the operating profit, and the staff costs
+  and the depreciation in the notes are exactly the difference.
+
+Over the corpus these settle every step in 4,291 of 4,304 filings, with
 no unique step lost. 18 are settled by `"retried"`, 12 by `"decimals"`,
-26 by `"entry lines set aside"`, 3 by `"two left out"` and 1 by
-`"the other amount"`. Leaving two lines out is the weakest of the
+26 by `"entry lines set aside"`, 3 by `"two left out"`, 1 by
+`"the other amount"`, 2 by `"part stated apart"` and 5 by
+`"costs from the notes"`. Leaving two lines out is the weakest of the
 claims, and `pass` lets it be filtered out.
 
 ## Why step by step

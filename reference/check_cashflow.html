@@ -113,7 +113,10 @@ against the balance sheet, and that comparison is what this function adds.</p>
 
 
 <p>One row per check per filing, in <code>check</code>:</p><ul><li><p><code>"activities"</code> – operating, investing and financing sum to the change in
-cash, before the effect of exchange rates where the filing states it.</p></li>
+cash, before the effect of exchange rates where the filing states it.
+Where that does not close, the change itself is tried, and for a filing
+without a total for the operating activities, their amount before
+financial items. <code>adjustment</code> says which.</p></li>
 <li><p><code>"rollforward"</code> – the opening cash plus the change is the closing cash.
 Whether the change already includes the exchange rate adjustment is the
 filer's reading, so both are tried, and <code>"agrees, adjusted"</code> with

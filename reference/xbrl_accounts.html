@@ -182,7 +182,8 @@ perfect, and that is why it is a column of its own.</p></li>
 be checked rolls forward. <code><a href="xbrl_movements.html">xbrl_movements()</a></code> says what is tried before a
 block is said not to.</p></li>
 <li><p><code>movements_cover</code> – the notes together account for the fixed assets the
-balance sheet carries.</p></li>
+balance sheet carries, if need be with classes the note leaves out taken
+from the balance sheet. <code>movements_missing</code> then names them.</p></li>
 </ul><p>They are six columns because a filing can pass any of them and fail the
 rest: a balance sheet that closes says nothing about whether the income
 statement does, and a fixed asset schedule that rolls forward perfectly for
@@ -197,9 +198,12 @@ not held back by it.</p></li>
 <li><p><code>failed_checks</code> – the names of the checks it failed, <code>NA</code> if none. Use it
 to set one aside: <code>movements_cover</code> alone means an incomplete note, not a
 wrong figure.</p></li>
-<li><p><code>movements_missing</code> – where <code>movements_cover</code> is <code>FALSE</code>, the classes the
-balance sheet has and the note does not, such as <code>"Ships"</code>. Investment
-added up from the note is then short of those.</p></li>
+<li><p><code>movements_missing</code> – the classes the balance sheet has and the note does
+not, such as <code>"Ships"</code>. Where <code>movements_cover</code> is <code>TRUE</code> they are in
+<code>movements</code> with figures from the rest of the report, which
+<code><a href="xbrl_movements.html">xbrl_movements()</a></code> describes, and <code>is.na(movements_missing)</code> keeps the
+notes that are whole as filed. Where it is <code>FALSE</code> they do not account for
+the difference.</p></li>
 <li><p><code>has_cash_flow</code> – whether the filing has a cash flow statement, which
 tells an <code>NA</code> in <code>cashflow_reconciled</code> for want of a statement from one
 for want of figures to check it by.</p></li>
@@ -248,7 +252,8 @@ figure with the sign it has in the result: income positive, costs negative,
 and 0 for subtotals and for lines that only itemise another. So
 <code>sum(contribution)</code> over a filing is its result for the year. The signs are
 the ones <code><a href="check_cascade.html">check_cascade()</a></code> found to make the statement add up. Where it
-found none, the column is <code>NA</code> for the whole filing.</p>
+found none, or found some of the costs only in the notes, the column is <code>NA</code>
+for the whole filing.</p>
     </div>
     <div class="section level2">
     <h2 id="as-tagged-or-put-right">As tagged, or put right<a class="anchor" aria-label="anchor" href="#as-tagged-or-put-right"></a></h2>
