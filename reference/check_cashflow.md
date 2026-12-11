@@ -10,7 +10,7 @@ agree with the balance sheet it was drawn up from?
 ## Usage
 
 ``` r
-check_cashflow(x, by = NULL, tol = 1, rel = 0.05)
+check_cashflow(x, by = NULL, tol = "decimals", rel = 0.05)
 ```
 
 ## Arguments
@@ -28,7 +28,10 @@ check_cashflow(x, by = NULL, tol = 1, rel = 0.05)
 
 - tol:
 
-  Absolute tolerance in the reporting currency. Default `1`.
+  How far two figures may be apart. `"decimals"`, the default, takes it
+  from the precision the filing states for each figure that goes in, and
+  is never less than one. A number is an absolute tolerance in the
+  reporting currency.
 
 - rel:
 

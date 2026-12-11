@@ -51,7 +51,8 @@ what the checks found.</p>
 <span>  register <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  basis <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parent"</span>, <span class="st">"consolidated"</span><span class="op">)</span>,</span>
 <span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  taxonomy <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  taxonomy <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  cores <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -84,6 +85,11 @@ the register gives it, and otherwise <code>"class"</code>, the accounting class.
 <dd><p>As in <code><a href="read_xbrl.html">read_xbrl()</a></code>: a taxonomy from <code><a href="read_taxonomy.html">read_taxonomy()</a></code> for
 filings newer than those the package knows.</p></dd>
 
+
+<dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
+<dd><p>How many R processes to share the work between. <code>1</code>, the
+default, uses only this session. See the section on many reports.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -91,6 +97,11 @@ filings newer than those the package knows.</p></dd>
 the checks.</p></li>
 <li><p><code>company</code>, <code>location</code>, <code>audit</code>, <code>checks</code>, <code>income_statement</code>,
 <code>balance</code>, <code>cash_flow</code>, <code>movements</code>, <code>prose</code>: as in <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code>.</p></li>
+<li><p><code>subtotals</code>: the subtotals in the balance sheet that are not the sum of
+the lines below them, with the <code>residual</code>. <code>"over-specified"</code> is more
+below than the subtotal holds, <code>"conflicting duplicates"</code> a line stated
+with two amounts, and <code>"unspecified remainder"</code> a detail the filing left
+out, which is no error.</p></li>
 <li><p><code>findings</code>: what does not hold together, the most serious first, as in
 <code><a href="xbrl_screen.html">xbrl_screen()</a></code>.</p></li>
 <li><p><code>corrections</code>: every figure changed, with <code>value_tagged</code> as filed and
@@ -133,6 +144,11 @@ it has no rows in <code>cash_flow</code>, and <code>has_cash_flow</code> is <cod
 <p><code>reconciled</code>, on the statements, is about that one statement: use it where
 the rest of the report does not matter. <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code> explains each
 check. The auditor's opinion is not one of them; it is in <code>findings</code>.</p>
+<p>Whether the statements agree with each other is a separate question, and
+not part of <code>all_passed</code>: <code>equity_explained</code>, <code>depreciation_matches_note</code>
+and <code>subtotals_add_up</code> in the panel, each with the amount it is off by.</p>
+<p>To add up an income statement, sum <code>contribution</code> and not <code>value</code>: there
+costs are negative and subtotals 0.</p>
 <p>What is not in the data is in <code>left_out</code>, with the reason: a file that
 could not be read, a report replaced by a later one, and, where the folder
 was filled by <code><a href="fetch_reports.html">fetch_reports()</a></code>, a report that was found but exists only as
@@ -142,9 +158,23 @@ PDF or XHTML, or was not downloaded.</p>
     <h2 id="save-the-result">Save the result<a class="anchor" aria-label="anchor" href="#save-the-result"></a></h2>
 
 
-<p>A handful of filings takes seconds; 4,304 of them took twelve minutes. Keep
+<p>A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
 the object with <code>saveRDS(d, "reports.rds")</code> and read it back with
 <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> instead of checking the same folder again.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="many-reports">Many reports<a class="anchor" aria-label="anchor" href="#many-reports"></a></h2>
+
+
+<p><code>cores = 1</code> runs everything in your own session and needs nothing installed.
+With more, the reports are shared out between that many R processes, which
+needs the package mirai. The result is the same. The 4,304 filings took
+six and a half minutes with one and under two minutes with eight. Reading the files is
+quick; it is the checks that gain.</p>
+<p>Each process holds its own share of the figures, so leave a core or two for
+everything else, and use fewer where memory is short. On a computer where
+new processes are blocked, stay with <code>cores = 1</code>. Below a few hundred reports
+there is little to gain.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -167,6 +197,9 @@ page to read.</p>
 <span class="r-in"><span><span class="co"># The income statements of some years, from reports that passed every check</span></span></span>
 <span class="r-in"><span><span class="va">year</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span><span class="op">$</span><span class="va">period_end</span>, <span class="st">"%Y"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span><span class="op">[</span><span class="va">year</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">2022</span><span class="op">:</span><span class="fl">2024</span> <span class="op">&amp;</span> <span class="va">d</span><span class="op">$</span><span class="va">income_statement</span><span class="op">$</span><span class="va">all_passed</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">TRUE</span>, <span class="op">]</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># A large folder, shared between eight processes</span></span></span>
+<span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">read_reports</span><span class="op">(</span><span class="st">"materiale"</span>, cores <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># With the register, and compared within the industry</span></span></span>
 <span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">read_reports</span><span class="op">(</span><span class="st">"materiale"</span>, register <span class="op">=</span> <span class="fu"><a href="cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="st">"register.rds"</span><span class="op">)</span><span class="op">)</span></span></span>

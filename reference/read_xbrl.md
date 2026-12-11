@@ -8,7 +8,7 @@ debit/credit marking arrive with the facts rather than in a second step.
 ## Usage
 
 ``` r
-read_xbrl(path, taxonomy = TRUE, recurse = TRUE, encoding = "UTF-8")
+read_xbrl(path, taxonomy = TRUE, recurse = TRUE, encoding = "UTF-8", cores = 1)
 ```
 
 ## Arguments
@@ -37,6 +37,13 @@ read_xbrl(path, taxonomy = TRUE, recurse = TRUE, encoding = "UTF-8")
 - encoding:
 
   Character encoding of the files. Defaults to `"UTF-8"`.
+
+- cores:
+
+  How many processes to read with. `1`, the default, reads in this
+  session. More needs the package mirai, and pays from a few hundred
+  filings. See
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md).
 
 ## Value
 

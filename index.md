@@ -62,6 +62,15 @@ d <- read_reports("materiale", register = cvr_register("register.rds"))
 xbrl_report(d, "12345678.html", cvr = "12345678")
 ```
 
+With thousands of reports, `cores` shares the work between several R
+processes. It needs the package mirai, and the result is the same. 4,304
+reports took six and a half minutes with one core and under two minutes
+with eight:
+
+``` r
+d <- read_reports("materiale", cores = 8)
+```
+
 ### One statement, some years, only what passed the checks
 
 The statements hold every company and year. `all_passed` is on every
@@ -81,6 +90,31 @@ not be checked. A report without a cash flow statement, as most small
 companies’ are, passes on what it has: it has no rows in `d$cash_flow`,
 and `has_cash_flow` is `FALSE`. `reconciled` is the narrower question,
 whether that one statement adds up.
+
+`value` is the figure as the filer wrote it, with costs mostly positive.
+`contribution` has the sign it has in the result, and 0 for subtotals,
+so a statement can simply be summed:
+
+``` r
+d$income_statement |>
+  filter(all_passed) |>
+  summarise(result = sum(contribution), .by = c(cvr, period_end))
+```
+
+### Do the statements agree with each other?
+
+Three more checks are in `d$panel`, each with the amount it is off by.
+They do not count in `all_passed`, because a difference often has a
+legitimate reason:
+
+| Column | The question | The amount |
+|----|----|----|
+| `equity_explained` | Opening equity, the result, dividends and capital changes give the closing equity | `equity_gap` |
+| `depreciation_matches_note` | The income statement’s depreciation is the fixed asset note’s | `depreciation_gap` |
+| `subtotals_add_up` | No subtotal in the balance sheet is less than its lines | `subtotal_gap` |
+
+`d$subtotals` lists the balance sheet subtotals that are not the sum of
+their lines.
 
 That is the daily use. Everything below is the parts these two are made
 of, for when a step is wanted on its own or done differently.

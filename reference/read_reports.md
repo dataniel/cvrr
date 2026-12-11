@@ -13,7 +13,8 @@ read_reports(
   register = NULL,
   basis = c("parent", "consolidated"),
   group = NULL,
-  taxonomy = TRUE
+  taxonomy = TRUE,
+  cores = 1
 )
 ```
 
@@ -51,6 +52,11 @@ read_reports(
   [`read_taxonomy()`](https://dataniel.github.io/cvrr/reference/read_taxonomy.md)
   for filings newer than those the package knows.
 
+- cores:
+
+  How many R processes to share the work between. `1`, the default, uses
+  only this session. See the section on many reports.
+
 ## Value
 
 A list of tibbles of class `cvrr_reports`:
@@ -61,6 +67,12 @@ A list of tibbles of class `cvrr_reports`:
 - `company`, `location`, `audit`, `checks`, `income_statement`,
   `balance`, `cash_flow`, `movements`, `prose`: as in
   [`xbrl_accounts()`](https://dataniel.github.io/cvrr/reference/xbrl_accounts.md).
+
+- `subtotals`: the subtotals in the balance sheet that are not the sum
+  of the lines below them, with the `residual`. `"over-specified"` is
+  more below than the subtotal holds, `"conflicting duplicates"` a line
+  stated with two amounts, and `"unspecified remainder"` a detail the
+  filing left out, which is no error.
 
 - `findings`: what does not hold together, the most serious first, as in
   [`xbrl_screen()`](https://dataniel.github.io/cvrr/reference/xbrl_screen.md).
@@ -126,6 +138,14 @@ where the rest of the report does not matter.
 explains each check. The auditor's opinion is not one of them; it is in
 `findings`.
 
+Whether the statements agree with each other is a separate question, and
+not part of `all_passed`: `equity_explained`,
+`depreciation_matches_note` and `subtotals_add_up` in the panel, each
+with the amount it is off by.
+
+To add up an income statement, sum `contribution` and not `value`: there
+costs are negative and subtotals 0.
+
 What is not in the data is in `left_out`, with the reason: a file that
 could not be read, a report replaced by a later one, and, where the
 folder was filled by
@@ -135,10 +155,23 @@ downloaded.
 
 ## Save the result
 
-A handful of filings takes seconds; 4,304 of them took twelve minutes.
-Keep the object with `saveRDS(d, "reports.rds")` and read it back with
-[`readRDS()`](https://rdrr.io/r/base/readRDS.html) instead of checking
-the same folder again.
+A handful of filings takes seconds; 4,304 of them took six and a half
+minutes. Keep the object with `saveRDS(d, "reports.rds")` and read it
+back with [`readRDS()`](https://rdrr.io/r/base/readRDS.html) instead of
+checking the same folder again.
+
+## Many reports
+
+`cores = 1` runs everything in your own session and needs nothing
+installed. With more, the reports are shared out between that many R
+processes, which needs the package mirai. The result is the same. The
+4,304 filings took six and a half minutes with one and under two minutes
+with eight. Reading the files is quick; it is the checks that gain.
+
+Each process holds its own share of the figures, so leave a core or two
+for everything else, and use fewer where memory is short. On a computer
+where new processes are blocked, stay with `cores = 1`. Below a few
+hundred reports there is little to gain.
 
 ## See also
 
@@ -164,6 +197,9 @@ table(d$left_out$reason)
 # The income statements of some years, from reports that passed every check
 year <- format(d$income_statement$period_end, "%Y")
 d$income_statement[year %in% 2022:2024 & d$income_statement$all_passed %in% TRUE, ]
+
+# A large folder, shared between eight processes
+d <- read_reports("materiale", cores = 8)
 
 # With the register, and compared within the industry
 d <- read_reports("materiale", register = cvr_register("register.rds"))

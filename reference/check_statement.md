@@ -8,7 +8,7 @@ there is unspecified detail left over.
 ## Usage
 
 ``` r
-check_statement(x, by = NULL, period = "closing", tol = 1)
+check_statement(x, by = NULL, period = "closing", tol = "decimals")
 ```
 
 ## Arguments
@@ -34,7 +34,12 @@ check_statement(x, by = NULL, period = "closing", tol = 1)
 
 - tol:
 
-  Absolute tolerance in the reporting currency. Default `1`.
+  How far a sum may be off. `"decimals"`, the default, takes it from the
+  filing: half a unit of the stated precision for each figure that goes
+  in, and never less than one. A balance sheet in whole kroner whose
+  lines were rounded one by one is then not reported as wrong for being
+  a krone or two off, and one in thousands may be off by thousands. A
+  number is an absolute tolerance in the reporting currency.
 
 ## Value
 

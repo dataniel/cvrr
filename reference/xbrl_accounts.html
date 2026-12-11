@@ -202,6 +202,47 @@ for want of figures to check it by.</p></li>
 </ul><p>Each is a summary of something you can go and look at: <code><a href="check_cascade.html">check_cascade()</a></code> on
 one filing's facts gives the income statement's steps one row each, and
 <code>movements</code> gives the note's blocks one row per movement.</p>
+<p>Figures are allowed to miss by what rounding explains: half a unit of the
+precision the filing states, for each figure that goes into the sum, and
+never less than one krone. A filing that states thousands but gives its
+amounts to the krone is held to the krone.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="between-the-statements">Between the statements<a class="anchor" aria-label="anchor" href="#between-the-statements"></a></h2>
+
+
+<p>Each statement can add up and still not belong with the others. These
+columns of <code>checks</code> compare them. They are <strong>not</strong> part of <code>all_passed</code>,
+because a difference often has an explanation the filing gives only in
+words. The amount is there too, so you can draw the line yourself. <code>NA</code> is
+a filing that lacks one of the figures.</p><ul><li><p><code>equity_explained</code> – opening equity plus the result for the year, and the
+dividends, capital changes and adjustments the filing tags, is the closing
+equity. <code>equity_explained_by</code> says what it took: <code>"profit"</code>, or
+<code>"profit, DividendPaid"</code>. <code>equity_gap</code> is the change in equity that the
+result does not account for, and 0 where it is explained. Up to four
+tagged amounts are combined to close the gap, so the explanation is the
+shortest that fits and not proof that it is the filer's.</p></li>
+<li><p><code>depreciation_matches_note</code> – the depreciation in the income statement is
+the year's charge in the fixed asset note. <code>depreciation_gap</code> is the note
+less the income statement; below zero, the note leaves something out, such
+as an impairment or a gain or loss on a sale booked with the depreciation.
+<code>NA</code> too where the note is short and says nothing of a kind of asset the
+balance sheet has.</p></li>
+<li><p><code>subtotals_add_up</code> – no subtotal in the balance sheet is less than the
+lines below it, and no line is stated with two amounts. <code>subtotal_gap</code> is
+the largest difference. <code><a href="read_reports.html">read_reports()</a></code> lists them in <code>subtotals</code>.</p></li>
+</ul></div>
+    <div class="section level2">
+    <h2 id="the-income-statement-as-a-sum">The income statement as a sum<a class="anchor" aria-label="anchor" href="#the-income-statement-as-a-sum"></a></h2>
+
+
+<p><code>value</code> in <code>income_statement</code> is the figure as the filer wrote it, and
+costs are mostly written as positive amounts. <code>contribution</code> is the same
+figure with the sign it has in the result: income positive, costs negative,
+and 0 for subtotals and for lines that only itemise another. So
+<code>sum(contribution)</code> over a filing is its result for the year. The signs are
+the ones <code><a href="check_cascade.html">check_cascade()</a></code> found to make the statement add up. Where it
+found none, the column is <code>NA</code> for the whole filing.</p>
     </div>
     <div class="section level2">
     <h2 id="as-tagged-or-put-right">As tagged, or put right<a class="anchor" aria-label="anchor" href="#as-tagged-or-put-right"></a></h2>

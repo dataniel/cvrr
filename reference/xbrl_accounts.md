@@ -192,6 +192,52 @@ Each is a summary of something you can go and look at:
 on one filing's facts gives the income statement's steps one row each,
 and `movements` gives the note's blocks one row per movement.
 
+Figures are allowed to miss by what rounding explains: half a unit of
+the precision the filing states, for each figure that goes into the sum,
+and never less than one krone. A filing that states thousands but gives
+its amounts to the krone is held to the krone.
+
+## Between the statements
+
+Each statement can add up and still not belong with the others. These
+columns of `checks` compare them. They are **not** part of `all_passed`,
+because a difference often has an explanation the filing gives only in
+words. The amount is there too, so you can draw the line yourself. `NA`
+is a filing that lacks one of the figures.
+
+- `equity_explained` – opening equity plus the result for the year, and
+  the dividends, capital changes and adjustments the filing tags, is the
+  closing equity. `equity_explained_by` says what it took: `"profit"`,
+  or `"profit, DividendPaid"`. `equity_gap` is the change in equity that
+  the result does not account for, and 0 where it is explained. Up to
+  four tagged amounts are combined to close the gap, so the explanation
+  is the shortest that fits and not proof that it is the filer's.
+
+- `depreciation_matches_note` – the depreciation in the income statement
+  is the year's charge in the fixed asset note. `depreciation_gap` is
+  the note less the income statement; below zero, the note leaves
+  something out, such as an impairment or a gain or loss on a sale
+  booked with the depreciation. `NA` too where the note is short and
+  says nothing of a kind of asset the balance sheet has.
+
+- `subtotals_add_up` – no subtotal in the balance sheet is less than the
+  lines below it, and no line is stated with two amounts. `subtotal_gap`
+  is the largest difference.
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  lists them in `subtotals`.
+
+## The income statement as a sum
+
+`value` in `income_statement` is the figure as the filer wrote it, and
+costs are mostly written as positive amounts. `contribution` is the same
+figure with the sign it has in the result: income positive, costs
+negative, and 0 for subtotals and for lines that only itemise another.
+So `sum(contribution)` over a filing is its result for the year. The
+signs are the ones
+[`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)
+found to make the statement add up. Where it found none, the column is
+`NA` for the whole filing.
+
 ## As tagged, or put right
 
 The tables are cut from the facts as they are given. Straight from
