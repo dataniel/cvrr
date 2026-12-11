@@ -4,13 +4,16 @@
 \alias{read_pdf_income}
 \title{The income statement of a printed report, and its notes}
 \usage{
-read_pdf_income(path)
+read_pdf_income(path, cores = 1)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them.}
+
+\item{cores}{How many R processes to share the files between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
-A tibble with one row per figure: \code{cvr}, \code{name}, \code{period_start},
+A tibble with one row per figure: \code{id}, \code{cvr}, \code{name}, \code{period_start},
 \code{period_end} and \code{report} as \code{\link[=read_pdf_reports]{read_pdf_reports()}} finds them, \code{part} (\code{"statement"} or \code{"note"}), \code{level} (0 for the
 statement, 1 for a note to it, 2 for a note to a line of that note), \code{note} (its number,
 for a line of the statement the one it refers to), \code{heading} (of the note),

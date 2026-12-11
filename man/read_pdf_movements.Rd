@@ -4,7 +4,7 @@
 \alias{read_pdf_movements}
 \title{The fixed asset note of a printed report}
 \usage{
-read_pdf_movements(path, reconciled_only = TRUE)
+read_pdf_movements(path, reconciled_only = TRUE, cores = 1)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them, such as \code{\link[=fetch_reports]{fetch_reports()}} fills
@@ -12,10 +12,13 @@ with \code{type = "pdf"}.}
 
 \item{reconciled_only}{Return only classes whose sums hold? \code{TRUE} by
 default. With \code{FALSE} the others come too, to see what was read.}
+
+\item{cores}{How many R processes to share the files between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
 A tibble in the shape of \code{\link[=xbrl_movements]{xbrl_movements()}}, one row per line of the
-note and class: \code{cvr}, \code{period_end}, \code{report} (its number in the file, see
+note and class: \code{id} and \code{cvr}, \code{period_end}, \code{report} (its number in the file, see
 \code{\link[=read_pdf_reports]{read_pdf_reports()}}), \code{category}, \code{class} (the taxonomy's
 name, \code{NA} where the heading was not recognised), \code{heading} (as printed),
 \code{layer}, \code{item}, \code{label} (as printed), \code{value}, with a disposal below zero,

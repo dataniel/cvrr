@@ -31,11 +31,12 @@
 #'
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
+#' @inheritParams read_pdf_accounts
 #' @param reconciled_only Return only classes whose sums hold? `TRUE` by
 #'   default. With `FALSE` the others come too, to see what was read.
 #'
 #' @return A tibble in the shape of [xbrl_movements()], one row per line of the
-#'   note and class: `cvr`, `period_end`, `report` (its number in the file, see
+#'   note and class: `id` and `cvr`, `period_end`, `report` (its number in the file, see
 #'   [read_pdf_reports()]), `category`, `class` (the taxonomy's
 #'   name, `NA` where the heading was not recognised), `heading` (as printed),
 #'   `layer`, `item`, `label` (as printed), `value`, with a disposal below zero,
@@ -51,40 +52,35 @@
 #' read_pdf_movements("materiale/pdf")
 #' }
 #' @export
-read_pdf_movements <- function(path, reconciled_only = TRUE) {
-  .pdf_movements_table(.pdf_pages(path), reconciled_only)
+read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
+  .pdf_movements_table(.pdf_read(path, "movements", cores), reconciled_only)
 }
 
-.pdf_movements_table <- function(pages, reconciled_only = TRUE, sets = NULL) {
-  each <- .pdf_each(pages, .pdf_notes, sets)
-  rows <- lapply(each, `[[`, "rows")
-  out <- do.call(rbind, rows)
-  .pdf_unread(lapply(each, `[[`, "pages"), rows, reconciled_only)
-  cols <- c("cvr", "period_end", "report", "category", "class", "heading", "layer", "item",
-            "label", "value", "unit", "reconciled", "page", "file")
-  if (is.null(out)) {
-    out <- cbind(.pdf_sets(list(), "x")[0, ], data.frame(
-      category = character(), class = character(), heading = character(),
-      layer = character(), item = character(), label = character(),
-      value = numeric(), unit = numeric(), reconciled = logical(),
-      page = integer(), file = character()))
-  }
+.pdf_movements_table <- function(x, reconciled_only = TRUE) {
+  out <- x$movements
+  if (is.null(out)) out <- .pdf_no_rows(
+    category = character(), class = character(), heading = character(),
+    layer = character(), item = character(), label = character(),
+    value = numeric(), unit = numeric(), reconciled = logical(), page = integer())
+  .pdf_unread(x$reports, out, reconciled_only)
   if (reconciled_only) out <- out[out$reconciled %in% TRUE, , drop = FALSE]
-  tibble::as_tibble(out[cols])
+  tibble::as_tibble(out[c("id", "cvr", "period_end", "report", "category", "class", "heading",
+                          "layer", "item", "label", "value", "unit", "reconciled", "page", "file")])
 }
 
 # No rows may mean no fixed assets, or a note that was not understood. The
-# balance sheet tells the two apart, and the second is said aloud.
-.pdf_unread <- function(pages, rows, reconciled_only) {
-  files <- names(pages)
-  got <- vapply(rows, function(r) !is.null(r) && (!reconciled_only || any(r$reconciled)), NA)
-  owns <- vapply(pages, .pdf_fixed_assets, NA)
-  none <- files[!got & owns]
+# balance sheet tells the two apart, and the second is said aloud. The balance
+# sheet and the note may be in two documents.
+.pdf_unread <- function(reports, rows, reconciled_only) {
+  main <- reports[!reports$holds %in% "notes", ]
+  got <- main$id %in% if (reconciled_only) rows$id[rows$reconciled] else rows$id
+  owns <- main$id %in% reports$id[reports$owns %in% TRUE]
+  none <- .pdf_called(main[!got & owns, ])
   if (length(none))
     cli::cli_warn(c(
       "{length(none)} report{?s} {?has/have} fixed assets in the balance sheet, but no note that could be read: {.file {none}}.",
       "i" = "They are not in the result. {.fn read_pdf_tables} has the lines as printed."))
-  part <- files[got & vapply(rows, function(r) !is.null(r) && !all(r$reconciled), NA)]
+  part <- .pdf_called(main[got & main$id %in% rows$id[!rows$reconciled], ])
   if (reconciled_only && length(part))
     cli::cli_warn(c(
       "{length(part)} report{?s} {?has/have} classes whose sums do not hold: {.file {part}}.",

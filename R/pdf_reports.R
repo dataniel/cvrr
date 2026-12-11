@@ -4,6 +4,7 @@
 # two reports bound together: the one that was filed and the one for the
 # board, or two companies' or two years'. The front page says who and when,
 # and a second income statement after a second front page is a second report.
+# Which documents belong together is found in pdf_read.R.
 
 #' The reports in a PDF: whose, and for which period
 #'
@@ -24,13 +25,19 @@
 #' are in one report and stay together. A part that does not say whose it is
 #' gets the company and the period of the one before it.
 #'
+#' A document with no income statement of its own is taken to be the notes to
+#' one that has, for the same company and period. See the section on accounts in
+#' several documents in [read_pdf_accounts()].
+#'
 #' Where the file holds one report and has a name such as
 #' `12345678_2023-12-31.pdf`, the name decides.
 #'
-#' @param path PDF files, or a folder of them.
+#' @inheritParams read_pdf_accounts
 #'
-#' @return A tibble with one row per report: `cvr`, `name`, `period_start`,
-#'   `period_end`, `report` (its number in the file), `first_page`, `last_page`
+#' @return A tibble with one row per report and document: `id` (the same for
+#'   documents that are put together), `cvr`, `name`, `period_start`,
+#'   `period_end`, `holds` (`"statement"`, `"notes"` to the one with the same
+#'   `id`, or `"no statement"`), `report` (its number in the file), `first_page`, `last_page`
 #'   and `file`. What the text does not say is `NA`.
 #'
 #' @seealso [read_pdf_income()], [read_pdf_movements()]
@@ -39,35 +46,14 @@
 #' read_pdf_reports("internt/regnskab og specifikationer.pdf")
 #' }
 #' @export
-read_pdf_reports <- function(path) {
-  .pdf_reports_table(.pdf_pages(path))
+read_pdf_reports <- function(path, cores = 1) {
+  .pdf_reports_table(.pdf_read(path, cores = cores))
 }
 
-.pdf_reports_table <- function(pages) {
-  out <- do.call(rbind, lapply(names(pages), function(f)
-    cbind(.pdf_sets(pages[[f]], f), file = f)))
-  if (is.null(out)) out <- cbind(.pdf_sets(list(), "x")[0, ], file = character())
-  tibble::as_tibble(out[c("cvr", "name", "period_start", "period_end", "report",
-                          "first_page", "last_page", "file")])
-}
-
-# Run `read` on each report of each file, and say whose the rows are.
-.pdf_each <- function(pages, read, sets = NULL) {
-  out <- list()
-  for (f in names(pages)) {
-    s <- if (is.null(sets)) .pdf_sets(pages[[f]], f) else as.data.frame(sets[sets$file == f, ])
-    for (k in seq_len(nrow(s))) {
-      r <- read(pages[[f]][s$first_page[k]:s$last_page[k]])
-      if (!is.null(r)) {
-        r$page <- r$page + s$first_page[k] - 1L
-        r <- cbind(s[rep(k, nrow(r)), c("cvr", "name", "period_start", "period_end", "report")],
-                   r, file = f, row.names = NULL)
-      }
-      id <- if (nrow(s) > 1) paste0(basename(f), " (report ", k, ")") else basename(f)
-      out[[id]] <- list(rows = r, pages = pages[[f]][s$first_page[k]:s$last_page[k]])
-    }
-  }
-  out
+.pdf_reports_table <- function(x) {
+  tibble::as_tibble(x$reports[order(x$reports$id), c(
+    "id", "cvr", "name", "period_start", "period_end", "holds", "report",
+    "first_page", "last_page", "file")])
 }
 
 .pdf_sets <- function(pages, f) {
@@ -168,6 +154,8 @@ read_pdf_reports <- function(path) {
       name <- sub("\\s*([|\u00b7\u2022].*|\u2013 .*)$", "", name)
       name <- sub("\\s+([\u00c5\u00e5]rsrapport|[\u00c5\u00e5]rsregnskab|CVR|annual report).*$", "", name, ignore.case = TRUE)
       name <- sub("^.*(rapport|regnskab|report) (for|of) ", "", name, ignore.case = TRUE)
+      # The number of the page beside it.
+      name <- sub("((?i:a/s|aps|k/s|i/s|p/s|ivs|a\\.m\\.b\\.a\\.?|amba))\\s+[0-9]{1,3}$", "\\1", name, perl = TRUE)
       break
     }
   }

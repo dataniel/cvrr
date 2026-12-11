@@ -12,8 +12,8 @@ page <- function(lines, edges) {
     y <- y - 15
   }
 }
-report <- function(..., edges = c(430, 530), env = parent.frame()) {
-  f <- file.path(withr::local_tempdir(.local_envir = env), "internt.pdf")
+report <- function(..., edges = c(430, 530), env = parent.frame(),
+                   f = file.path(withr::local_tempdir(.local_envir = env), "internt.pdf")) {
   grDevices::pdf(f, width = 595 / 72, height = 842 / 72)
   for (p in list(...)) page(p, edges)
   grDevices::dev.off()
@@ -136,3 +136,85 @@ test_that("the years of the columns are read, and a budget has none", {
   expect_equal(.pdf_year(c("2023", "2022/23 kr.", "31.12.24", "Budget 2024", "Koncern 2021", NA, "Afvigelse")),
                c(2023L, 2023L, 2024L, NA, 2021L, NA, NA))
 })
+
+test_that("accounts in several documents are put together", {
+  one <- read_pdf_accounts(report(front, statement, specs, more))
+  dir <- withr::local_tempdir()
+  # The second says whose it is, the third does not.
+  report(front, statement, f = file.path(dir, "regnskab.pdf"))
+  report(c(front[c(1, 4)], specs), f = file.path(dir, "a noter 1.pdf"))
+  report(more, f = file.path(dir, "noter 2.pdf"))
+  expect_no_warning(a <- read_pdf_accounts(dir))
+
+  expect_equal(nrow(a$reports), 1)
+  expect_true(a$reports$verified)
+  expect_equal(a$reports$documents, "a noter 1.pdf; noter 2.pdf; regnskab.pdf")
+  expect_equal(sort(a$accounts$value), sort(one$accounts$value))
+  expect_equal(unique(a$accounts$cvr), "12345674")
+  # Each figure says which document and which page of it.
+  x <- a$accounts[a$accounts$label == "Husleje", ]
+  expect_equal(basename(unique(x$file)), "noter 2.pdf")
+  expect_equal(unique(x$page), 1)
+
+  r <- read_pdf_reports(dir)
+  expect_equal(length(unique(r$id)), 1)
+  expect_equal(sort(r$holds), c("notes", "notes", "statement"))
+})
+
+test_that("a document is in the units it is in", {
+  small <- lapply(statement, function(l) if (length(l) == 3 && l[1] != "Note") c(l[1], sub("\\.000$", "", l[-1])) else l)
+  small[[1]] <- "Resultatopg\u00f8relse (t.kr.)"
+  dir <- withr::local_tempdir()
+  report(front, small, f = file.path(dir, "regnskab.pdf"))
+  report(specs, f = file.path(dir, "noter.pdf"))
+  a <- suppressWarnings(read_pdf_accounts(dir))
+  x <- a$accounts[a$accounts$column == 1, ]
+  expect_equal(x$value[x$label == "Nettooms\u00e6tning"], 5000000)
+  expect_equal(x$value[x$label == "Salg af fisk"], 4200000)
+  expect_equal(x$value[x$label == "Varek\u00f8b"], -2000000)
+})
+
+test_that("documents that may belong to more than one are left alone and named", {
+  dir <- withr::local_tempdir()
+  other <- front
+  other[[1]] <- "Rejehuset A/S"
+  other[[2]] <- "CVR-nr. 11 11 11 14"
+  report(front, statement, f = file.path(dir, "fisk.pdf"))
+  report(other, statement, f = file.path(dir, "rejer.pdf"))
+  report(specs, f = file.path(dir, "noter.pdf"))
+  expect_warning(a <- read_pdf_accounts(dir), "No income statement.*noter.pdf")
+  expect_equal(nrow(a$reports), 3)
+  expect_false(any(a$accounts$part == "note"))
+
+  # A folder for each company says it.
+  dir.create(file.path(dir, "fisk"))
+  file.rename(file.path(dir, c("fisk.pdf", "noter.pdf")), file.path(dir, "fisk", c("fisk.pdf", "noter.pdf")))
+  expect_no_warning(a <- read_pdf_accounts(dir))
+  expect_equal(nrow(a$reports), 2)
+  expect_equal(unique(a$accounts$name[a$accounts$part == "note"]), "Fiskehuset A/S")
+})
+
+test_that("two years in a folder are told apart by the year in the name", {
+  dir <- withr::local_tempdir()
+  last <- front
+  last[[4]] <- "1. januar - 31. december 2022"
+  report(front, statement, f = file.path(dir, "regnskab 2023.pdf"))
+  report(last, statement, f = file.path(dir, "regnskab 2022.pdf"))
+  report(specs, f = file.path(dir, "noter 2023.pdf"))
+  a <- read_pdf_accounts(dir)
+  expect_equal(nrow(a$reports), 2)
+  expect_equal(unique(a$accounts$period_end[a$accounts$part == "note"]), as.Date("2023-12-31"))
+})
+
+test_that("several processes give the same", {
+  skip_on_cran()
+  skip_if_not_installed("mirai")
+  # They load the installed package, so only there is it this code they run.
+  skip_if(system.file("Meta", "package.rds", package = "cvrr") == "")
+  dir <- withr::local_tempdir()
+  report(front, statement, f = file.path(dir, "regnskab.pdf"))
+  report(specs, f = file.path(dir, "noter.pdf"))
+  expect_equal(read_pdf_accounts(dir, cores = 2), read_pdf_accounts(dir))
+  expect_error(read_pdf_income(dir, cores = 0), "cores")
+})
+

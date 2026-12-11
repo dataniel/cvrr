@@ -4,14 +4,19 @@
 \alias{read_pdf_reports}
 \title{The reports in a PDF: whose, and for which period}
 \usage{
-read_pdf_reports(path)
+read_pdf_reports(path, cores = 1)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them.}
+
+\item{cores}{How many R processes to share the files between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
-A tibble with one row per report: \code{cvr}, \code{name}, \code{period_start},
-\code{period_end}, \code{report} (its number in the file), \code{first_page}, \code{last_page}
+A tibble with one row per report and document: \code{id} (the same for
+documents that are put together), \code{cvr}, \code{name}, \code{period_start},
+\code{period_end}, \code{holds} (\code{"statement"}, \code{"notes"} to the one with the same
+\code{id}, or \code{"no statement"}), \code{report} (its number in the file), \code{first_page}, \code{last_page}
 and \code{file}. What the text does not say is \code{NA}.
 }
 \description{
@@ -31,6 +36,10 @@ statement follows in full some pages after the first, as when specifications
 are bound in behind the accounts. The statements of a group and of its parent
 are in one report and stay together. A part that does not say whose it is
 gets the company and the period of the one before it.
+
+A document with no income statement of its own is taken to be the notes to
+one that has, for the same company and period. See the section on accounts in
+several documents in \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}.
 
 Where the file holds one report and has a name such as
 \verb{12345678_2023-12-31.pdf}, the name decides.

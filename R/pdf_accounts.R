@@ -13,6 +13,30 @@
 #' the register, such as a company's internal accounts with specifications of
 #' revenue and costs. Nothing leaves the machine.
 #'
+#' @section Accounts in several documents:
+#' Put the documents in one folder. The income statement may be in one of them
+#' and the notes in others: a document with no income statement of its own is
+#' taken to be the notes to one that has, and they are read as one.
+#'
+#' They are matched by company, as CVR number or name, and by period. Where a
+#' document does not say whose it is, it goes with the accounts in its folder,
+#' if they are all one company's; where it does not say for which period, by the
+#' year in its file name or over its columns. So with several companies, give
+#' each a folder, and with several years put the year in the file name, such as
+#' `noter 2023.pdf`. A document that could belong to more than one is left by
+#' itself and named in a warning. `documents` in `reports` lists what was put
+#' together, and `file` and `page` say where each figure is from.
+#'
+#' Two documents that each have an income statement, such as the filed report
+#' and the internal one, stay two reports. Notes go with the longer of them. A
+#' line may be explained in the accounts and again in another document; both are
+#' returned, so take one `file` at a time when adding up notes.
+#'
+#' @section Many reports:
+#' A report takes about a second. With `cores` the files are shared out between
+#' that many R processes, which needs the package mirai; the result is the same.
+#' It takes some seconds to start them, so it pays from some twenty files on.
+#'
 #' @section The checks:
 #' * **statement adds up**: the lines come to the result for the year.
 #' * **notes add up**: the notes the statement refers to come to the amounts of
@@ -38,10 +62,13 @@
 #' @param path PDF files, or a folder of them.
 #' @param xbrl The filings to hold the reports against: what [read_reports()]
 #'   or [read_xbrl()] returned, or a folder of XBRL files. `NULL` for none.
+#' @param cores How many R processes to share the files between. `1`, the
+#'   default, uses only this session. See the section on many reports.
 #'
 #' @return A list of tibbles:
 #' \describe{
-#'   \item{`reports`}{one row per report, as [read_pdf_reports()], with
+#'   \item{`reports`}{one row per report, as [read_pdf_reports()], with the
+#'     `documents` it was read from,
 #'     `verified` and the checks that said no in `failed`}
 #'   \item{`accounts`}{the statement and the notes, as [read_pdf_income()], with
 #'     `as_filed`: is the amount in the filing for the same year?}
@@ -65,34 +92,43 @@
 #' writexl::write_xlsx(a, "regnskaber.xlsx")
 #' }
 #' @export
-read_pdf_accounts <- function(path, xbrl = NULL) {
+read_pdf_accounts <- function(path, xbrl = NULL, cores = 1) {
   facts <- .pdf_filed(xbrl)
-  pages <- .pdf_pages(path)
-  reports <- .pdf_reports_table(pages)
-  accounts <- .pdf_income_table(pages, reports)
-  movements <- .pdf_movements_table(pages, sets = reports)
+  x <- .pdf_read(path, c("income", "movements"), cores)
+  accounts <- .pdf_income_table(x)
+  movements <- .pdf_movements_table(x)
+  docs <- x$reports
+  reports <- docs[docs$holds != "notes", ]
+  reports <- tibble::as_tibble(reports[c("id", "cvr", "name", "period_start", "period_end",
+                                         "report", "first_page", "last_page", "file")])
+  reports$documents <- vapply(reports$id, function(i)
+    paste(unique(basename(docs$file[docs$id == i])), collapse = "; "), "")
+  amounts <- x$amounts
+  if (is.null(amounts)) amounts <- data.frame(report = integer(), page = integer(),
+                                              value = numeric(), file = character())
+  amounts$id <- docs$id[match(paste(amounts$file, amounts$report), paste(docs$file, docs$report))]
 
   accounts$as_filed <- rep(NA, nrow(accounts))
   checks <- vector("list", nrow(reports))
   for (k in seq_len(nrow(reports))) {
     r <- reports[k, ]
-    mine <- which(accounts$file == r$file & accounts$report == r$report)
-    move <- movements[movements$file == r$file & movements$report == r$report, ]
+    mine <- which(accounts$id == r$id)
+    move <- movements[movements$id == r$id, ]
     f <- .pdf_filing(facts, r)
     if (!is.null(f$now)) {
       i <- mine[accounts$year[mine] %in% as.integer(format(r$period_end, "%Y"))]
       accounts$as_filed[i] <- .pdf_in(accounts$value[i], accounts$unit[i], f$now$value)
     }
-    checks[[k]] <- cbind(r[rep(1, 8), c("cvr", "name", "period_end", "report")],
+    checks[[k]] <- cbind(r[rep(1, 8), c("id", "cvr", "name", "period_end", "report")],
                          .pdf_checks(accounts[mine, ], move,
-                                     pages[[r$file]][r$first_page:r$last_page], r, f),
+                                     amounts[amounts$id %in% r$id, ], r, f),
                          file = r$file)
   }
   checks <- if (length(checks)) tibble::as_tibble(do.call(rbind, checks)) else
-    tibble::tibble(cvr = character(), name = character(), period_end = as.Date(character()),
+    tibble::tibble(id = integer(), cvr = character(), name = character(), period_end = as.Date(character()),
                    report = integer(), check = character(), ok = logical(),
                    detail = character(), file = character())
-  of <- function(k) checks$file == reports$file[k] & checks$report == reports$report[k] &
+  of <- function(k) checks$id == reports$id[k] &
     !checks$check %in% c("gross profit is specified", "depreciation agrees")
   each <- seq_len(nrow(reports))
   reports$verified <- vapply(each, function(k) {
@@ -106,7 +142,7 @@ read_pdf_accounts <- function(path, xbrl = NULL) {
   list(reports = reports, accounts = accounts, movements = movements, checks = checks)
 }
 
-.pdf_checks <- function(a, move, pages, r, f) {
+.pdf_checks <- function(a, move, amounts, r, f) {
   check <- c("statement adds up", "notes add up", "gross profit is specified",
              "assets in the balance sheet", "depreciation agrees",
              "result as filed", "gross profit as filed", "period as filed")
@@ -117,7 +153,7 @@ read_pdf_accounts <- function(path, xbrl = NULL) {
   ok[1] <- nrow(s) > 0 && all(s$reconciled)
   if (!nrow(s)) detail[1] <- "no income statement was found"
   # Group and parent may each have a statement; the first is the group's.
-  s1 <- s[s$page == s$page[1] & s$column == min(s$column), ]
+  s1 <- s[s$file == s$file[1] & s$page == s$page[1] & s$column == min(s$column, Inf), ]
   n <- a[a$part == "note", ]
 
   ref <- unique(s[!is.na(s$note), c("label", "note")])
@@ -139,14 +175,16 @@ read_pdf_accounts <- function(path, xbrl = NULL) {
   if (nrow(move)) {
     carry <- move[move$layer == "carrying" & move$value != 0, ]
     if (nrow(carry)) {
-      other <- function(page) abs(.pdf_number(unlist(lapply(
-        which(seq_along(pages) + r$first_page - 1L != page), function(p)
-          pages[[p]]$text[grepl(.PDF_FIGURE, pages[[p]]$text)]))))
-      is_in <- function(v, page) any(abs(other(page) - abs(v)) <= 1.5, na.rm = TRUE)
-      seen <- vapply(seq_len(nrow(carry)), function(i)
-        is_in(carry$value[i] / carry$unit[i], carry$page[i]), NA)
+      # On another page; in another document perhaps in other units.
+      is_in <- function(v, i) {
+        here <- amounts$file == carry$file[i]
+        any(abs(amounts$value[!here | amounts$page != carry$page[i]] - abs(v)) <= 1.5) ||
+          any(abs(amounts$value[!here] * 1000 - abs(v)) <= 501) ||
+          any(abs(amounts$value[!here] - abs(v) * 1000) <= 501)
+      }
+      seen <- vapply(seq_len(nrow(carry)), function(i) is_in(carry$value[i] / carry$unit[i], i), NA)
       # Ships and equipment may be one line in the balance sheet.
-      if (sum(!seen) > 1 && is_in(sum(carry$value[!seen] / carry$unit[!seen]), carry$page[1])) seen[] <- TRUE
+      if (sum(!seen) > 1 && is_in(sum(carry$value[!seen] / carry$unit[!seen]), 1L)) seen[] <- TRUE
       ok[4] <- all(seen)
       if (!all(seen)) detail[4] <- paste(unique(carry$heading[!seen]), collapse = "; ")
     }

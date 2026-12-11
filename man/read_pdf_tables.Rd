@@ -4,14 +4,17 @@
 \alias{read_pdf_tables}
 \title{The tables of a printed report}
 \usage{
-read_pdf_tables(path)
+read_pdf_tables(path, cores = 1)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them, such as \code{\link[=fetch_reports]{fetch_reports()}} fills
 with \code{type = "pdf"}.}
+
+\item{cores}{How many R processes to share the files between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
-A tibble with one row per figure: \code{cvr}, \code{period_end} and \code{report}
+A tibble with one row per figure: \code{id}, \code{cvr}, \code{period_end} and \code{report}
 as \code{\link[=read_pdf_reports]{read_pdf_reports()}} finds them, \code{page}, \code{table} (numbered down the page),
 \code{title} (the nearest line of words over it), \code{line} (on the page), \code{label} (the words of the line, with those of
 the lines above it that had no figures and ran on into it), \code{role} (\code{"sum"}

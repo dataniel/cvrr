@@ -22,8 +22,9 @@
 #'
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
+#' @inheritParams read_pdf_accounts
 #'
-#' @return A tibble with one row per figure: `cvr`, `period_end` and `report`
+#' @return A tibble with one row per figure: `id`, `cvr`, `period_end` and `report`
 #'   as [read_pdf_reports()] finds them, `page`, `table` (numbered down the page),
 #'   `title` (the nearest line of words over it), `line` (on the page), `label` (the words of the line, with those of
 #'   the lines above it that had no figures and ran on into it), `role` (`"sum"`
@@ -42,55 +43,15 @@
 #' t[grepl("personale|gager", t$label, ignore.case = TRUE), ]
 #' }
 #' @export
-read_pdf_tables <- function(path) {
-  pages <- .pdf_pages(path)
-  each <- .pdf_each(pages, function(report) {
-    do.call(rbind, lapply(seq_along(report), function(p) {
-      cells <- .pdf_cells(.pdf_lines(report[[p]]))
-      if (is.null(cells)) NULL else cbind(page = p, cells)
-    }))
-  })
-  out <- do.call(rbind, lapply(each, `[[`, "rows"))
-  if (is.null(out))
-    out <- cbind(.pdf_sets(list(), "x")[0, ], data.frame(
-      page = integer(), table = integer(), title = character(), line = integer(),
-      label = character(), role = character(), column = integer(),
-      header = character(), value = numeric(), file = character()))
-  tibble::as_tibble(out[c("cvr", "period_end", "report", "page", "table", "title", "line",
-                          "label", "role", "column", "header", "value", "file")])
-}
-
-# The words of each page, per file. A scanned file is named and left out.
-.pdf_pages <- function(path, call = parent.frame()) {
-  force(call)
-  if (!requireNamespace("pdftools", quietly = TRUE))
-    cli::cli_abort(c("Reading a PDF needs the package {.pkg pdftools}.",
-                     "i" = "Install it with {.code install.packages(\"pdftools\")}."),
-                   call = call)
-  if (!is.character(path) || !length(path) || anyNA(path))
-    cli::cli_abort("{.arg path} must be PDF files, or a folder of them.", call = call)
-  gone <- path[!file.exists(path)]
-  if (length(gone))
-    cli::cli_abort("{cli::qty(length(gone))}File{?s} not found: {.file {gone}}.", call = call)
-  files <- unlist(lapply(path, function(p) if (dir.exists(p))
-    list.files(p, "\\.pdf$", full.names = TRUE, recursive = TRUE, ignore.case = TRUE) else p))
-  if (!length(files))
-    cli::cli_abort("There are no PDF files in {.file {path}}.", call = call)
-
-  bad <- character()
-  out <- lapply(stats::setNames(nm = files), function(f) tryCatch(
-    lapply(suppressMessages(pdftools::pdf_data(f)), as.data.frame),
-    error = function(e) { bad <<- c(bad, f); NULL }))
-  if (length(bad))
-    cli::cli_warn("{length(bad)} file{?s} could not be read as PDF: {.file {basename(bad)}}.")
-  out <- lapply(out[!vapply(out, is.null, NA)], .pdf_points)
-  words <- vapply(out, function(p) sum(vapply(p, nrow, 1L)), 1L)
-  scan <- names(out)[words < 20 * lengths(out)]
-  if (length(scan))
-    cli::cli_warn(c(
-      "{length(scan)} file{?s} {?is/are} scanned and {?has/have} no text to read: {.file {basename(scan)}}.",
-      "i" = "The figures are a picture. They are left out."))
-  out[setdiff(names(out), scan)]
+read_pdf_tables <- function(path, cores = 1) {
+  x <- .pdf_read(path, "tables", cores)
+  out <- x$tables
+  if (is.null(out)) out <- .pdf_no_rows(
+    page = integer(), table = integer(), title = character(), line = integer(),
+    label = character(), role = character(), column = integer(),
+    header = character(), value = numeric())
+  tibble::as_tibble(out[c("id", "cvr", "period_end", "report", "page", "table", "title",
+                          "line", "label", "role", "column", "header", "value", "file")])
 }
 
 # A report in English may print 1,234,567. In a Danish one a comma is a decimal

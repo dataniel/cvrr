@@ -38,9 +38,9 @@
 #' of employees alone, is `FALSE` without being wrong. Reports with no statement that
 #' could be read, or one that does not add up, are named in a warning.
 #'
-#' @param path PDF files, or a folder of them.
+#' @inheritParams read_pdf_accounts
 #'
-#' @return A tibble with one row per figure: `cvr`, `name`, `period_start`,
+#' @return A tibble with one row per figure: `id`, `cvr`, `name`, `period_start`,
 #'   `period_end` and `report` as [read_pdf_reports()] finds them, `part` (`"statement"` or `"note"`), `level` (0 for the
 #'   statement, 1 for a note to it, 2 for a note to a line of that note), `note` (its number,
 #'   for a line of the statement the one it refers to), `heading` (of the note),
@@ -63,35 +63,32 @@
 #' p[p$part == "note" & grepl("personale", p$explains, ignore.case = TRUE), ]
 #' }
 #' @export
-read_pdf_income <- function(path) {
-  .pdf_income_table(.pdf_pages(path))
+read_pdf_income <- function(path, cores = 1) {
+  .pdf_income_table(.pdf_read(path, "income", cores))
 }
 
-.pdf_income_table <- function(pages, sets = NULL) {
-  each <- .pdf_each(pages, .pdf_income, sets)
-  rows <- lapply(each, `[[`, "rows")
-  out <- do.call(rbind, rows)
-  files <- names(each)
-  none <- files[vapply(rows, is.null, NA)]
+.pdf_income_table <- function(x) {
+  out <- x$income
+  if (is.null(out)) out <- .pdf_no_rows(
+    part = character(), level = integer(), note = character(), heading = character(),
+    explains = character(), line = integer(), label = character(),
+    role = character(), column = integer(), header = character(), year = integer(),
+    value = numeric(), turned = logical(), unit = numeric(), reconciled = logical(),
+    page = integer())
+  main <- x$reports[!x$reports$holds %in% "notes", ]
+  none <- .pdf_called(main[!main$id %in% out$id, ])
   if (length(none))
     cli::cli_warn(c(
       "No income statement was found in {length(none)} report{?s}: {.file {none}}.",
-      "i" = "{.fn read_pdf_tables} has the lines as printed."))
-  off <- files[vapply(rows, function(r) !is.null(r) &&
-                        !all(r$reconciled[r$part == "statement"]), NA)]
+      "i" = "{.fn read_pdf_tables} has the lines as printed.",
+      "i" = "If it is the notes to another document, {.fn read_pdf_reports} shows what it was taken for."))
+  off <- .pdf_called(main[main$id %in% out$id[out$part == "statement" & !out$reconciled], ])
   if (length(off))
     cli::cli_warn(c(
       "The income statement does not add up as read in {length(off)} report{?s}: {.file {off}}.",
       "i" = "The lines are there with {.code reconciled = FALSE}. Hold them against the report."))
-  if (is.null(out))
-    out <- cbind(.pdf_sets(list(), "x")[0, ], data.frame(
-      part = character(), level = integer(), note = character(), heading = character(),
-      explains = character(), line = integer(), label = character(),
-      role = character(), column = integer(), header = character(), year = integer(),
-      value = numeric(), turned = logical(), unit = numeric(), reconciled = logical(),
-      page = integer(), file = character()))
   rownames(out) <- NULL
-  tibble::as_tibble(out[c("cvr", "name", "period_start", "period_end", "report", "part",
+  tibble::as_tibble(out[c("id", "cvr", "name", "period_start", "period_end", "report", "part",
                           "level", "note", "heading", "explains", "line", "label", "role",
                           "column", "header", "year", "value", "turned", "unit", "reconciled",
                           "page", "file")])
@@ -105,28 +102,40 @@ read_pdf_income <- function(path) {
 .PDF_SUM <- "resultat|fortjeneste|d.kningsbidrag|i ?alt\\b|total|profit|loss|result|margin|ebit|overskud|^$"
 .PDF_MONTH <- "^(jan|feb|mar|apr|ma[ij]|jun|jul|aug|sep|o[kc]t|nov|de[sc])"
 
-.pdf_income <- function(pages) {
-  L <- lapply(seq_along(pages), function(p) .pdf_rows(pages[[p]], p))
+.pdf_all_rows <- function(pages, doc = rep(1L, length(pages))) {
+  lapply(seq_along(pages), function(p) {
+    l <- .pdf_rows(pages[[p]], p)
+    if (!is.null(l)) l$doc <- doc[p]
+    l
+  })
+}
+
+.pdf_find_statements <- function(L) {
   found <- list()
   skip <- 0L
   for (p in seq_along(L)) {
     if (p <= skip || is.null(L[[p]])) next
     s <- .pdf_statement(L[[p]])
     # A long one goes on overleaf.
-    if (is.null(s) || !s$ok) {
-      if (p < length(L) && !is.null(L[[p + 1L]]) && .pdf_titled(L[[p]]) && is.null(s)) {
-        two <- .pdf_join(L[[p]], L[[p + 1L]])
-        s2 <- .pdf_statement(two)
-        if (!is.null(s2) && s2$ok) { s <- s2; skip <- p + 1L }
-      }
+    if (is.null(s) && p < length(L) && !is.null(L[[p + 1L]]) && .pdf_titled(L[[p]])) {
+      two <- .pdf_join(L[[p]], L[[p + 1L]])
+      s2 <- .pdf_statement(two)
+      if (!is.null(s2) && s2$ok) { s <- s2; skip <- p + 1L }
     }
     if (!is.null(s)) found[[length(found) + 1L]] <- s
   }
-  if (!length(found)) return(NULL)
+  if (!length(found)) return(found)
   ok <- vapply(found, `[[`, NA, "ok")
   # One that adds up is one; what only looks like it is taken if there is none.
-  found <- if (any(ok)) found[ok] else found[1]
-  big <- .pdf_in_thousands(pages)
+  if (any(ok)) found[ok] else found[1]
+}
+
+# `doc` says which document each page is from, where accounts are in several.
+.pdf_income <- function(pages, doc = rep(1L, length(pages)),
+                        L = .pdf_all_rows(pages, doc), found = .pdf_find_statements(L)) {
+  if (!length(found)) return(NULL)
+  # Each document says for itself if it is in thousands.
+  big <- vapply(split(pages, doc), .pdf_in_thousands, NA)
   # The same statement may stand in the review as well. The fullest stands.
   key <- vapply(found, function(s) paste(abs(s$V[nrow(s$V), 1])), "")
   size <- vapply(found, function(s) nrow(s$V), 1L)
@@ -135,7 +144,7 @@ read_pdf_income <- function(path) {
 
   out <- NULL
   for (s in found) {
-    unit <- .pdf_units(s, big)
+    unit <- .pdf_units(s, big[L[[s$page[1]]]$doc])
     out <- rbind(out, .pdf_long(s, unit, "statement", s$note, NA, NA, s$ok))
     out <- rbind(out, .pdf_all_notes(s, unit, L, big))
   }
@@ -528,30 +537,46 @@ read_pdf_income <- function(path) {
   k <- seq_along(L$line) > low
   w <- L$w[L$w$line %in% L$line[k], , drop = FALSE]
   list(w = w, line = L$line[k], has = L$has[k], words = L$words[k], label = L$label[k],
-       number = L$number[k], page = L$page[k])
+       number = L$number[k], page = L$page[k], doc = L$doc)
 }
 
 # The notes to the lines of one table: by number, and else by amount.
 .pdf_notes_to <- function(s, unit, rest, heads, in_thousands, used) {
   out <- list()
-  done <- integer()
+  tied <- NULL
   top <- s$level == 0L
+  doc <- vapply(rest, `[[`, 1L, "doc")
+  # Another document may be in other units than the statement and not say so.
+  # A thousand times the amount is no accident, so both are tried there.
+  other <- list(unit = ifelse(unit$unit == 1000, 1, 1000))
   refs <- strsplit(ifelse(is.na(s$note), "", s$note), ",")
   for (j in seq_along(refs)) for (n in as.integer(refs[[j]])) {
     for (z in .pdf_note_blocks(n, heads, rest, s$label[j], strict = !top)) {
-      r <- .pdf_note_read(z, s, j, unit, in_thousands)
+      d <- z$L$doc
+      r <- .pdf_note_read(z, s, j, unit, in_thousands[d])
+      if (d > 1L && !is.null(r) && !r$ok) {
+        r2 <- .pdf_note_read(z, s, j, unit, in_thousands[d], like = other)
+        if (r2$ok) r <- r2
+        # Note 3 of another document need not be note 3 of this one.
+        else if (!.alike(z$heading, s$label[j])) next
+      }
       if (is.null(r) || (!top && !r$ok)) next
       r$number <- as.character(n)
       r$heading <- z$heading
       r$explains <- s$label[j]
       out[[length(out) + 1L]] <- r
-      if (r$ok) done <- c(done, j)
+      if (r$ok) tied <- rbind(tied, c(j, d))
     }
   }
-  for (j in setdiff(which(is.na(s$note) | !top), done)) {
+  # A line that has its note in the accounts may be specified further in another
+  # document, so each is gone through.
+  for (d in unique(doc)) for (j in setdiff(
+    if (d == 1L) which(is.na(s$note) | !top) else seq_along(refs), tied[tied[, 2] == d, 1])) {
     # The results are the statement's own sums, and a note's total is its line.
     if (s$sum[j] && (!top || (j > 1 && .says(.PDF_RESULT, tolower(s$label[j]))))) next
-    r <- .pdf_note_by_amount(s, j, unit, rest, in_thousands, used)
+    r <- .pdf_note_by_amount(s, j, unit, rest[doc == d], in_thousands[d], used)
+    if (is.null(r) && d > 1L)
+      r <- .pdf_note_by_amount(s, j, unit, rest[doc == d], in_thousands[d], used, like = other)
     if (!is.null(r)) {
       r$explains <- s$label[j]
       out[[length(out) + 1L]] <- r
@@ -607,7 +632,7 @@ read_pdf_income <- function(path) {
 
 # The note ends where the name of another line stands as a heading: the
 # specification of that one, which has no number.
-.pdf_note_read <- function(z, s, j, unit, in_thousands) {
+.pdf_note_read <- function(z, s, j, unit, in_thousands, like = unit) {
   plain <- function(t) gsub("[^[:alpha:]]", "", tolower(t))
   next_one <- which(!z$L$has[z$rows] & nzchar(plain(z$L$words[z$rows])) &
                       plain(z$L$words[z$rows]) %in% setdiff(plain(s$label), plain(s$label[j])))
@@ -628,7 +653,7 @@ read_pdf_income <- function(path) {
   r <- .pdf_reduce(V, ifelse(nzchar(label), label, "i alt"))
   b <- list(V = V, label = label, sum = r$sum, at = m$at, page = z$L$page[i], rows = i, L = z$L,
             refs = m$note[some])
-  b$unit <- .pdf_units(b, in_thousands, unit)
+  b$unit <- .pdf_units(b, in_thousands, like)
   hit <- .pdf_same(V, b$unit$unit, s$V[j, ], unit$unit)
   # The amount is in the note: as the sum of the lines above, as the first of
   # them, or under the name it has in the statement.
@@ -689,7 +714,7 @@ read_pdf_income <- function(path) {
 }
 
 # A specification with no number: a table that adds up to the line's amount.
-.pdf_note_by_amount <- function(s, j, unit, rest, in_thousands, used) {
+.pdf_note_by_amount <- function(s, j, unit, rest, in_thousands, used, like = unit) {
   v <- abs(s$V[j, ] * unit$unit)
   if (!any(v > 0, na.rm = TRUE)) return(NULL)
   for (p in seq_along(rest)) {
@@ -702,7 +727,7 @@ read_pdf_income <- function(path) {
                                     tolower(top)))) next
     m <- .pdf_matrix(L, i)
     if (is.null(m)) next
-    u <- .pdf_units(list(L = L, rows = i, at = m$at), in_thousands, unit)
+    u <- .pdf_units(list(L = L, rows = i, at = m$at), in_thousands, like)
     hit <- which(.pdf_same(m$V, u$unit, s$V[j, ], unit$unit))
     if (!length(hit)) next
     label <- L$label[i]

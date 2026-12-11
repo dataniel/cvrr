@@ -4,18 +4,22 @@
 \alias{read_pdf_accounts}
 \title{Printed accounts, put together and checked}
 \usage{
-read_pdf_accounts(path, xbrl = NULL)
+read_pdf_accounts(path, xbrl = NULL, cores = 1)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them.}
 
 \item{xbrl}{The filings to hold the reports against: what \code{\link[=read_reports]{read_reports()}}
 or \code{\link[=read_xbrl]{read_xbrl()}} returned, or a folder of XBRL files. \code{NULL} for none.}
+
+\item{cores}{How many R processes to share the files between. \code{1}, the
+default, uses only this session. See the section on many reports.}
 }
 \value{
 A list of tibbles:
 \describe{
-\item{\code{reports}}{one row per report, as \code{\link[=read_pdf_reports]{read_pdf_reports()}}, with
+\item{\code{reports}}{one row per report, as \code{\link[=read_pdf_reports]{read_pdf_reports()}}, with the
+\code{documents} it was read from,
 \code{verified} and the checks that said no in \code{failed}}
 \item{\code{accounts}}{the statement and the notes, as \code{\link[=read_pdf_income]{read_pdf_income()}}, with
 \code{as_filed}: is the amount in the filing for the same year?}
@@ -31,6 +35,34 @@ that has something to be checked against. Made for reports that are not in
 the register, such as a company's internal accounts with specifications of
 revenue and costs. Nothing leaves the machine.
 }
+\section{Accounts in several documents}{
+
+Put the documents in one folder. The income statement may be in one of them
+and the notes in others: a document with no income statement of its own is
+taken to be the notes to one that has, and they are read as one.
+
+They are matched by company, as CVR number or name, and by period. Where a
+document does not say whose it is, it goes with the accounts in its folder,
+if they are all one company's; where it does not say for which period, by the
+year in its file name or over its columns. So with several companies, give
+each a folder, and with several years put the year in the file name, such as
+\verb{noter 2023.pdf}. A document that could belong to more than one is left by
+itself and named in a warning. \code{documents} in \code{reports} lists what was put
+together, and \code{file} and \code{page} say where each figure is from.
+
+Two documents that each have an income statement, such as the filed report
+and the internal one, stay two reports. Notes go with the longer of them. A
+line may be explained in the accounts and again in another document; both are
+returned, so take one \code{file} at a time when adding up notes.
+}
+
+\section{Many reports}{
+
+A report takes about a second. With \code{cores} the files are shared out between
+that many R processes, which needs the package mirai; the result is the same.
+It takes some seconds to start them, so it pays from some twenty files on.
+}
+
 \section{The checks}{
 
 \itemize{
