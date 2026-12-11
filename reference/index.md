@@ -5,6 +5,12 @@
 - [`cvrr`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   [`cvrr-package`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   : cvrr: from CVR numbers to accounting data
+- [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
+  : Fetch annual reports
+- [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  : Read annual reports, checked and corrected
+- [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
+  : Write a report on the filings as one HTML page
 
 ## Find and fetch published reports
 
@@ -62,8 +68,6 @@
 
 ## Report
 
-- [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
-  : Write a report on the filings as one HTML page
 - [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md)
   : What a report on these filings would say, as data
 

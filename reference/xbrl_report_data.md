@@ -25,12 +25,14 @@ xbrl_report_data(
 
 - x:
 
-  A tibble from
-  [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md),
-  or from
-  [`xbrl_validate()`](https://dataniel.github.io/cvrr/reference/xbrl_validate.md)
-  – which is the way to make several reports on the same filings without
-  validating them for each.
+  What
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  returned, or a tibble from
+  [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)
+  or
+  [`xbrl_validate()`](https://dataniel.github.io/cvrr/reference/xbrl_validate.md).
+  The first and the last are the way to make several reports on the same
+  filings without validating them for each.
 
 - cvr:
 
@@ -46,7 +48,9 @@ xbrl_report_data(
 
   A panel from
   [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md)
-  to rank against, or `NULL`.
+  to rank against, or `NULL`. When `x` is from
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  and `cvr` is given, its panel is used.
 
 - group:
 

@@ -56,19 +56,54 @@
 <code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"dataniel/cvrr"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="the-whole-route">The whole route<a class="anchor" aria-label="anchor" href="#the-whole-route"></a>
+<h2 id="two-functions">Two functions<a class="anchor" aria-label="anchor" href="#two-functions"></a>
 </h2>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dataniel.github.io/cvrr">cvrr</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="reference/cvr_query.html">cvr_query</a></span><span class="op">(</span></span>
+<span><span class="fu"><a href="reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"12345678"</span>, <span class="st">"87654321"</span><span class="op">)</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, <span class="st">"materiale"</span>,</span>
+<span>              contact <span class="op">=</span> <span class="st">"you@example.com"</span><span class="op">)</span></span>
+<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">panel</span>             <span class="co"># one row per company and year: figures, ratios, checks</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span>  <span class="co"># lines, in statement order; also balance, cash_flow, ...</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">findings</span>          <span class="co"># what does not hold together, most serious first</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">corrections</span>       <span class="co"># what was put right, as filed and as corrected</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">left_out</span>          <span class="co"># the reports that are not in the data, and why</span></span></code></pre></div>
+<p><code><a href="reference/fetch_reports.html">fetch_reports()</a></code> finds every annual report and downloads the XBRL. Any number of companies will do, and an interrupted run is finished by running the same call again. <code>type = c("xml", "pdf")</code> fetches the printed report as well, and <code>"xhtml"</code> what listed companies file. It returns the hits, everything the search found, and saves them as <code>hits.rds</code> in the folder. Without a folder it only searches, and the hits can be filtered and given back:</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="st">"12345678"</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, contact <span class="op">=</span> <span class="st">"you@example.com"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="va">hits</span><span class="op">[</span><span class="va">hits</span><span class="op">$</span><span class="va">slutdato</span> <span class="op">&gt;=</span> <span class="st">"2023-01-01"</span>, <span class="op">]</span>, path <span class="op">=</span> <span class="st">"materiale"</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="reference/read_reports.html">read_reports()</a></code> reads the filings, corrects the figures that are demonstrably tagged wrong, runs the checks and builds the tables, all from the same corrected facts. A report that does not add up is marked and not removed. Only XBRL can be read; a report that exists only as PDF or XHTML is listed in <code>left_out</code>. Give it the register, and the panel has each company’s industry and compares within it:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span>, register <span class="op">=</span> <span class="fu"><a href="reference/cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="st">"register.rds"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/xbrl_report.html">xbrl_report</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"12345678.html"</span>, cvr <span class="op">=</span> <span class="st">"12345678"</span><span class="op">)</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="one-statement-some-years-only-what-passed-the-checks">One statement, some years, only what passed the checks<a class="anchor" aria-label="anchor" href="#one-statement-some-years-only-what-passed-the-checks"></a>
+</h3>
+<p>The statements hold every company and year. <code>all_passed</code> is on every row:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">income_statement</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="va">period_end</span>, <span class="st">"%Y"</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">2022</span><span class="op">:</span><span class="fl">2024</span>, <span class="va">all_passed</span><span class="op">)</span></span></code></pre></div>
+<p><code>d$balance</code> and <code>d$cash_flow</code> work the same way. <code>all_passed</code> is <code>TRUE</code> for a report that passed every check, <code>FALSE</code> for one that failed any, named in <code>failed_checks</code> in <code>d$panel</code>, and <code>NA</code> where a statement could not be checked. A report without a cash flow statement, as most small companies’ are, passes on what it has: it has no rows in <code>d$cash_flow</code>, and <code>has_cash_flow</code> is <code>FALSE</code>. <code>reconciled</code> is the narrower question, whether that one statement adds up.</p>
+<p>That is the daily use. Everything below is the parts these two are made of, for when a step is wanted on its own or done differently.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="the-steps-one-by-one">The steps, one by one<a class="anchor" aria-label="anchor" href="#the-steps-one-by-one"></a>
+</h2>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/cvr_query.html">cvr_query</a></span><span class="op">(</span></span>
 <span>  cvr          <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"12345678"</span>, <span class="st">"87654321"</span><span class="op">)</span>,</span>
 <span>  enddate_from <span class="op">=</span> <span class="st">"2020-01-01"</span>,</span>
 <span>  enddate_to   <span class="op">=</span> <span class="st">"2024-12-31"</span></span>
 <span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="reference/cvr_search.html">cvr_search</a></span><span class="op">(</span>contact <span class="op">=</span> <span class="st">"you@example.com"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="reference/cvr_search.html">cvr_search</a></span><span class="op">(</span>contact <span class="op">=</span> <span class="st">"you@example.com"</span>, scroll <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/cvr_hits.html">cvr_hits</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="reference/cvr_download.html">cvr_download</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">dokumentmimetype</span> <span class="op">==</span> <span class="st">"application/xml"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="reference/cvr_download.html">cvr_download</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span>, name_by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvrnummer"</span>, <span class="st">"slutdato"</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># a whole directory, taxonomy and all</span></span>
 <span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_xbrl.html">read_xbrl</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span></span>
@@ -83,14 +118,13 @@
 <span><span class="va">a</span><span class="op">$</span><span class="va">cash_flow</span>         <span class="co"># the cash flow statement, as reported</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">movements</span>         <span class="co"># the fixed asset note, movement by movement</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">prose</span>             <span class="co"># what management wrote</span></span></code></pre></div>
-<p>Four functions to find and fetch, one to read, one to divide up. Nothing in between is manual: no numeric conversion, no period argument, no binding the filings together by hand.</p>
 <p>Every table opens with the same key — <code>cvr</code>, <code>name</code>, <code>period_start</code>, <code>period_end</code> — and ends with <code>file</code>, so moving between them needs no looking and every figure can be traced back to the document it came from. The three statements carry <code>reconciled</code> on every row, so filtering to the lines that add up needs no join, and <code>checks</code> gathers the per-filing verdicts in one place.</p>
 </div>
 <div class="section level2">
 <h2 id="validate-once-use-many-times">Validate once, use many times<a class="anchor" aria-label="anchor" href="#validate-once-use-many-times"></a>
 </h2>
 <p>Screening, the panel and the reports all need the same work done first: the tagging put right, the three statements checked and solved line by line. <code><a href="reference/xbrl_validate.html">xbrl_validate()</a></code> does it once and attaches it to the facts, and every later step reads it instead of doing it again:</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">v</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_xbrl.html">read_xbrl</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/xbrl_validate.html">xbrl_validate</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_screen.html">xbrl_screen</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span></span>
@@ -102,7 +136,7 @@
 <h2 id="a-panel-to-analyse">A panel to analyse<a class="anchor" aria-label="anchor" href="#a-panel-to-analyse"></a>
 </h2>
 <p><code><a href="reference/xbrl_panel.html">xbrl_panel()</a></code> turns the filings into one row per company and year, with the statement figures as named variables (<code>revenue</code>, <code>gross_profit</code>, <code>operating_profit</code>, <code>profit</code>, <code>assets</code>, <code>equity</code>, <code>cash</code>, <code>cf_operating</code>, …) beside the company’s background and how far its figures can be trusted. A company’s time series and a cross-section of many companies are the same table:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span><span class="va">p</span><span class="op">[</span><span class="va">p</span><span class="op">$</span><span class="va">cvr</span> <span class="op">==</span> <span class="st">"12345678"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"period_end"</span>, <span class="st">"gross_profit"</span>, <span class="st">"operating_profit"</span>, <span class="st">"equity"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>It is built from the statements as <code><a href="reference/xbrl_lines.html">xbrl_lines()</a></code> gives them, after the tagging has been put right. One sign convention holds throughout: costs are positive amounts, a loss is negative, and tax is signed by the two results on either side of it. A figure the filing does not report is <code>NA</code> and never an estimate. Most class B filings start at the gross profit, so <code>revenue</code> is there for 13% of the corpus and <code>gross_profit</code> for 97%. In 99.9% of rows the assets equal equity, provisions and debt.</p>
@@ -111,7 +145,7 @@
 <h2 id="ratios-and-how-robust-a-company-is">Ratios, and how robust a company is<a class="anchor" aria-label="anchor" href="#ratios-and-how-robust-a-company-is"></a>
 </h2>
 <p><code><a href="reference/xbrl_ratios.html">xbrl_ratios()</a></code> adds the ratios statistics offices publish, the change from the previous year, and each company’s place among comparable companies the same year. <code><a href="reference/xbrl_robustness.html">xbrl_robustness()</a></code> adds the signs of financial vulnerability: negative equity, capital lost, thin equity, two losses, heavy short-term debt, weak interest cover, a return well under peers, youth, and a going concern uncertainty. It also says how far the gross profit could fall before the operating profit is gone, and how many months of wages the cash covers:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_robustness.html">xbrl_robustness</a></span><span class="op">(</span><span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">r</span><span class="op">[</span><span class="va">r</span><span class="op">$</span><span class="va">n_factors</span> <span class="op">&gt;=</span> <span class="fl">3</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"name"</span>, <span class="st">"period_end"</span>, <span class="st">"n_factors"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>The factors are held against the data. A company that files no annual report in the next two years has most often ceased. With weak interest cover, capital lost or a weak return that happened 2.6-2.7 times as often as without, and with four or more factors 13.5% of the time against 4.8% with none. A branch of industry is the better comparison group, but it is not in a filing. Join it from a register extract and pass <code>group = "branch"</code>.</p>
@@ -120,7 +154,7 @@
 <h2 id="a-report">A report<a class="anchor" aria-label="anchor" href="#a-report"></a>
 </h2>
 <p><code><a href="reference/xbrl_report.html">xbrl_report()</a></code> runs the whole chain (standardise, screen, panel, ratios, robustness) and writes one self-contained HTML page. The data decides which report it is: one company in one year, one company over time, many companies in one year, or many over time. <code>type</code> overrides that. The page opens with what matters most, in sentences, and has the tables behind them underneath:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/xbrl_report.html">xbrl_report</a></span><span class="op">(</span><span class="va">x</span>, <span class="st">"12345678.html"</span>, cvr <span class="op">=</span> <span class="st">"12345678"</span>, peers <span class="op">=</span> <span class="fu"><a href="reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/xbrl_report.html">xbrl_report</a></span><span class="op">(</span><span class="va">x</span>, <span class="st">"all.html"</span><span class="op">)</span></span></code></pre></div>
 <p>The content is also there as data. <code><a href="reference/xbrl_report_data.html">xbrl_report_data()</a></code> returns the tables and the sentences, so a report of one’s own can be built from the same parts. The page needs nothing outside R, no pandoc and no internet. It is in Danish by default, and <code>lang = "en"</code> gives English.</p>
@@ -129,7 +163,7 @@
 <h2 id="which-filings-are-worth-reading">Which filings are worth reading?<a class="anchor" aria-label="anchor" href="#which-filings-are-worth-reading"></a>
 </h2>
 <p><code><a href="reference/xbrl_screen.html">xbrl_screen()</a></code> runs every check over a pile of filings and returns what they found, one row per finding, ranked by how much it would change what a reader takes from the accounts:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/xbrl_screen.html">xbrl_screen</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span><span class="va">s</span><span class="op">[</span><span class="va">s</span><span class="op">$</span><span class="va">severity</span> <span class="op">==</span> <span class="st">"high"</span>, <span class="op">]</span></span></code></pre></div>
 <p>The checks cover an auditor’s qualified, adverse or missing opinion and a going concern uncertainty, a balance sheet that does not balance, an income statement step no signs explain, a cash flow statement that does not add up or reports borrowing the balance sheet does not owe, and balances that reopen on a different amount in the next year’s filing. Each finding carries its amount and its share of total assets, so a rounding difference at a large company does not outrank a real gap at a small one.</p>
@@ -140,7 +174,7 @@
 <h2 id="a-cash-flow-statement-that-adds-up-and-is-still-wrong">A cash flow statement that adds up, and is still wrong<a class="anchor" aria-label="anchor" href="#a-cash-flow-statement-that-adds-up-and-is-still-wrong"></a>
 </h2>
 <p>Greenland Airports’ 2025 group accounts reported a DKK 400 million state grant as new long-term borrowing. Every total in the cash flow statement still added up, because moving an amount between activities leaves the totals alone. <code><a href="reference/check_cashflow.html">check_cashflow()</a></code> holds the statement against the balance sheet, the income statement and the fixed asset note, and on that filing it finds 364 million of borrowing the balance sheet does not owe. It also names the line in investing that takes the same amount back out: a grant taken to income, tagged in the XBRL as <code>SaleOfOtherCompany</code>.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cf</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/check_cashflow.html">check_cashflow</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span><span class="va">cf</span><span class="op">[</span><span class="va">cf</span><span class="op">$</span><span class="va">verdict</span> <span class="op">==</span> <span class="st">"borrowed more than owed"</span>, <span class="op">]</span></span></code></pre></div>
 </div>
@@ -154,7 +188,7 @@
 <h2 id="signs">Signs<a class="anchor" aria-label="anchor" href="#signs"></a>
 </h2>
 <p>XBRL amounts often arrive without a meaningful sign: costs can be reported as positive numbers, and the convention varies between preparers. <code><a href="reference/find_signs.html">find_signs()</a></code> recovers them, because an income statement has to reconcile — it searches for the <code>+1</code>/<code>-1</code>/<code>0</code> assignment that makes the line items sum to the reported total.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/find_signs.html">find_signs</a></span><span class="op">(</span><span class="va">income</span>, <span class="va">elementid</span>, <span class="va">value</span>,</span>
 <span>           total_label <span class="op">=</span> <span class="st">"ProfitLoss"</span>,</span>
 <span>           by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">cvr</span>, <span class="va">period_end</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -165,7 +199,7 @@
 <h2 id="the-taxonomy-is-where-the-meaning-lives">The taxonomy is where the meaning lives<a class="anchor" aria-label="anchor" href="#the-taxonomy-is-where-the-meaning-lives"></a>
 </h2>
 <p>An XBRL instance carries facts and no readable text at all: labels, the statement hierarchy and the debit/credit markings are in the taxonomy the filing names in one <code>schemaRef</code>. Point <code><a href="reference/read_taxonomy.html">read_taxonomy()</a></code> at the package Erhvervsstyrelsen publishes and the rest follows.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tax</span>  <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_taxonomy.html">read_taxonomy</a></span><span class="op">(</span><span class="st">"XBRL20241001.zip"</span><span class="op">)</span></span>
 <span><span class="va">tidy</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_xbrl.html">read_xbrl</a></span><span class="op">(</span><span class="st">"data/xml/13645183_2024-12-31.xml"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/add_taxonomy.html">add_taxonomy</a></span><span class="op">(</span><span class="va">tax</span><span class="op">)</span></span>
@@ -177,7 +211,7 @@
 <h2 id="the-company-register">The company register<a class="anchor" aria-label="anchor" href="#the-company-register"></a>
 </h2>
 <p>The published reports are one half of what Erhvervsstyrelsen distributes. The other is the register itself: each company’s names, addresses, legal form, industry, status, employment and people, every one of them with the dates it held. The register needs a username and password, which Erhvervsstyrelsen issues on request; put them in <code>.Renviron</code> as <code>CVR_USERNAME</code> and <code>CVR_PASSWORD</code>.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">register</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cvr_register_fetch.html">cvr_register_fetch</a></span><span class="op">(</span>postcode <span class="op">=</span> <span class="fl">3900</span><span class="op">:</span><span class="fl">3999</span><span class="op">)</span> <span class="op">|&gt;</span>   <span class="co"># ever in Greenland</span></span>
 <span>  <span class="fu"><a href="reference/cvr_register.html">cvr_register</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
@@ -198,7 +232,32 @@
 <div class="section level2">
 <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a>
 </h2>
-<p>In the order the route runs.</p>
+<p><strong>Start here</strong></p>
+<table class="table">
+<colgroup>
+<col width="43%">
+<col width="56%">
+</colgroup>
+<thead><tr>
+<th>Function</th>
+<th>Description</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="reference/fetch_reports.html">fetch_reports()</a></code></td>
+<td>From CVR numbers and years to annual reports in a folder: search, download, and a record of everything found</td>
+</tr>
+<tr>
+<td><code><a href="reference/read_reports.html">read_reports()</a></code></td>
+<td>From that folder to checked and corrected data: the panel, the statements, the findings, and what was left out</td>
+</tr>
+<tr>
+<td><code><a href="reference/xbrl_report.html">xbrl_report()</a></code></td>
+<td>The report as one self-contained HTML page</td>
+</tr>
+</tbody>
+</table>
+<p>The rest are the parts, in the order the route runs.</p>
 <p><strong>Find and fetch</strong></p>
 <table class="table">
 <colgroup>
@@ -321,10 +380,6 @@
 <tr>
 <td><code><a href="reference/xbrl_report_data.html">xbrl_report_data()</a></code></td>
 <td>What a report should say, as tables and sentences, for one company or many, one year or several</td>
-</tr>
-<tr>
-<td><code><a href="reference/xbrl_report.html">xbrl_report()</a></code></td>
-<td>The report as one self-contained HTML page</td>
 </tr>
 <tr>
 <td><code><a href="reference/xbrl_company.html">xbrl_company()</a></code></td>

@@ -111,9 +111,10 @@ company at all; they are what the checks concluded about one filing.
 
 - `cash_flow`:
 
-  One row per line of the cash flow statement, as reported. Class B may
-  leave the statement out, and a parent company that presents group
-  accounts usually has one only on `basis = "consolidated"`. See
+  One row per line of the cash flow statement, as reported, and no rows
+  for a filing without one. Class B may leave the statement out, and a
+  parent company that presents group accounts usually has one only on
+  `basis = "consolidated"`. See
   [`check_cashflow()`](https://dataniel.github.io/cvrr/reference/check_cashflow.md).
 
 - `movements`:
@@ -143,8 +144,8 @@ the question is asked:
   credit side, from
   [`check_statement()`](https://dataniel.github.io/cvrr/reference/check_statement.md).
 
-- `income_reconciled` – no step of the income statement's cascade is
-  left unexplained, from
+- `income_reconciled` – every step of the income statement's cascade
+  arrives at its subtotal, from
   [`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md).
 
 - `cashflow_reconciled` – the activities sum to the change in cash, the
@@ -163,12 +164,28 @@ the question is asked:
 - `movements_cover` – the notes together account for the fixed assets
   the balance sheet carries.
 
-They are six columns and never one verdict, because a filing can pass
-any of them and fail the rest: a balance sheet that closes says nothing
-about whether the income statement does, and a fixed asset schedule that
-rolls forward perfectly for land and buildings says nothing about the
-machinery it never mentions. `NA` means there was nothing of that kind
-to check, which is not the same as failing.
+They are six columns because a filing can pass any of them and fail the
+rest: a balance sheet that closes says nothing about whether the income
+statement does, and a fixed asset schedule that rolls forward perfectly
+for land and buildings says nothing about the machinery it never
+mentions. `NA` means there was nothing of that kind to check, which is
+not the same as failing.
+
+Three more sum them up:
+
+- `all_passed` – `TRUE` where the filing failed none of the six and
+  every statement it presents could be checked, `FALSE` where it failed
+  at least one, and `NA` where it failed none but has a statement that
+  could not be checked. A filing *without* a cash flow statement or a
+  fixed asset note is not held back by it.
+
+- `failed_checks` – the names of the checks it failed, `NA` if none. Use
+  it to set one aside: `movements_cover` alone means an incomplete note,
+  not a wrong figure.
+
+- `has_cash_flow` – whether the filing has a cash flow statement, which
+  tells an `NA` in `cashflow_reconciled` for want of a statement from
+  one for want of figures to check it by.
 
 Each is a summary of something you can go and look at:
 [`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)

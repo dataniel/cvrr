@@ -2,45 +2,38 @@
 
 Danish annual reports are public documents, and Erhvervsstyrelsen
 publishes them through a free distribution service. `cvrr` is the route
-from a list of CVR numbers to data you can analyse: build a query, send
-it, flatten the response, download the documents, and parse the
-machine-readable ones.
+from a list of CVR numbers to data you can analyse.
 
-## The pipeline
+## Start here
 
-Six calls from a list of CVR numbers to the tables an analysis reads.
-Each takes what the previous one returned.
+Two functions make the whole route.
+[`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
+finds the reports and downloads them, and
+[`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+reads them, corrects what is demonstrably tagged wrong, checks them and
+builds the tables.
 
     library(cvrr)
 
-    cvr_query(
-      cvr          = c("12345678", "87654321"),
-      enddate_from = "2020-01-01",
-      enddate_to   = "2024-12-31"
-    ) |>
-      cvr_search(contact = "you@example.com") |>
-      cvr_hits() |>
-      cvr_download("materiale/xbrl")
+    fetch_reports(c("12345678", "87654321"), 2020:2024, "materiale",
+                  contact = "you@example.com")
+    d <- read_reports("materiale")
 
-    # a whole directory, taxonomy and all
-    x <- read_xbrl("materiale/xbrl")
+    d$panel             # one row per company and year
+    d$income_statement  # lines, in statement order; also balance, cash_flow
+    d$findings          # what does not hold together, most serious first
+    d$corrections       # what was put right
+    d$left_out          # the reports that are not in the data, and why
 
-    a <- xbrl_accounts(x)
-    a$company           # who the company is
-    a$location          # where it is
-    a$audit             # who audited it, who filed it, with what tool
-    a$checks            # whether any of it adds up
-    a$income_statement  # lines, in statement order
-    a$balance           # lines, with the ones the filer left out derived
-    a$cash_flow         # the cash flow statement, as reported
-    a$movements         # the fixed asset note, movement by movement
-    a$prose             # what management wrote
+    xbrl_report(d, "12345678.html", cvr = "12345678")
 
 Every table opens with the same key – `cvr`, `name`, `period_start`,
 `period_end` – so moving between them needs no looking.
 
 Everything else in the package is either a step of that route taken on
-its own, or a way of asking whether a filing's figures add up.
+its own, a way of asking whether a filing's figures add up, or the
+company register, which begins at
+[`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md).
 
 ## Two forms, one useful
 
@@ -97,6 +90,11 @@ covers the rest of the habits worth having: query volume, `scroll` for
 complete results, testing small first, and the legal frame.
 
 ## The functions
+
+- **Start here:**
+  [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md),
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md),
+  [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
 
 - **Find and fetch:**
   [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md),

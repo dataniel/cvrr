@@ -19,19 +19,84 @@ experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](h
 pak::pak("dataniel/cvrr")
 ```
 
-## The whole route
+## Two functions
 
 ``` r
 library(cvrr)
 
+fetch_reports(c("12345678", "87654321"), 2020:2024, "materiale",
+              contact = "you@example.com")
+d <- read_reports("materiale")
+
+d$panel             # one row per company and year: figures, ratios, checks
+d$income_statement  # lines, in statement order; also balance, cash_flow, ...
+d$findings          # what does not hold together, most serious first
+d$corrections       # what was put right, as filed and as corrected
+d$left_out          # the reports that are not in the data, and why
+```
+
+[`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
+finds every annual report and downloads the XBRL. Any number of
+companies will do, and an interrupted run is finished by running the
+same call again. `type = c("xml", "pdf")` fetches the printed report as
+well, and `"xhtml"` what listed companies file. It returns the hits,
+everything the search found, and saves them as `hits.rds` in the folder.
+Without a folder it only searches, and the hits can be filtered and
+given back:
+
+``` r
+hits <- fetch_reports("12345678", 2020:2024, contact = "you@example.com")
+fetch_reports(hits[hits$slutdato >= "2023-01-01", ], path = "materiale")
+```
+
+[`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+reads the filings, corrects the figures that are demonstrably tagged
+wrong, runs the checks and builds the tables, all from the same
+corrected facts. A report that does not add up is marked and not
+removed. Only XBRL can be read; a report that exists only as PDF or
+XHTML is listed in `left_out`. Give it the register, and the panel has
+each company’s industry and compares within it:
+
+``` r
+d <- read_reports("materiale", register = cvr_register("register.rds"))
+xbrl_report(d, "12345678.html", cvr = "12345678")
+```
+
+### One statement, some years, only what passed the checks
+
+The statements hold every company and year. `all_passed` is on every
+row:
+
+``` r
+library(dplyr)
+
+d$income_statement |>
+  filter(format(period_end, "%Y") %in% 2022:2024, all_passed)
+```
+
+`d$balance` and `d$cash_flow` work the same way. `all_passed` is `TRUE`
+for a report that passed every check, `FALSE` for one that failed any,
+named in `failed_checks` in `d$panel`, and `NA` where a statement could
+not be checked. A report without a cash flow statement, as most small
+companies’ are, passes on what it has: it has no rows in `d$cash_flow`,
+and `has_cash_flow` is `FALSE`. `reconciled` is the narrower question,
+whether that one statement adds up.
+
+That is the daily use. Everything below is the parts these two are made
+of, for when a step is wanted on its own or done differently.
+
+## The steps, one by one
+
+``` r
 cvr_query(
   cvr          = c("12345678", "87654321"),
   enddate_from = "2020-01-01",
   enddate_to   = "2024-12-31"
 ) |>
-  cvr_search(contact = "you@example.com") |>
+  cvr_search(contact = "you@example.com", scroll = TRUE) |>
   cvr_hits() |>
-  cvr_download("materiale/xbrl")
+  subset(dokumentmimetype == "application/xml") |>
+  cvr_download("materiale/xbrl", name_by = c("cvrnummer", "slutdato"))
 
 # a whole directory, taxonomy and all
 x <- read_xbrl("materiale/xbrl")
@@ -47,10 +112,6 @@ a$cash_flow         # the cash flow statement, as reported
 a$movements         # the fixed asset note, movement by movement
 a$prose             # what management wrote
 ```
-
-Four functions to find and fetch, one to read, one to divide up. Nothing
-in between is manual: no numeric conversion, no period argument, no
-binding the filings together by hand.
 
 Every table opens with the same key — `cvr`, `name`, `period_start`,
 `period_end` — and ends with `file`, so moving between them needs no
@@ -324,7 +385,15 @@ complete results, testing small first, and the legal frame around
 
 ## Functions
 
-In the order the route runs.
+**Start here**
+
+| Function | Description |
+|----|----|
+| [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md) | From CVR numbers and years to annual reports in a folder: search, download, and a record of everything found |
+| [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md) | From that folder to checked and corrected data: the panel, the statements, the findings, and what was left out |
+| [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md) | The report as one self-contained HTML page |
+
+The rest are the parts, in the order the route runs.
 
 **Find and fetch**
 
@@ -361,7 +430,6 @@ In the order the route runs.
 | [`xbrl_ratios()`](https://dataniel.github.io/cvrr/reference/xbrl_ratios.md) | Key ratios, the change from last year, the place among peers, and the OECD’s zombie companies |
 | [`xbrl_robustness()`](https://dataniel.github.io/cvrr/reference/xbrl_robustness.md) | Signs of financial vulnerability, held against which companies stopped filing, and what the figures could absorb |
 | [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md) | What a report should say, as tables and sentences, for one company or many, one year or several |
-| [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md) | The report as one self-contained HTML page |
 | [`xbrl_company()`](https://dataniel.github.io/cvrr/reference/xbrl_company.md) | The company behind a filing: identity, legal form, class, group, auditor and opinion, going concern, employees, activity |
 | [`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md) | One statement, line by line, in statement order |
 | [`xbrl_movements()`](https://dataniel.github.io/cvrr/reference/xbrl_movements.md) | The fixed asset note as a roll-forward: cost, depreciation and revaluation at each end of the year, and the movements between |
@@ -409,6 +477,12 @@ wrong the year they changed.
 - [`cvrr`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   [`cvrr-package`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   : cvrr: from CVR numbers to accounting data
+- [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
+  : Fetch annual reports
+- [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  : Read annual reports, checked and corrected
+- [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
+  : Write a report on the filings as one HTML page
 
 ## Find and fetch published reports
 
@@ -466,8 +540,6 @@ wrong the year they changed.
 
 ## Report
 
-- [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
-  : Write a report on the filings as one HTML page
 - [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md)
   : What a report on these filings would say, as data
 

@@ -59,6 +59,8 @@ only need one format, e.g.
 
 ## See also
 
+[`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md),
+which searches and downloads in one call;
 [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md),
 [`cvr_search()`](https://dataniel.github.io/cvrr/reference/cvr_search.md),
 [`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md),

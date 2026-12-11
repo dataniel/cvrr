@@ -140,7 +140,8 @@ derived and marked in <code>source</code>. See <code><a href="xbrl_lines.html">x
 
 <dt><code>cash_flow</code></dt>
 <dd><p>One row per line of the cash flow statement, as
-reported. Class B may leave the statement out, and a parent company
+reported, and no rows for a filing without one. Class B may leave the
+statement out, and a parent company
 that presents group accounts usually has one only on
 <code>basis = "consolidated"</code>. See <code><a href="check_cashflow.html">check_cashflow()</a></code>.</p></dd>
 
@@ -168,8 +169,8 @@ row, so the commonest filter – give me only the lines that add up – needs
 no join. <code>movements</code> carries four verdicts of its own. And <code>checks</code> gathers
 the per-filing conclusions in one place, at the grain the question is asked:</p><ul><li><p><code>balance_reconciled</code> – the balance sheet's debit side equals its credit
 side, from <code><a href="check_statement.html">check_statement()</a></code>.</p></li>
-<li><p><code>income_reconciled</code> – no step of the income statement's cascade is left
-unexplained, from <code><a href="check_cascade.html">check_cascade()</a></code>.</p></li>
+<li><p><code>income_reconciled</code> – every step of the income statement's cascade
+arrives at its subtotal, from <code><a href="check_cascade.html">check_cascade()</a></code>.</p></li>
 <li><p><code>cashflow_reconciled</code> – the activities sum to the change in cash, the
 change rolls the cash forward, and the closing cash is the balance
 sheet's, from <code><a href="check_cashflow.html">check_cashflow()</a></code>.</p></li>
@@ -181,13 +182,24 @@ perfect, and that is why it is a column of its own.</p></li>
 be checked rolls forward.</p></li>
 <li><p><code>movements_cover</code> – the notes together account for the fixed assets the
 balance sheet carries.</p></li>
-</ul><p>They are six columns and never one verdict, because a filing can pass any
-of them and fail the rest: a balance sheet that closes says nothing about
-whether the income statement does, and a fixed asset schedule that rolls
-forward perfectly for land and buildings says nothing about the machinery it
-never mentions. <code>NA</code> means there was nothing of that kind to check, which is
-not the same as failing.</p>
-<p>Each is a summary of something you can go and look at: <code><a href="check_cascade.html">check_cascade()</a></code> on
+</ul><p>They are six columns because a filing can pass any of them and fail the
+rest: a balance sheet that closes says nothing about whether the income
+statement does, and a fixed asset schedule that rolls forward perfectly for
+land and buildings says nothing about the machinery it never mentions. <code>NA</code>
+means there was nothing of that kind to check, which is not the same as
+failing.</p>
+<p>Three more sum them up:</p><ul><li><p><code>all_passed</code> – <code>TRUE</code> where the filing failed none of the six and every
+statement it presents could be checked, <code>FALSE</code> where it failed at least
+one, and <code>NA</code> where it failed none but has a statement that could not be
+checked. A filing <em>without</em> a cash flow statement or a fixed asset note is
+not held back by it.</p></li>
+<li><p><code>failed_checks</code> – the names of the checks it failed, <code>NA</code> if none. Use it
+to set one aside: <code>movements_cover</code> alone means an incomplete note, not a
+wrong figure.</p></li>
+<li><p><code>has_cash_flow</code> – whether the filing has a cash flow statement, which
+tells an <code>NA</code> in <code>cashflow_reconciled</code> for want of a statement from one
+for want of figures to check it by.</p></li>
+</ul><p>Each is a summary of something you can go and look at: <code><a href="check_cascade.html">check_cascade()</a></code> on
 one filing's facts gives the income statement's steps one row each, and
 <code>movements</code> gives the note's blocks one row per movement.</p>
     </div>

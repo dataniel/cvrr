@@ -57,8 +57,8 @@ and is written without pandoc or any other tool outside R.</p>
 
 
 <dl><dt id="arg-d">d<a class="anchor" aria-label="anchor" href="#arg-d"></a></dt>
-<dd><p>A report from <code><a href="xbrl_report_data.html">xbrl_report_data()</a></code>, or facts from <code><a href="read_xbrl.html">read_xbrl()</a></code>,
-which are passed to it with <code>...</code>.</p></dd>
+<dd><p>A report from <code><a href="xbrl_report_data.html">xbrl_report_data()</a></code>; or what <code><a href="read_reports.html">read_reports()</a></code>
+returned, or facts from <code><a href="read_xbrl.html">read_xbrl()</a></code>, which are passed to it with <code>...</code>.</p></dd>
 
 
 <dt id="arg-file">file<a class="anchor" aria-label="anchor" href="#arg-file"></a></dt>
@@ -111,8 +111,8 @@ number of companies.</p></dd>
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_xbrl.html">read_xbrl</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu">xbrl_report</span><span class="op">(</span><span class="va">x</span>, <span class="st">"report.html"</span>, cvr <span class="op">=</span> <span class="st">"12345678"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">xbrl_report</span><span class="op">(</span><span class="va">d</span>, <span class="st">"report.html"</span>, cvr <span class="op">=</span> <span class="st">"12345678"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

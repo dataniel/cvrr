@@ -64,9 +64,9 @@ it and anyone can build a report of their own from the same parts.</p>
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>A tibble from <code><a href="read_xbrl.html">read_xbrl()</a></code>, or from <code><a href="xbrl_validate.html">xbrl_validate()</a></code> – which
-is the way to make several reports on the same filings without
-validating them for each.</p></dd>
+<dd><p>What <code><a href="read_reports.html">read_reports()</a></code> returned, or a tibble from <code><a href="read_xbrl.html">read_xbrl()</a></code> or
+<code><a href="xbrl_validate.html">xbrl_validate()</a></code>. The first and the last are the way to make several
+reports on the same filings without validating them for each.</p></dd>
 
 
 <dt id="arg-cvr">cvr<a class="anchor" aria-label="anchor" href="#arg-cvr"></a></dt>
@@ -80,7 +80,8 @@ decides from the data.</p></dd>
 
 
 <dt id="arg-peers">peers<a class="anchor" aria-label="anchor" href="#arg-peers"></a></dt>
-<dd><p>A panel from <code><a href="xbrl_panel.html">xbrl_panel()</a></code> to rank against, or <code>NULL</code>.</p></dd>
+<dd><p>A panel from <code><a href="xbrl_panel.html">xbrl_panel()</a></code> to rank against, or <code>NULL</code>. When
+<code>x</code> is from <code><a href="read_reports.html">read_reports()</a></code> and <code>cvr</code> is given, its panel is used.</p></dd>
 
 
 <dt id="arg-group">group<a class="anchor" aria-label="anchor" href="#arg-group"></a></dt>

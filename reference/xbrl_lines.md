@@ -91,6 +91,13 @@ income statement comes back as reported.
 [`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)
 is what says whether it reconciles.
 
+## A filing without a cash flow statement
+
+has no rows for `"cashflow"`. The taxonomy counts the result for the
+year and the cash among that statement's lines, so every filing has
+facts placed in it; only one that reports the total of an activity, or
+the change in cash, has the statement.
+
 ## Conflicting figures are settled first
 
 A filing can tag the same line twice with different values – the same

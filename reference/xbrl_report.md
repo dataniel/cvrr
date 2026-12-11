@@ -19,8 +19,10 @@ xbrl_report(d, file, title = NULL, ...)
 - d:
 
   A report from
-  [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md),
-  or facts from
+  [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md);
+  or what
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  returned, or facts from
   [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md),
   which are passed to it with `...`.
 
@@ -78,7 +80,7 @@ Other taxonomy:
 
 ``` r
 if (FALSE) { # \dontrun{
-x <- read_xbrl("materiale/xbrl")
-xbrl_report(x, "report.html", cvr = "12345678")
+d <- read_reports("materiale")
+xbrl_report(d, "report.html", cvr = "12345678")
 } # }
 ```
