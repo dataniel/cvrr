@@ -22,6 +22,7 @@
 #'   in bold, and a block that does not add up has a red heading. The heading
 #'   of a column that does not add up is red, and a figure whose sign was
 #'   turned because recognition lost it (`corrected`) is yellow.
+#'   The XBRL element of each line, as far as its name tells, is to the right.
 #' * **Notes**: the notes to all of them, with the line each explains.
 #' * **Fixed assets**: the fixed asset note, as [read_pdf_movements()].
 #' * **All figures**: `accounts` as it is, with a filter on every column.
@@ -160,6 +161,7 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
 .xl_statement <- function(wb, sheet, a, reports, kinds) {
   wb <- openxlsx2::wb_add_worksheet(wb, sheet)
   s <- a[a$part == "statement" & a$statement %in% kinds, ]
+  if (!"element" %in% names(s)) s$element <- rep(NA_character_, nrow(s))
   if (!nrow(s)) {
     return(openxlsx2::wb_add_data(wb, sheet, "Not found in any report."))
   }
@@ -177,7 +179,7 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
       for (g in unique(paste(x$file, x$page[1]))) {
         y <- x[paste(x$file, x$page[1]) == g, ]
         y <- y[order(y$page, y$line, y$column), ]
-        lines <- unique(y[c("page", "line", "label", "role", "note")])
+        lines <- unique(y[c("page", "line", "label", "role", "note", "element")])
         lines <- lines[!duplicated(lines[c("page", "line")]), ]
         ok <- all(y$reconciled)
         some <- !ok && all(.pdf_this_year(y)$reconciled)
@@ -191,12 +193,13 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
           if (length(h)) h[1] else if (any(y$column == c)) paste("column", c) else ""
         }, "")
         blank <- function(n) as.list(rep(NA, n))
-        block <- data.frame(matrix(NA, nrow(lines) + 3L, width + 2L))
+        block <- data.frame(matrix(NA, nrow(lines) + 3L, width + 3L))
         block[1, 1] <- title
-        block[2, ] <- c("Note", "Line", hdr)
+        block[2, ] <- c("Note", "Line", hdr, "Element")
         for (j in seq_len(nrow(lines))) {
           block[2 + j, 1] <- lines$note[j]
           block[2 + j, 2] <- lines$label[j]
+          block[2 + j, width + 3L] <- lines$element[j]
           for (c in seq_len(width)) {
             v <- y$value[y$page == lines$page[j] & y$line == lines$line[j] & y$column == c]
             if (length(v)) block[2 + j, 2 + c] <- v[1]
@@ -241,5 +244,5 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
     wb <- openxlsx2::wb_add_font(wb, sheet, openxlsx2::wb_dims(rows = rr[1]:rr[2], cols = all), bold = TRUE)
   for (rr in .xl_runs(nums))
     wb <- openxlsx2::wb_add_numfmt(wb, sheet, openxlsx2::wb_dims(rows = rr[1]:rr[2], cols = seq_len(width) + 2L), "#,##0")
-  openxlsx2::wb_set_col_widths(wb, sheet, cols = all, widths = c(6, 55, rep(16, width)))
+  openxlsx2::wb_set_col_widths(wb, sheet, cols = seq_len(width + 3L), widths = c(6, 55, rep(16, width), 45))
 }

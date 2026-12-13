@@ -14,10 +14,14 @@
                       call = parent.frame()) {
   force(call)
   focus <- ocr && (!all || identical(.pdf_kinds(parts), "income"))
+  # The processes have folders of their own; the cache is this session's.
+  cache <- if (ocr) .pdf_ocr_cache()
+  if (is.null(cache)) cache <- FALSE
   cores <- .check_cores(cores, call)
   files <- .pdf_files(path, call)
   got <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_read_file,
-                       parts = parts, ocr = ocr, focus = focus, label = "Reading PDFs", cores = cores)
+                       parts = parts, ocr = ocr, focus = focus, cache = cache,
+                       label = "Reading PDFs", cores = cores)
   state <- vapply(got, `[[`, "", "state")
   if (any(state == "bad"))
     cli::cli_warn("{sum(state == 'bad')} file{?s} could not be read as PDF: {.file {basename(files[state == 'bad'])}}.")
@@ -42,7 +46,7 @@
     if (length(more)) {
       again <- .run_portions(
         rep(1L, length(more)), function(i) out$reports[out$reports$id == more[i], ],
-        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus,
+        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus, cache = cache,
         label = "Putting documents together", cores = cores)
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
       gone <- paste(out$income$file, out$income$report) %in% paste(main$file, main$report)
@@ -83,8 +87,13 @@
 # NULL where the file is no PDF that can be read. Only that: a mistake further
 # on is to be seen, and not taken for a damaged file.
 #
-# A page with next to no words is a picture of one. With `ocr` and the package
-# tesseract it is recognised; attribute "ocr" says which pages were.
+# A page with next to no words is a picture of one. So is a page whose words
+# are only a stamp or a heading over a table pasted in as a picture: internal
+# accounts are often put together of both. With `ocr` and the package
+# tesseract such pages are recognised, and what is printed as text on them is
+# kept as it is. Attribute "ocr" says which pages were; attribute "focus"
+# that only the income statement was read well, in a report that is mostly
+# pictures.
 .pdf_words <- function(f, ocr = FALSE, focus = FALSE) {
   raw <- tryCatch(suppressMessages(pdftools::pdf_data(f)), error = function(e) NULL)
   if (is.null(raw)) return(NULL)
@@ -93,20 +102,38 @@
   # Where most pages have next to no words, they are all pictures, some with a
   # stamp or a number added. Elsewhere a page of few words is a front page, and
   # only one of none may be a page scanned in.
-  pic <- if (sum(n < 20) > length(n) / 2) which(n < 20) else which(n == 0)
-  if (ocr && length(pic) && .pdf_can_ocr()) {
+  scanned <- sum(n < 20) > length(n) / 2
+  pic <- if (scanned) which(n < 20) else which(n == 0)
+  can <- ocr && .pdf_can_ocr()
+  # Text that is no text: a font without its letters. Read as a picture.
+  bad <- if (can) which(vapply(raw, .pdf_garbled, NA)) else integer()
+  if (can) pic <- sort(unique(c(pic, bad, .pdf_pictured(f, raw, c(pic, bad)))))
+  # Only in a report that is mostly pictures is the rest left out.
+  focus <- focus && scanned
+  if (can && length(pic)) {
+    text <- raw
+    text[bad] <- lapply(text[bad], function(w) w[0, , drop = FALSE])
     raw[pic] <- if (focus) .pdf_ocr_focus(f, raw, pic) else .pdf_ocr_pages(f, pic)
-    raw <- .pdf_ocr_again(f, raw, pic, if (focus) "income" else .PDF_ALL_KINDS)
-  } else pic <- integer()
+    raw[pic] <- Map(.pdf_ocr_merge, text[pic], raw[pic])
+    raw <- .pdf_ocr_again(f, raw, pic, if (focus) "income" else .PDF_ALL_KINDS, text)
+  } else {
+    pic <- integer()
+    focus <- FALSE
+  }
   out <- .pdf_points(raw)
   for (k in pic) attr(out[[k]], "ocr") <- TRUE
   attr(out, "ocr") <- pic
+  attr(out, "focus") <- focus
   out
 }
 
 # All that is asked of one file. Runs in another process, so it takes only
 # what it is handed, and hands back no more than is needed.
-.pdf_read_file <- function(f, parts, ocr = FALSE, focus = FALSE) {
+.pdf_read_file <- function(f, parts, ocr = FALSE, focus = FALSE, cache = NULL) {
+  if (!is.null(cache)) {
+    old <- options(cvrr.ocr_cache = cache)
+    on.exit(options(old), add = TRUE)
+  }
   pages <- .pdf_words(f, ocr, focus)
   pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
@@ -121,7 +148,7 @@
   out <- list(state = "ok")
   kinds <- .pdf_kinds(parts)
   # Of a scanned report only the income statement and its notes were read well.
-  focus <- focus && length(pic) > 0
+  focus <- isTRUE(attr(pages, "focus"))
   if (focus) kinds <- intersect(kinds, "income")
   read <- length(kinds) > 0
   for (k in seq_len(nrow(s))) {
@@ -263,7 +290,11 @@
 
 # Accounts in several documents: the one with the statement, and the pages of
 # the others after it.
-.pdf_read_bundle <- function(r, kinds = "income", ocr = FALSE, focus = FALSE) {
+.pdf_read_bundle <- function(r, kinds = "income", ocr = FALSE, focus = FALSE, cache = NULL) {
+  if (!is.null(cache)) {
+    old <- options(cvrr.ocr_cache = cache)
+    on.exit(options(old), add = TRUE)
+  }
   focus <- focus && any(r$ocr > 0)
   if (focus) kinds <- intersect(kinds, "income")
   r <- r[order(!r$holds %in% "statement"), ]

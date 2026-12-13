@@ -35,8 +35,10 @@ number of notes read, \code{figures} the number of figures, \code{ocr_pages} the
 number of pages read by text recognition.}
 \item{\code{accounts}}{every statement and its notes, as \code{\link[=read_pdf_income]{read_pdf_income()}},
 with \code{statement} (\code{"income"}, \code{"assets"}, \code{"liabilities"}, \code{"cash flow"}
-or \code{"equity"}; for a note, the statement its line is in) and \code{as_filed}:
-is the amount in the filing for the same year?}
+or \code{"equity"}; for a note, the statement its line is in), \code{as_filed}:
+is the amount in the filing for the same year?, and \code{element}: what the
+line is in the Danish XBRL taxonomy, as far as its name tells. See the
+section on elements.}
 \item{\code{movements}}{the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}}
 \item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail}}
 }
@@ -119,10 +121,39 @@ A page with a statement on it that does not add up is recognised again, in
 up to four other ways: closer, as one column, in black and white, and as the
 page lays itself out. The reading where most adds up is kept, so a poor scan
 takes longer. A minus that recognition lost is put back where a sum shows it
-(see \code{corrected} in \code{\link[=read_pdf_income]{read_pdf_income()}}).
+and so is a digit read as one that looks like it (see \code{corrected} in
+\code{\link[=read_pdf_income]{read_pdf_income()}}).
+
+Internal accounts are often put together of both: pages printed from a
+program, and pages scanned or pasted in as a picture. Each page is taken as
+it is. A page whose words are only a heading, a stamp or a signature over a
+table that is a picture is recognised too, and what is printed as text on it
+is kept as it is; so is a page whose text is no text, a font without its
+letters. Only a report that is mostly pictures is read for its income
+statement alone without \code{all}.
+
+What was recognised is kept for the session, so that reading the same file
+again is quick. It is kept in the session's temporary folder and gone when R
+closes, as the words of internal accounts are not to lie about. With
+\code{options(cvrr.ocr_cache = "<folder>")} it is kept there between sessions,
+and with \code{options(cvrr.ocr_cache = FALSE)} nothing is kept.
 
 Install it with \code{install.packages("tesseract")} and then
 \code{tesseract::tesseract_download("dan")}.
+}
+
+\section{Elements}{
+
+\code{element} in \code{accounts} says what a line is in the Danish XBRL taxonomy,
+such as \code{OtherExternalExpenses}, so that internal accounts, which have no
+XBRL, can be put side by side with each other and with the filings. It is
+told by the line's name, from a dictionary learned from public reports, where
+both the print and the XBRL are to be had: what a line is called in many of
+them, and which element the same amount is in the filing. It knows the names
+more than one company uses, and it is \code{NA} for a name it does not know. Held
+against public reports it learned nothing from, it names four lines of five,
+and names them right 19 times of 20. A name is not a definition: hold
+\code{element} against the line where it matters.
 }
 
 \section{The checks}{
@@ -160,7 +191,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Three more tell what to look into, and do not count against a report:
+Four more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -171,6 +202,10 @@ that out; it is what internal ones are for.
 \item \strong{depreciation agrees}: the year's charge in the fixed asset note is the
 one in the income statement, the cash flow or their notes. It is not where
 gains and losses on sales are in the same line.
+\item \strong{last year as reported then}: where the report for the year before is
+read too, the figures for last year in this one are those it gave for its
+year, line by line in the statements. A figure may have been restated
+since, and \code{detail} says which; a figure misread in either says so too.
 }
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its

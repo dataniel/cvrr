@@ -7,6 +7,31 @@
 # add up is not verified, and every figure from such a page says so in `ocr`.
 # The pictures are made in a temporary folder and gone again at once, and
 # nothing leaves the machine.
+#
+# What was recognised is kept, so that a report is recognised once: by default
+# in the session's temporary folder, gone when R closes, since the words of
+# internal accounts are not to lie about. options(cvrr.ocr_cache = "<folder>")
+# keeps it there between sessions, and FALSE keeps nothing.
+
+# Where recognised pages are kept, or NULL.
+.pdf_ocr_cache <- function() {
+  o <- getOption("cvrr.ocr_cache")
+  if (isFALSE(o)) return(NULL)
+  if (is.character(o) && length(o) == 1L && nzchar(o)) return(o)
+  file.path(tempdir(), "cvrr-ocr")
+}
+
+# A file is known by what is in it, and not by its name.
+.pdf_hashes <- new.env(parent = emptyenv())
+.pdf_file_hash <- function(f) {
+  key <- normalizePath(f, mustWork = FALSE)
+  info <- file.info(f)
+  stamp <- paste(key, info$size, as.numeric(info$mtime))
+  if (!is.null(.pdf_hashes[[stamp]])) return(.pdf_hashes[[stamp]])
+  h <- unname(tools::md5sum(f))
+  assign(stamp, h, envir = .pdf_hashes)
+  h
+}
 
 # Can pages be recognised here? The package tesseract, with Danish or English.
 .pdf_can_ocr <- function() {
@@ -33,13 +58,24 @@
   dir <- tempfile("cvrr-ocr-")
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  cache <- .pdf_ocr_cache()
+  version <- gsub("[^A-Za-z0-9]+", "_", paste(utils::packageVersion("tesseract"), .pdf_ocr_language()))
   lapply(p, function(k) {
-    png <- file.path(dir, paste0("page-", k, ".png"))
-    # The file name is taken for a pattern, and it says so.
-    suppressWarnings(suppressMessages(pdftools::pdf_convert(f, "png", pages = k, dpi = dpi, filenames = png, verbose = FALSE)))
-    if (ink && requireNamespace("png", quietly = TRUE)) .pdf_ocr_ink(png)
-    d <- tesseract::ocr_data(png, engine = engine)
-    unlink(png)
+    key <- if (!is.null(cache)) file.path(cache, paste0(
+      .pdf_file_hash(f), "-", k, "-", dpi, "-", psm, "-", ink, "-", version, ".rds"))
+    d <- if (!is.null(key) && file.exists(key)) tryCatch(readRDS(key), error = function(e) NULL)
+    if (is.null(d)) {
+      png <- file.path(dir, paste0("page-", k, ".png"))
+      # The file name is taken for a pattern, and it says so.
+      suppressWarnings(suppressMessages(pdftools::pdf_convert(f, "png", pages = k, dpi = dpi, filenames = png, verbose = FALSE)))
+      if (ink && requireNamespace("png", quietly = TRUE)) .pdf_ocr_ink(png)
+      d <- tesseract::ocr_data(png, engine = engine)
+      unlink(png)
+      if (!is.null(key)) {
+        dir.create(cache, showWarnings = FALSE, recursive = TRUE)
+        try(saveRDS(d, key), silent = TRUE)
+      }
+    }
     if (!nrow(d)) return(data.frame(width = numeric(), height = numeric(), x = numeric(),
                                     y = numeric(), space = logical(), text = character()))
     b <- matrix(as.numeric(unlist(strsplit(d$bbox, ","))), ncol = 4, byrow = TRUE) * 72 / dpi
@@ -135,14 +171,14 @@
 # is read again in other ways until one does. A reading is taken only where
 # more adds up with it: the sums are what tells, nothing else knows which
 # reading is right.
-.pdf_ocr_again <- function(f, raw, pic, kinds = .PDF_ALL_KINDS) {
+.pdf_ocr_again <- function(f, raw, pic, kinds = .PDF_ALL_KINDS, text = NULL) {
   if (!length(pic)) return(raw)
   for (p in pic) {
     now <- .pdf_ocr_score(.pdf_ocr_rows(raw, p), kinds)
     for (v in .PDF_OCR_AGAIN) {
       if (!now$again) break
       try <- raw
-      try[[p]] <- .pdf_ocr_pages(f, p, v$dpi, v$psm, v$ink)[[1]]
+      try[[p]] <- .pdf_ocr_merge(if (!is.null(text)) text[[p]], .pdf_ocr_pages(f, p, v$dpi, v$psm, v$ink)[[1]])
       new <- .pdf_ocr_score(.pdf_ocr_rows(try, p), kinds)
       if (new$score > now$score) {
         raw <- try
@@ -169,7 +205,7 @@
 .pdf_ocr_focus <- function(f, raw, pic) {
   low <- .pdf_ocr_pages(f, pic, dpi = 100)
   try <- raw
-  try[pic] <- low
+  try[pic] <- Map(.pdf_ocr_merge, raw[pic], low)
   L <- lapply(pic, function(p) .pdf_ocr_rows(try, p))
   figs <- vapply(L, function(l) if (is.null(l)) 0L else sum(l$has), 1L)
   inc <- vapply(L, function(l) !is.null(l) && .pdf_titled(l, "income") && sum(l$has) >= 5, NA)
@@ -186,5 +222,60 @@
   out <- low
   out[want] <- .pdf_ocr_pages(f, pic[want])
   out
+}
+
+# The words printed as text on a page, and those recognised where there are
+# none: a word recognised where a printed one stands is the printed one.
+.pdf_ocr_merge <- function(text, seen) {
+  if (is.null(text) || !nrow(text)) return(seen)
+  if (!nrow(seen)) return(text)
+  cx <- seen$x + seen$width / 2
+  cy <- seen$y + seen$height / 2
+  over <- vapply(seq_len(nrow(seen)), function(i) any(
+    cx[i] >= text$x - 1 & cx[i] <= text$x + text$width + 1 &
+      cy[i] >= text$y - 1 & cy[i] <= text$y + text$height + 1), NA)
+  cols <- c("width", "height", "x", "y", "space", "text")
+  rbind(as.data.frame(text)[cols], seen[!over, cols, drop = FALSE])
+}
+
+# Pages with words that are partly a picture: a table pasted in as one, under a
+# heading in text, or a scan with a stamp on it. Drawn small, a picture of text
+# has lines of ink where the page has no words; a logo or a rule has few. Only
+# pages with few words, and few figures among them, are looked at: a table in
+# text has its figures there, and a page of prose with a photograph on it is no
+# table.
+.pdf_pictured <- function(f, raw, skip = integer(), dpi = 50) {
+  look <- setdiff(seq_along(raw), skip)
+  look <- look[vapply(raw[look], function(w)
+    nrow(w) < 60 && sum(grepl("^[-(]?[0-9][0-9.,]*[)]?$", w$text)) < 15, NA)]
+  s <- dpi / 72
+  look[vapply(look, function(p) {
+    b <- tryCatch(pdftools::pdf_render_page(f, page = p, dpi = dpi, numeric = FALSE),
+                  error = function(e) NULL)
+    if (is.null(b)) return(FALSE)
+    g <- (as.integer(b[1, , ]) + as.integer(b[2, , ]) + as.integer(b[3, , ])) / 3
+    dark <- matrix(g < 140, dim(b)[2], dim(b)[3])
+    w <- raw[[p]]
+    for (i in seq_len(nrow(w))) {
+      x <- max(1, floor(w$x[i] * s) - 1):min(nrow(dark), ceiling((w$x[i] + w$width[i]) * s) + 1)
+      y <- max(1, floor(w$y[i] * s) - 1):min(ncol(dark), ceiling((w$y[i] + w$height[i]) * s) + 1)
+      dark[x, y] <- FALSE
+    }
+    # A line of text is a band a few pixels high with many specks of ink in it.
+    specks <- colSums(dark[-1, , drop = FALSE] & !dark[-nrow(dark), , drop = FALSE])
+    inky <- colSums(dark) >= 6 & specks >= 4
+    r <- rle(inky)
+    sum(r$values & r$lengths >= 3 & r$lengths <= 14) >= 8
+  }, NA)]
+}
+
+# A page whose words are no words: a font that has no letters to give, so that
+# the text comes out as signs of its own, or as signs that are no letters.
+.pdf_garbled <- function(w) {
+  if (nrow(w) < 20) return(FALSE)
+  text <- paste(w$text, collapse = "")
+  odd <- nchar(gsub("[^\ue000-\uf8ff\ufffd\u0001-\u0008\u000e-\u001f]", "", text))
+  none <- mean(!grepl("[\\p{L}\\p{N}]", w$text, perl = TRUE))
+  odd > 0.2 * nchar(text) || none > 0.5
 }
 

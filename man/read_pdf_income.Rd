@@ -54,7 +54,9 @@ which way to turn, so where \code{reconciled} is \code{FALSE} the signs are as p
 A page that was a picture may have lost a minus in recognition. There, and
 only there, a figure is given the other sign where that makes a sum right to
 the krone and the sum is either called a total or right as printed in another
-column. \code{corrected} marks those figures; their \code{value} is not as recognised.
+column. So too where one digit, read as one that looks like it (3 for 8, 1 for
+7), is the only one that makes a column add up. \code{corrected} marks those
+figures; their \code{value} is not as recognised.
 In a report that has its text, a sign is never changed this way: a wrong one
 is the report's own.
 }

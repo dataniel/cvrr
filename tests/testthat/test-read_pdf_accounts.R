@@ -450,3 +450,98 @@ test_that("a note to several lines is kept once and names them all", {
   expect_true(all(n$reconciled))
   expect_equal(unique(n$explains), "Materielle anlægsaktiver")
 })
+
+test_that("a page whose table is a picture under a heading in text is read", {
+  skip_on_cran()
+  skip_if_not(.pdf_can_ocr())
+  skip_if_not_installed("png")
+  # The balance sheet as a picture, pasted under a heading and a stamp in text,
+  # in a report that is otherwise text.
+  dir <- withr::local_tempdir()
+  shot <- report(assets, f = file.path(dir, "balance.pdf"))
+  png <- suppressWarnings(pdftools::pdf_convert(shot, "png", dpi = 200, verbose = FALSE,
+                                                filenames = file.path(dir, "b.png")))
+  mixed <- file.path(dir, "blandet.pdf")
+  grDevices::pdf(mixed, width = 595 / 72, height = 842 / 72)
+  page(front, c(430, 530))
+  page(statement, c(430, 530))
+  graphics::par(mar = c(0, 0, 0, 0))
+  graphics::plot.new()
+  graphics::plot.window(c(0, 595), c(0, 842), xaxs = "i", yaxs = "i")
+  # The top of the picture is blank, where the heading stands in text.
+  graphics::rasterImage(png::readPNG(png), 0, 0, 595, 842)
+  graphics::text(60, 820, "Signeret digitalt af revisor, dokument-ID 12345-ABCDE-67890", adj = c(0, 0), cex = .6)
+  page(liabilities, c(430, 530))
+  grDevices::dev.off()
+  w <- pdftools::pdf_data(mixed)
+  expect_gt(nrow(w[[3]]), 5)
+
+  a <- suppressWarnings(read_pdf_accounts(mixed))
+  expect_equal(a$reports$ocr_pages, 1L)
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
+  expect_true(all(s$ocr[s$statement == "assets"]))
+  expect_false(any(s$ocr[s$statement != "assets"]))
+  expect_equal(s$value[s$statement == "assets" & grepl("^Aktiver i alt", s$label)], 2000000)
+  # Mostly text: the balance sheet is read without all.
+  expect_equal(a$reports$balance, "adds up")
+})
+
+test_that("last year is held against the report for it", {
+  dir <- withr::local_tempdir()
+  y22 <- list(c("Fiskehuset A/S"), c("CVR-nr. 12 34 56 74"), c("Internt årsregnskab"),
+              c("1. januar - 31. december 2022"))
+  now <- report(front, statement, f = file.path(dir, "2023.pdf"))
+  last <- statement
+  last[[2]] <- c("Note", "2022", "2021")
+  last[-(1:2)] <- lapply(last[-(1:2)], function(l) if (length(l) == 3) c(l[1], l[3], l[3]) else l)
+  then <- report(y22, last, f = file.path(dir, "2022.pdf"))
+  a <- suppressWarnings(read_pdf_accounts(dir))
+  ch <- a$checks[a$checks$check == "last year as reported then", ]
+  expect_true(ch$ok[ch$period_end == as.Date("2023-12-31")])
+  expect_true(is.na(ch$ok[ch$period_end == as.Date("2022-12-31")]))
+  expect_true("last year as reported then" %in% .PDF_ADVICE)
+})
+
+test_that("a word set in pieces is mended, two words set tight are not", {
+  w <- data.frame(text = c("Kredit", "inst", "it", "ut", "t", "er,", "langfrist", "et", "del",
+                           rep(c("for", "året"), 12)),
+                  x = c(87, 117, 134, 141, 152, 156, 172, 212, 224, 60 + 25 * (0:23)),
+                  width = c(28, 16, 5, 9, 2, 13, 38, 8, 14, rep(c(12, 18), 12)),
+                  y = c(rep(100, 9), rep(200, 24)), height = 12, space = TRUE)
+  w$x[10:33] <- 60 + cumsum(c(0, head(w$width[10:33], -1) + 3))
+  m <- .pdf_mend_words(w, c("kreditinstitutter", "langfristet", "foraaret"))
+  expect_equal(m$text[1:3], c("Kreditinstitutter,", "langfristet", "del"))
+  expect_true(all(c("for", "året") %in% m$text))
+})
+
+test_that("a line is given its element by its name", {
+  d <- data.frame(label = c("Andre eksterne omkostninger", "Andre ekst erne omkostninger",
+                            "Bruttofortjeneste", "Noget helt andet"),
+                  part = "statement", statement = "income")
+  e <- .pdf_elements(d)
+  expect_equal(e[1:3], c("OtherExternalExpenses", "OtherExternalExpenses", "GrossProfitLoss"))
+  expect_true(is.na(e[4]))
+})
+
+test_that("a digit recognised as one that looks like it is put right by the sums", {
+  V <- matrix(c(104, 112, 132, 848), ncol = 1)
+  r <- list(sum = c(FALSE, FALSE, FALSE, TRUE), parts = list(NULL, NULL, NULL, cbind(1:3, 1)))
+  fix <- .pdf_digit(V, r, 1)
+  expect_equal(fix$row, 4L)
+  expect_equal(fix$value, 348)
+  # Two ways to make it right: neither is taken.
+  r2 <- list(sum = c(FALSE, FALSE, TRUE), parts = list(NULL, NULL, cbind(1:2, 1)))
+  expect_null(.pdf_digit(matrix(c(10, 13, 18), ncol = 1), r2, 1))
+})
+
+test_that("a line said again over cash at the end of the year is counted once", {
+  V <- cbind(c(454226, -450000, -1955, 2271, 10571, 2271, 12842),
+             c(184550, -190000, 4101, -1349, 11920, -1349, 10571))
+  label <- c("Pengestrømme fra driftsaktivitet", "Pengestrømme fra investeringsaktivitet",
+             "Pengestrømme fra finansieringsaktivitet", "Ændring i likvider", "Likvider primo",
+             "Ændring i likvider", "Likvider ultimo")
+  r <- .pdf_reduce(V, label)
+  expect_true(r$sum[7])
+  expect_true(all(.pdf_holds(V, r)))
+  expect_equal(sort(r$parts[[7]][, 1]), c(4L, 5L))
+})

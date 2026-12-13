@@ -34,6 +34,7 @@ block per report, with the lines down and the columns as printed. Sums are
 in bold, and a block that does not add up has a red heading. The heading
 of a column that does not add up is red, and a figure whose sign was
 turned because recognition lost it (\code{corrected}) is yellow.
+The XBRL element of each line, as far as its name tells, is to the right.
 \item \strong{Notes}: the notes to all of them, with the line each explains.
 \item \strong{Fixed assets}: the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}.
 \item \strong{All figures}: \code{accounts} as it is, with a filter on every column.

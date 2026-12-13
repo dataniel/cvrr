@@ -82,7 +82,8 @@ a <- read_pdf_accounts("internt", xbrl = filed)   # cores = 8 for many
 
 a$reports                                   # whose, what was found, verified?
 a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
-a$accounts                                  # every statement and its notes
+a$accounts                                  # every statement and its notes,
+                                            # with the XBRL element of each line
 a$movements                                 # the fixed asset note
 
 write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
@@ -90,7 +91,12 @@ write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 
 A scanned report is read by text recognition, with the package tesseract, on
 the machine. That takes time, so only its income statement and notes are read;
-`read_pdf_accounts("internt", all = TRUE)` reads all of it.
+`read_pdf_accounts("internt", all = TRUE)` reads all of it. A document that is
+partly printed and partly scanned, or has tables pasted in as pictures, is read
+page by page as what each page is. What was recognised is kept for the
+session, so a second reading is quick. Where the reports for two years of one
+company are read together, last year's figures in the newer one are held
+against the older one.
 
 The income statement and its notes may be in separate documents. Put them in
 the same folder, one for each company, and with the year in the file name if the

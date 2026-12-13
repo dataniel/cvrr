@@ -77,10 +77,37 @@
 #' up to four other ways: closer, as one column, in black and white, and as the
 #' page lays itself out. The reading where most adds up is kept, so a poor scan
 #' takes longer. A minus that recognition lost is put back where a sum shows it
-#' (see `corrected` in [read_pdf_income()]).
+#' and so is a digit read as one that looks like it (see `corrected` in
+#' [read_pdf_income()]).
+#'
+#' Internal accounts are often put together of both: pages printed from a
+#' program, and pages scanned or pasted in as a picture. Each page is taken as
+#' it is. A page whose words are only a heading, a stamp or a signature over a
+#' table that is a picture is recognised too, and what is printed as text on it
+#' is kept as it is; so is a page whose text is no text, a font without its
+#' letters. Only a report that is mostly pictures is read for its income
+#' statement alone without `all`.
+#'
+#' What was recognised is kept for the session, so that reading the same file
+#' again is quick. It is kept in the session's temporary folder and gone when R
+#' closes, as the words of internal accounts are not to lie about. With
+#' `options(cvrr.ocr_cache = "<folder>")` it is kept there between sessions,
+#' and with `options(cvrr.ocr_cache = FALSE)` nothing is kept.
 #'
 #' Install it with `install.packages("tesseract")` and then
 #' `tesseract::tesseract_download("dan")`.
+#'
+#' @section Elements:
+#' `element` in `accounts` says what a line is in the Danish XBRL taxonomy,
+#' such as `OtherExternalExpenses`, so that internal accounts, which have no
+#' XBRL, can be put side by side with each other and with the filings. It is
+#' told by the line's name, from a dictionary learned from public reports, where
+#' both the print and the XBRL are to be had: what a line is called in many of
+#' them, and which element the same amount is in the filing. It knows the names
+#' more than one company uses, and it is `NA` for a name it does not know. Held
+#' against public reports it learned nothing from, it names four lines of five,
+#' and names them right 19 times of 20. A name is not a definition: hold
+#' `element` against the line where it matters.
 #'
 #' @section The checks:
 #' Within the statements:
@@ -109,7 +136,7 @@
 #'   **period as filed**: the same as in the XBRL filing for that company and
 #'   year.
 #'
-#' Three more tell what to look into, and do not count against a report:
+#' Four more tell what to look into, and do not count against a report:
 #' * **result carried over**: the result for the year is in the cash flow or
 #'   the statement of changes in equity. Where it is split between reserves
 #'   there, it is not found as one amount.
@@ -119,6 +146,10 @@
 #' * **depreciation agrees**: the year's charge in the fixed asset note is the
 #'   one in the income statement, the cash flow or their notes. It is not where
 #'   gains and losses on sales are in the same line.
+#' * **last year as reported then**: where the report for the year before is
+#'   read too, the figures for last year in this one are those it gave for its
+#'   year, line by line in the statements. A figure may have been restated
+#'   since, and `detail` says which; a figure misread in either says so too.
 #'
 #' `ok` is `NA` where there was nothing to ask. A report is `verified` if its
 #' income statement adds up and no check that counts says no; look at the
@@ -147,8 +178,10 @@
 #'     number of pages read by text recognition.}
 #'   \item{`accounts`}{every statement and its notes, as [read_pdf_income()],
 #'     with `statement` (`"income"`, `"assets"`, `"liabilities"`, `"cash flow"`
-#'     or `"equity"`; for a note, the statement its line is in) and `as_filed`:
-#'     is the amount in the filing for the same year?}
+#'     or `"equity"`; for a note, the statement its line is in), `as_filed`:
+#'     is the amount in the filing for the same year?, and `element`: what the
+#'     line is in the Danish XBRL taxonomy, as far as its name tells. See the
+#'     section on elements.}
 #'   \item{`movements`}{the fixed asset note, as [read_pdf_movements()]}
 #'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`}
 #' }
@@ -191,6 +224,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   amounts$id <- docs$id[match(paste(amounts$file, amounts$report), paste(docs$file, docs$report))]
 
   accounts$as_filed <- rep(NA, nrow(accounts))
+  accounts$element <- .pdf_elements(accounts)
   checks <- vector("list", nrow(reports))
   for (k in seq_len(nrow(reports))) {
     r <- reports[k, ]
@@ -203,7 +237,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     }
     checks[[k]] <- cbind(r[rep(1, length(.PDF_CHECKS)), c("id", "cvr", "name", "period_end", "report")],
                          .pdf_checks(accounts[mine, ], move,
-                                     amounts[amounts$id %in% r$id, ], r, f),
+                                     amounts[amounts$id %in% r$id, ], r, f,
+                                     accounts[accounts$id %in% .pdf_year_before(reports, k), ]),
                          file = r$file)
   }
   checks <- if (length(checks)) tibble::as_tibble(do.call(rbind, checks)) else
@@ -253,8 +288,9 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
                  "cash flow adds up", "cash as in the balance sheet", "equity as in the balance sheet",
                  "result carried over", "notes add up", "assets in the balance sheet",
                  "result as filed", "gross profit as filed", "assets as filed", "period as filed",
-                 "gross profit is specified", "depreciation agrees")
-.PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees")
+                 "gross profit is specified", "depreciation agrees", "last year as reported then")
+.PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees",
+                 "last year as reported then")
 
 # This year's column of a statement: the latest year over it, or the first.
 .pdf_this_year <- function(s) {
@@ -270,7 +306,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
        detail = if (nrow(s) && now && !all(s$reconciled)) "this year adds up, an earlier column does not" else NA)
 }
 
-.pdf_checks <- function(a, move, amounts, r, f) {
+.pdf_checks <- function(a, move, amounts, r, f, before = NULL) {
   check <- .PDF_CHECKS
   ok <- stats::setNames(rep(NA, length(check)), check)
   detail <- stats::setNames(rep(NA_character_, length(check)), check)
@@ -413,6 +449,26 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     ok["period as filed"] <- r$period_start %in% f$start
     if (!ok["period as filed"]) detail["period as filed"] <- paste(r$period_start, "here,", paste(f$start, collapse = " / "), "filed")
   }
+  # Last year here, and that year in the report for it.
+  if (!is.null(before) && nrow(before)) {
+    y <- as.integer(format(r$period_end, "%Y")) - 1L
+    then <- .pdf_this_year(before[before$part == "statement", ])
+    here <- a[a$part == "statement" & a$year %in% y, ]
+    kt <- paste(then$statement, .pdf_label_key(then$label))
+    kh <- paste(here$statement, .pdf_label_key(here$label))
+    # A name twice in a statement says nothing of which is which.
+    one <- function(k) k[!k %in% k[duplicated(k)]]
+    both <- intersect(one(kt), one(kh))
+    if (length(both) >= 3) {
+      x <- here[match(both, kh), ]
+      z <- then[match(both, kt), ]
+      same <- near(abs(x$value), x$unit, abs(z$value), z$unit)
+      ok["last year as reported then"] <- all(same)
+      if (!all(same)) detail["last year as reported then"] <- paste(
+        utils::head(paste0(x$label[!same], ": ", kr(x$value[!same]), ", then ", kr(z$value[!same])), 5),
+        collapse = "; ")
+    }
+  }
   data.frame(check = check, ok = unname(ok), detail = unname(detail))
 }
 
@@ -455,5 +511,14 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 .pdf_explained <- function(x) {
   x <- as.character(x)
   unique(unlist(strsplit(x[!is.na(x)], "; ", fixed = TRUE)))
+}
+
+# The report of the same company for the year before, if it is read too.
+.pdf_year_before <- function(reports, k) {
+  r <- reports[k, ]
+  if (is.na(r$cvr) || is.na(r$period_end)) return(integer())
+  gap <- as.numeric(r$period_end - reports$period_end)
+  i <- which(reports$cvr %in% r$cvr & gap >= 330 & gap <= 400)
+  reports$id[i][1]
 }
 

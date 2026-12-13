@@ -64,7 +64,8 @@ read_pdf_tables <- function(path, cores = 1) {
   pages <- lapply(pages, function(p) {
     p$text <- gsub("\ufb00", "ff", gsub("\ufb01", "fi", gsub("\ufb02", "fl", gsub(
       "\ufb03", "ffi", gsub("[\u200b\u200c\u200d\ufeff]", "", p$text)))))
-    p[nzchar(p$text), , drop = FALSE]
+    # And some set a word in pieces: "Kredit inst it ut t er".
+    .pdf_mend_words(p[nzchar(p$text), , drop = FALSE])
   })
   words <- tolower(unlist(lapply(pages, `[[`, "text")))
   if (sum(words %in% c("the", "of", "and")) <= sum(words %in% c("og", "af", "til")))

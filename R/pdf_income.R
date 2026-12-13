@@ -32,7 +32,9 @@
 #' A page that was a picture may have lost a minus in recognition. There, and
 #' only there, a figure is given the other sign where that makes a sum right to
 #' the krone and the sum is either called a total or right as printed in another
-#' column. `corrected` marks those figures; their `value` is not as recognised.
+#' column. So too where one digit, read as one that looks like it (3 for 8, 1 for
+#' 7), is the only one that makes a column add up. `corrected` marks those
+#' figures; their `value` is not as recognised.
 #' In a report that has its text, a sign is never changed this way: a wrong one
 #' is the report's own.
 #'
@@ -376,7 +378,16 @@ read_pdf_income <- function(path, cores = 1) {
   # The line a statement ends in is a total whatever it is called, sure enough
   # to turn a sign that recognition lost.
   sure <- named | total
+  ends <- rep_len(total, n)
   aside <- grepl("^\\W*(heraf|of which|hvoraf)\\b", low)
+  # A line said again, with its name and its figures, as the change in cash is
+  # over cash at the end of the year: it is there once already.
+  name <- gsub("[^[:alnum:]]", "", low)
+  for (i in seq_len(n)[-1]) {
+    j <- which(name[seq_len(i - 1L)] == name[i] & nzchar(name[i]))
+    if (length(j) && any(V0[i, ] != 0) &&
+        any(vapply(j, function(k) all(V0[k, ] == V0[i, ]), NA))) aside[i] <- TRUE
+  }
   pile <- integer()
   for (i in seq_len(n)) {
     if (aside[i]) next
@@ -398,8 +409,10 @@ read_pdf_income <- function(path, cores = 1) {
       # A line like the one above it is a sum if it is called one, or if it is
       # that line to the krone in every column: stock that is all raw materials,
       # provisions that are all deferred tax, a group of one in the balance
-      # sheet. A column of nothing on both is like.
-      twin <- m == 1L && all(z[1, ] == v) && (sum(v != 0) >= 2 || (sum(v != 0) == 1 && !out$sum[pile[length(pile)]]))
+      # sheet. A column of nothing on both is like. So is the line a statement
+      # ends in, as cash at the end of a first year, which is its change alone.
+      twin <- m == 1L && all(z[1, ] == v) &&
+        (sum(v != 0) >= 2 || (sum(v != 0) == 1 && (!out$sum[pile[length(pile)]] || ends[i])))
       if (sum(live) < 1 || (sum(live) == 1 && !named[i] && !twin)) next
       if (zero && (sum(live) < 2 || !identical(r, exact))) next
       s <- .pdf_adds(z[live, , drop = FALSE], v, r, named[i])
@@ -504,6 +517,42 @@ read_pdf_income <- function(path, cores = 1) {
 }
 
 # Which columns add up as `r` says the lines do.
+# Digits recognition takes for each other.
+.PDF_LOOKALIKE <- list("0" = c("8", "6", "9"), "1" = c("7", "4"), "2" = "7",
+                       "3" = c("8", "5", "9"), "4" = "1", "5" = c("6", "3", "8"),
+                       "6" = c("5", "8", "0"), "7" = c("1", "2"),
+                       "8" = c("3", "6", "0", "9", "5"), "9" = c("8", "3", "0"))
+
+# The one figure in column j that, with one digit read as one that looks like
+# it, makes the column add up; NULL if none or more than one.
+.pdf_digit <- function(V, r, j) {
+  x <- V[, j]
+  x[is.na(x)] <- 0
+  sums <- which(r$sum)
+  if (!length(sums)) return(NULL)
+  holds <- function(x) all(vapply(sums, function(i) {
+    p <- r$parts[[i]]
+    abs(sum(x[p[, 1]] * p[, 2]) - x[i]) <= 3
+  }, NA))
+  found <- NULL
+  for (k in which(x != 0)) {
+    d <- strsplit(format(abs(x[k]), scientific = FALSE, trim = TRUE), "")[[1]]
+    if (any(d == ".")) next
+    for (at in seq_along(d)) for (b in .PDF_LOOKALIKE[[d[at]]]) {
+      if (at == 1L && b == "0") next
+      e <- d
+      e[at] <- b
+      y <- x
+      y[k] <- sign(x[k]) * as.numeric(paste(e, collapse = ""))
+      if (holds(y)) {
+        if (!is.null(found)) return(NULL)
+        found <- list(row = k, value = y[k])
+      }
+    }
+  }
+  found
+}
+
 .pdf_holds <- function(V, r) {
   V[is.na(V)] <- 0
   vapply(seq_len(ncol(V)), function(j) all(vapply(which(r$sum), function(i) {
@@ -570,6 +619,15 @@ read_pdf_income <- function(path, cores = 1) {
   end <- if (is.null(e)) integer() else e$end
   V[r$flip] <- -V[r$flip]
   if (length(end) && !all(cols)) cols <- .pdf_holds(V, r)
+  # Recognition takes one digit for another that looks like it, 3 for 8. Where
+  # one such digit, and only one, makes a column add up, it was that digit.
+  if (ocr && length(end) && !all(cols)) for (j in which(!cols)) {
+    fix <- .pdf_digit(V, r, j)
+    if (is.null(fix)) next
+    V[fix$row, j] <- fix$value
+    r$flip[fix$row, j] <- TRUE
+    cols[j] <- TRUE
+  }
   ok <- length(end) > 0
   titled <- .pdf_titled(L, kind)
   income <- kind == "income"
