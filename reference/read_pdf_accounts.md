@@ -303,6 +303,11 @@ the others by hand.
 
 ## See also
 
+[`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
+for tidy data, each fact once, and
+[`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
+for one row per company and year as
+[`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md);
 [`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
 to read it in a workbook;
 [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)

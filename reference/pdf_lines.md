@@ -31,7 +31,11 @@ pdf_lines(x, scenario = c("actual", "budget", "variance"))
 A tibble of class `cvrr_pdf_lines`, one row per fact: the key (`cvr`,
 `name`, `period_start`, `period_end`), `basis`, `scenario`, `statement`
 (`"income"`, `"assets"`, `"liabilities"`, `"cash flow"`, `"equity"`),
-`part`, `note`, `element`, `label`, `member`, `value`, and the trust:
+`part` (`"statement"` or `"note"`), `level` (0 for the statement, 1 for
+a note to it, 2 for a note to a line of that note), `note`, `heading`
+(of the note), `explains` (the line of the statement or note a note
+belongs to), `line` (its place in its table), `role` (`"line"` or
+`"sum"`), `element`, `label`, `member`, `value`, and the trust:
 `verified`, `reconciled`, `confirmed`, `as_filed`, `corrected`, `ocr`,
 `sources`, `conflict`; then where it is from: `report_end` (the period
 end of the report it was read in), `page` and `file`.

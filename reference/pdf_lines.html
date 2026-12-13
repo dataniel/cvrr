@@ -67,7 +67,11 @@ no amounts and are left out unless asked for.</p></dd>
     <p>A tibble of class <code>cvrr_pdf_lines</code>, one row per fact: the key
 (<code>cvr</code>, <code>name</code>, <code>period_start</code>, <code>period_end</code>), <code>basis</code>, <code>scenario</code>,
 <code>statement</code> (<code>"income"</code>, <code>"assets"</code>, <code>"liabilities"</code>, <code>"cash flow"</code>,
-<code>"equity"</code>), <code>part</code>, <code>note</code>, <code>element</code>, <code>label</code>, <code>member</code>, <code>value</code>, and
+<code>"equity"</code>), <code>part</code> (<code>"statement"</code> or <code>"note"</code>), <code>level</code> (0 for the
+statement, 1 for a note to it, 2 for a note to a line of that note),
+<code>note</code>, <code>heading</code> (of the note), <code>explains</code> (the line of the statement or
+note a note belongs to), <code>line</code> (its place in its table), <code>role</code>
+(<code>"line"</code> or <code>"sum"</code>), <code>element</code>, <code>label</code>, <code>member</code>, <code>value</code>, and
 the trust: <code>verified</code>, <code>reconciled</code>, <code>confirmed</code>, <code>as_filed</code>, <code>corrected</code>,
 <code>ocr</code>, <code>sources</code>, <code>conflict</code>; then where it is from: <code>report_end</code> (the
 period end of the report it was read in), <code>page</code> and <code>file</code>.</p>
