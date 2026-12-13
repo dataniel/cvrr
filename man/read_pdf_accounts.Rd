@@ -153,10 +153,17 @@ XBRL, can be put side by side with each other and with the filings. It is
 told by the line's name, from a dictionary learned from public reports, where
 both the print and the XBRL are to be had: what a line is called in many of
 them, and which element the same amount is in the filing. It knows the names
-more than one company uses, and it is \code{NA} for a name it does not know. Held
-against public reports it learned nothing from, it names four lines of five,
-and names them right 19 times of 20. A name is not a definition: hold
-\code{element} against the line where it matters.
+more than one company uses. A line in a statement whose name it does not
+know is asked of the taxonomy's own names, so that a line no public report
+has may be named all the same; where a name is several elements there, as
+"Anden gæld" is short and long term debt, the total the line is under tells
+which, and the newest element is taken. The notes are not asked of the
+taxonomy: there its names were wrong as often as right. \code{element} is \code{NA}
+where neither knows. Held against public reports it learned nothing from,
+it names nine lines of ten in the statements and six of ten in the notes,
+and names them right 19 times of 20 in the statements and 9 of 10 in the
+notes. A name is not a definition: hold \code{element} against the line where it
+matters.
 }
 
 \section{The checks}{
@@ -175,9 +182,19 @@ add up, the check says yes all the same and \code{detail} says which.
 \item \strong{notes add up}: the notes the statements refer to come to the amounts of
 their lines, or end in them. \code{detail} names those that do not, and those
 where no figures were found, which may be notes in words. A note that
-tells only a part of its line, as the staff costs among the administration
-costs, under the line's own name and with less, is named as a part of it,
-and is not against. Nor is a note to a line of nothing.
+tells only a part of its line is named as a part of it, and is not
+against: the staff costs among the administration costs, under the
+line's own name and with less; what falls due after five years; or a
+note that is not half of its line, as the fee to the auditor. Nor is a
+note to a line of nothing. Where only this year's column of a note comes
+to its line, that column is reconciled and the others are not.
+A line with two notes, as the depreciation on intangible and tangible
+assets, is a line of each together.
+\item \strong{notes add up in themselves}: each note by itself, whatever the
+statement says: a total in it, "i alt", at the end of the year, or with no
+name under a rule, is the sum of the lines above it, and what an asset is
+worth is its cost less its depreciation, with its write-ups. \code{detail} names
+the note and the total that is not.
 }
 
 Between them:
@@ -210,8 +227,11 @@ one in the income statement, the cash flow or their notes. It is not where
 gains and losses on sales are in the same line.
 \item \strong{last year as reported then}: where the report for the year before is
 read too, the figures for last year in this one are those it gave for its
-year, line by line in the statements. A figure may have been restated
-since, and \code{detail} says which; a figure misread in either says so too.
+year. It says no where a statement ends elsewhere than it did, as the
+result or the total of assets restated since, or misread in either. Where
+only figures have been put on other lines and the statements end where
+they did, it says yes and \code{detail} names those lines. A year in
+thousands may be a thousand off one in kroner.
 }
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its

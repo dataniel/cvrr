@@ -8,7 +8,8 @@
 # is what makes internal accounts, which have no XBRL, comparable with each
 # other and with the filings. It is in R/sysdata.rda and is made by
 # dev/pdf_ordbog.R from public reports; only names used by more than one
-# company are in it.
+# company are in it. Behind it are the names the taxonomy gives its elements,
+# for the statements, with the totals each element is under.
 #
 # The same reports give the words accounts are written in, which mends words a
 # PDF has broken in two ("langfrist et" for "langfristet").
@@ -31,17 +32,66 @@
 }
 
 # The element each figure is, where the dictionary knows its line: first as a
-# line of the same kind of statement or note, else by its name alone.
-.pdf_elements <- function(d, e = .pdf_dictionary()) {
+# line of the same kind of statement or note, else by its name alone. Where
+# the reports have not taught it the name, the taxonomy's own names are asked
+# the same way, and where a name is several elements there, the total the line
+# is under tells which.
+.pdf_elements <- function(d, e = .pdf_dictionary(), tx = .pdf_taxonomy()) {
   out <- rep(NA_character_, nrow(d))
-
-  if (is.null(e) || !nrow(d)) return(out)
+  if (!nrow(d)) return(out)
   key <- .pdf_label_key(d$label)
   kind <- paste(d$part, d$statement)
-  by_kind <- e$element[match(paste(kind, key), paste(e$kind, e$label))]
-  plain <- e[e$kind == "", , drop = FALSE]
-  by_name <- plain$element[match(key, plain$label)]
-  out <- ifelse(is.na(by_kind), by_name, by_kind)
+  if (!is.null(e) && nrow(e)) {
+    by_kind <- e$element[match(paste(kind, key), paste(e$kind, e$label))]
+    plain <- e[e$kind == "", , drop = FALSE]
+    out <- ifelse(is.na(by_kind), plain$element[match(key, plain$label)], by_kind)
+  }
+  if (!is.null(tx) && nrow(tx)) {
+    # Only in the statements: in the notes its names were wrong as often as
+    # right, and no name is better than a wrong one.
+    ask <- which(is.na(out) & nzchar(key) & d$part %in% "statement")
+    if (length(ask)) {
+      under <- .pdf_under(d)
+      # The taxonomy tries the totals first, so that a line under one may ask it.
+      ask <- ask[order(!d$role[ask] %in% "sum")]
+      up <- strsplit(tx$parents, " ")
+      # Of several, the one under the line's total, and the newest of those.
+      pick <- function(rows, total) {
+        if (is.na(total)) return(NA_character_)
+        rows <- rows[vapply(up[rows], function(p) total %in% p, NA)]
+        if (!length(rows)) return(NA_character_)
+        rows <- rows[tx$version[rows] == max(tx$version[rows])]
+        el <- unique(tx$element[rows])
+        if (length(el) == 1L) el else NA_character_
+      }
+      for (two in 1:2) for (i in ask) {
+        if (!is.na(out[i])) next
+        # The taxonomy is asked for the kind of statement the line is in, and
+        # not by name alone: "Egenkapital 1. januar" is not the equity.
+        rows <- which(tx$kind == kind[i] & tx$label == key[i])
+        # The taxonomy names a total without "i alt".
+        if (!length(rows)) rows <- which(tx$kind == kind[i] & tx$label == sub("ialt$", "", key[i]))
+        if (!length(rows)) next
+        total <- if (is.na(under[i])) NA_character_ else out[under[i]]
+        el <- unique(tx$element[rows])
+        if (length(el) > 1L) el <- pick(rows, total)
+        # A total in the taxonomy on a line that is none in the report is the
+        # part of it under the line's total: "Anden g\u00e6ld" under the short term
+        # debt is the short term part.
+        if (length(el) == 1L && !is.na(el) && !d$role[i] %in% "sum" && !is.na(total)) {
+          # Under it in the taxonomy, or named as it and more, as a newer element
+          # may be: "Anden g\u00e6ld, herunder skyldige skatter mv. (kortfristet)".
+          kids <- which(tx$kind == kind[i] & (vapply(up, function(p) el %in% p, NA) |
+                          (startsWith(tx$label, key[i]) & tx$label != key[i])))
+          if (length(kids)) {
+            sub_el <- pick(kids, total)
+            if (!is.na(sub_el)) el <- sub_el
+          }
+        }
+        out[i] <- el
+      }
+    }
+  }
   out[!nzchar(key)] <- NA
   out
 }
@@ -97,3 +147,86 @@
   w[end >= 0L, , drop = FALSE]
 }
 
+
+# The names the taxonomy itself gives its elements, for lines the reports
+# have not taught the dictionary: an internal account may have a line no
+# public report has. Taken from the statements of ordinary annual reports
+# only, and not from those for schools, insurers, banks and pension funds,
+# whose names would be found in the wrong places, nor from the statement of
+# changes in equity, where a column and not a line is the element. A name may
+# be several elements, as "Anden g\u00e6ld" is both short and long term debt; each
+# is kept with the totals it is under, in the latest taxonomy that has the
+# name, so that the total a line is under can tell which it is.
+.pdf_taxonomy_names <- function(x) {
+  x <- x[!is.na(x$elementid) & !is.na(x$code), ]
+  # The totals each line is under: the lines whose code begins its own.
+  x$id <- paste(x$version, x$entry, x$statement)
+  parents <- character(nrow(x))
+  for (g in split(seq_len(nrow(x)), x$id)) {
+    code <- x$code[g]
+    el <- x$elementid[g]
+    parents[g] <- vapply(code, function(c) {
+      up <- el[startsWith(c, paste0(code, ".")) & code != c]
+      paste(unique(up), collapse = " ")
+    }, "")
+  }
+  x$parents <- parents
+  x <- x[!x$abstract %in% TRUE & !is.na(x$label) & !is.na(x$balance), ]
+  st <- x$statement
+  kind <- rep(NA_character_, nrow(x))
+  sheet <- grepl("^BalanceSheet(AccountForm|ReporttForm|AccountByCurrentAndLongtermForm)$", st)
+  kind[grepl("^IncomeStatementBy(Nature|Function)$", st)] <- "statement income"
+  kind[sheet & x$balance == "debit"] <- "statement assets"
+  kind[sheet & x$balance == "credit"] <- "statement liabilities"
+  kind[st == "CashFlowStatement"] <- "statement cash flow"
+  kind[st == "DisclosureOfIncomeStatement"] <- "note income"
+  kind[st == "DisclosureOfAssets"] <- "note assets"
+  kind[st %in% c("DisclosureOfLiabilitiesOtherThanProvisions", "DisclosureOfProvisions")] <- "note liabilities"
+  x$kind <- kind
+  x <- x[!is.na(x$kind), ]
+  # "Anden g\u00e6ld (kortfristet)" is what a report calls "Anden g\u00e6ld": the
+  # name in brackets is the taxonomy's, and the total under it tells the rest.
+  bare <- sub("\\s*\\([^)]*\\)\\s*$", "", x$label)
+  y <- x[bare != x$label, ]
+  y$label <- bare[bare != x$label]
+  x <- rbind(x, y)
+  x$key <- .pdf_label_key(x$label)
+  x <- x[nzchar(x$key), ]
+  latest <- function(d) {
+    v <- as.numeric(d$version)
+    d <- d[v == stats::ave(v, d$key, FUN = max), ]
+    d <- d[order(d$key, d$elementid), ]
+    # One row for each element a name may be, with all the totals it is under.
+    k <- paste(d$key, d$elementid)
+    up <- tapply(d$parents, k, function(p) paste(unique(unlist(strsplit(p, " "))), collapse = " "))
+    d <- d[!duplicated(k), ]
+    d$parents <- unname(up[paste(d$key, d$elementid)])
+    d
+  }
+  by_kind <- do.call(rbind, lapply(split(x, x$kind), latest))
+  plain <- latest(x)
+  plain$kind <- ""
+  out <- rbind(by_kind, plain)
+  data.frame(kind = out$kind, label = out$key, element = out$elementid, parents = out$parents,
+             version = as.integer(out$version), stringsAsFactors = FALSE)
+}
+
+.pdf_taxonomy <- function() {
+  if (exists(".PDF_TAXONOMY", inherits = TRUE)) get(".PDF_TAXONOMY", inherits = TRUE) else NULL
+}
+
+# The total each line is under: the first sum after it in its table.
+.pdf_under <- function(d) {
+  out <- rep(NA_integer_, nrow(d))
+  if (!all(c("file", "page", "line", "role") %in% names(d))) return(out)
+  block <- paste(d$file, d$page, d$part, d$statement, d$note, d$explains, d$heading)
+  for (g in split(seq_len(nrow(d)), block)) {
+    ln <- d$line[g]
+    sums <- sort(unique(ln[d$role[g] %in% "sum"]))
+    if (!length(sums)) next
+    nxt <- vapply(ln, function(l) { s <- sums[sums > l]; if (length(s)) s[1] else NA_real_ }, 1)
+    at <- match(paste(nxt), paste(ln))
+    out[g] <- g[at]
+  }
+  out
+}

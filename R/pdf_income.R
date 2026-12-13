@@ -800,7 +800,8 @@ read_pdf_income <- function(path, cores = 1) {
       used <- c(used, key)
       r$level <- now$s$level + 1L
       r$kind <- now$s$kind
-      out <- rbind(out, .pdf_long(r, r$unit, "note", r$number, r$heading, r$explains, r$ok))
+      out <- rbind(out, .pdf_long(r, r$unit, "note", r$number, r$heading, r$explains,
+                                       if (is.null(r$cols)) r$ok else r$ok & r$cols))
       if (r$ok && r$level < 4L) {
         r$note <- r$refs
         todo[[length(todo) + 1L]] <- list(s = r, unit = r$unit)
@@ -828,7 +829,9 @@ read_pdf_income <- function(path, cores = 1) {
   # A thousand times the amount is no accident, so both are tried there.
   other <- list(unit = ifelse(unit$unit == 1000, 1, 1000))
   refs <- strsplit(ifelse(is.na(s$note), "", s$note), ",")
-  for (j in seq_along(refs)) for (n in as.integer(refs[[j]])) {
+  for (j in seq_along(refs)) {
+   mine <- integer()
+   for (n in as.integer(refs[[j]])) {
     for (z in .pdf_note_blocks(n, heads, rest, s$label[j], strict = !top)) {
       d <- z$L$doc
       r <- .pdf_note_read(z, s, j, unit, in_thousands[d])
@@ -843,8 +846,21 @@ read_pdf_income <- function(path, cores = 1) {
       r$heading <- z$heading
       r$explains <- s$label[j]
       out[[length(out) + 1L]] <- r
+      mine <- c(mine, length(out))
       if (r$ok) tied <- rbind(tied, c(j, d))
     }
+   }
+   # A line with two notes, as the depreciation with one note on intangible
+   # and one on tangible assets: a line of each, together, is the line.
+   if (length(unique(refs[[j]])) > 1 && length(mine) > 1 &&
+       !any(vapply(out[mine], `[[`, NA, "ok"))) {
+     both <- .pdf_notes_together(out[mine], s$V[j, 1] * unit$unit[1], s$label[j])
+     if (!is.null(both)) for (k in seq_along(mine)) {
+       out[[mine[k]]]$ok <- TRUE
+       out[[mine[k]]]$cols <- seq_len(ncol(out[[mine[k]]]$V)) %in% both[[k]]
+       tied <- rbind(tied, c(j, out[[mine[k]]]$L$doc))
+     }
+   }
   }
   # A line that has its note in the accounts may be specified further in another
   # document, so each is gone through.
@@ -863,6 +879,31 @@ read_pdf_income <- function(path, cores = 1) {
   out
 }
 
+# One line from each of the notes, in this year's column or across the classes
+# of a note, that together are `want`. The columns of each note that do it, or
+# NULL.
+.pdf_notes_together <- function(notes, want, name) {
+  if (is.na(want) || want == 0 || length(notes) > 3) return(NULL)
+  cand <- lapply(notes, function(r) {
+    a <- sweep(r$V, 2, r$unit$unit, "*")
+    a[is.na(a)] <- 0
+    # Only lines like the line, or what is left at the end of the year.
+    like <- vapply(r$label, .alike, NA, b = name) |
+      grepl("regnskabsm.ssig|bogf.rt|ultimo|31\\.? ?(12|dec)|carrying", tolower(r$label))
+    a[!like, ] <- 0
+    rbind(data.frame(v = a[, 1], cols = I(rep(list(1L), nrow(a)))),
+          if (ncol(a) > 1 && length(unique(stats::na.omit(.pdf_year(r$unit$header)))) <= 1)
+            data.frame(v = rowSums(a), cols = I(rep(list(seq_len(ncol(a))), nrow(a)))))
+  })
+  room <- if (any(unlist(lapply(notes, function(r) r$unit$unit)) == 1000)) 1000 * length(notes) else length(notes)
+  grid <- expand.grid(lapply(cand, function(d) seq_len(nrow(d))))
+  tot <- Reduce(`+`, lapply(seq_along(cand), function(k) abs(cand[[k]]$v[grid[[k]]])))
+  zero <- Reduce(`|`, lapply(seq_along(cand), function(k) cand[[k]]$v[grid[[k]]] == 0))
+  hit <- which(abs(tot - abs(want)) <= room & !zero)
+  if (!length(hit)) return(NULL)
+  lapply(seq_along(cand), function(k) cand[[k]]$cols[[grid[[k]][hit[1]]]])
+}
+
 # Lines that may be the heading of a numbered note: the number in front, or
 # alone to the right.
 .pdf_note_heads <- function(L, p) {
@@ -875,6 +916,14 @@ read_pdf_income <- function(path, cores = 1) {
       n[i] <- as.integer(z$text)
       text[i] <- L$words[i]
     }
+  }
+  # A line of a statement whose name runs over two, with its note in front, is
+  # no heading: its figures stand on the next line, under the rest of the name.
+  for (i in which(!is.na(n) & !L$has)) {
+    nx <- i + 1L
+    if (nx <= length(L$has) && L$has[nx] && nzchar(text[i]) &&
+        startsWith(L$label[nx], text[i]) && L$label[nx] != text[i] &&
+        L$label[nx] != L$words[nx]) n[i] <- NA
   }
   # Columns of years beside the heading make no figures: "2. Personale 2023 2022".
   i <- which(!is.na(n))
@@ -910,7 +959,7 @@ read_pdf_income <- function(path, cores = 1) {
 
 # The note ends where the name of another line stands as a heading: the
 # specification of that one, which has no number.
-.pdf_note_read <- function(z, s, j, unit, in_thousands, like = unit) {
+.pdf_note_read <- function(z, s, j, unit, in_thousands, like = unit, up = TRUE) {
   plain <- function(t) gsub("[^[:alpha:]]", "", tolower(t))
   next_one <- which(!z$L$has[z$rows] & nzchar(plain(z$L$words[z$rows])) &
                       plain(z$L$words[z$rows]) %in% setdiff(plain(s$label), plain(s$label[j])))
@@ -950,6 +999,20 @@ read_pdf_income <- function(path, cores = 1) {
   # and this year's amount stands in that.
   if (!any(hit & ending) && any(ending)) {
     want <- s$V[j, 1] * unit$unit[1]
+    before <- if (ncol(s$V) > 1) s$V[j, 2] * unit$unit[min(2, length(unit$unit))] else NA
+    # A class that is gone this year, sold or split off: what it was at the
+    # start of the year is last year's amount, and at the end there is none.
+    if (!is.na(want) && want == 0 && !is.na(before) && before != 0) {
+      a <- sweep(V, 2, b$unit$unit, "*")
+      a[is.na(a)] <- 0
+      room <- if (any(b$unit$unit == 1000) || unit$unit[1] == 1000) 1000 else 1
+      low <- tolower(label)
+      start <- grepl("1\\. ?jan|primo|begin|1/1|01\\.01", low)
+      end <- ending & grepl("ultimo|31\\.? ?(12|dec)|regnskabsm.ssig|bogf.rt|end of", low)
+      gone <- vapply(seq_len(ncol(a)), function(k)
+        any(start & abs(abs(a[, k]) - abs(before)) <= room) && any(end & a[, k] == 0), NA)
+      if (any(gone)) hit <- hit | end
+    }
     if (!is.na(want) && want != 0) {
       a <- sweep(V, 2, b$unit$unit, "*")
       a[is.na(a)] <- 0
@@ -995,7 +1058,48 @@ read_pdf_income <- function(path, cores = 1) {
     foot <- foot & .pdf_reduce(V[, 1, drop = FALSE], named_as)$sum
   b$ok <- any(hit & (r$sum | cumsum(!r$sum) <= 1 | ending | foot | named |
                        vapply(label, .alike, NA, b = s$label[j])))
+  # Lines with no total under them: together they are the line, in every
+  # column it has.
+  if (!b$ok && nrow(V) >= 2) {
+    a <- sweep(V, 2, b$unit$unit, "*")
+    a[is.na(a)] <- 0
+    want <- s$V[j, ] * unit$unit
+    k <- seq_len(min(ncol(a), length(want)))
+    room <- ifelse(b$unit$unit[k] == 1000 | unit$unit[k] == 1000, 1000 * nrow(a), 1)
+    live <- !is.na(want[k]) & want[k] != 0
+    if (any(live) && all(abs(abs(colSums(a)[k]) - abs(want[k])) <= room | !live[k]) &&
+        all(abs(colSums(a)[k][live]) > room[live])) {
+      b$ok <- TRUE
+      turn <- if (sign(sum(a[, k[live][1]])) != sign(want[k[live][1]])) -1 else 1
+      b$V <- b$V * turn
+      b$turned <- rep(turn < 0, nrow(V))
+      b$unit$header <- .pdf_like_statement(b, unit$header)
+      return(b)
+    }
+  }
+  # This year's column alone, where last year's in the note is not the
+  # statement's: that column is reconciled, and the others are not.
+  if (!b$ok && ncol(V) > 1 && ncol(s$V) > 1) {
+    one <- .pdf_reduce(V[, 1, drop = FALSE], named_as)
+    first <- .pdf_same(V[, 1, drop = FALSE], b$unit$unit[1], s$V[j, 1], unit$unit[1]) & one$sum
+    if (any(first)) {
+      b$ok <- TRUE
+      b$cols <- seq_len(ncol(V)) == 1L
+      hit <- first
+      r <- one
+    }
+  }
   b$unit$header <- .pdf_like_statement(b, unit$header)
+  # A note to the first line of a group in the balance sheet, as the share
+  # capital, may be on all of it: the equity, from the start of the year to the
+  # end. It ends in the total the line is part of.
+  if (!b$ok && up && !identical(s$kind, "income") && !is.null(s$sum)) {
+    total <- which(s$sum & seq_along(s$sum) > j)[1]
+    if (!is.na(total)) {
+      again <- .pdf_note_read(z, s, total, unit, in_thousands, like, up = FALSE)
+      if (!is.null(again) && again$ok) return(again)
+    }
+  }
   if (b$ok) .pdf_turn_note(b, r, hit, s$V[j, ]) else { b$turned <- FALSE; b }
 }
 
@@ -1010,6 +1114,8 @@ read_pdf_income <- function(path, cores = 1) {
   k <- which(!is.na(b$V[i, ]) & b$V[i, ] != 0)[1]
   # The note may have the parent's columns only; the sign is the same.
   w <- v[!is.na(v) & v != 0]
+  # A line of nothing, as a class that is gone, says nothing of the sign.
+  if (is.na(k)) { b$turned <- FALSE; return(b) }
   same <- if (k <= length(v) && !is.na(v[k]) && v[k] != 0) v[k] else w[1]
   # What is taken off has its minus whatever the line it is.
   if (sign(b$V[i, k]) != sign(same) && !isTRUE(b$off[i])) turn <- -turn

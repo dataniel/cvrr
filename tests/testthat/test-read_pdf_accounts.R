@@ -121,8 +121,11 @@ test_that("a note that does not come to its line is named", {
   wrong <- specs
   wrong[[5]][2] <- "950.000"
   expect_no_error(a <- read_pdf_accounts(report(front, statement, wrong, more)))
-  expect_equal(a$reports$failed, "notes add up")
+  expect_match(a$reports$failed, "^notes add up")
   expect_match(a$checks$detail[a$checks$check == "notes add up"], "Nettooms\u00e6tning (note 1)", fixed = TRUE)
+  # The note does not add up by itself either.
+  expect_false(a$checks$ok[a$checks$check == "notes add up in themselves"])
+  expect_match(a$checks$detail[a$checks$check == "notes add up in themselves"], "note 1")
 })
 
 test_that("every table has a title and knows its sums", {
@@ -667,4 +670,135 @@ test_that("what falls due within a year is taken off, and a note on a part of a 
   ch <- a$checks[a$checks$check == "notes add up", ]
   expect_true(ch$ok)
   expect_match(ch$detail, "a part of it: Administrationsomkostninger (note 3)", fixed = TRUE)
+})
+
+test_that("a note ties without a total, on this year alone, to a class that is gone, and to its group", {
+  income <- list(
+    c("Resultatopgørelse"), c("Note", "2023", "2022"),
+    c("Nettoomsætning", "5.000.000", "4.000.000"),
+    c("2. Andre eksterne omkostninger", "-1.000.000", "-900.000"),
+    c("3. Finansielle omkostninger", "-175.000", "-212.000"),
+    c("Resultat før skat", "3.825.000", "2.888.000"),
+    c("4. Skat af årets resultat", "-825.000", "-688.000"),
+    c("Årets resultat", "3.000.000", "2.200.000"))
+  assets <- list(
+    c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+    c("5. Kapitalandele", "0", "250.000"),
+    c("Finansielle anlægsaktiver i alt", "0", "250.000"),
+    c("Likvide beholdninger", "5.000.000", "2.750.000"),
+    c("Aktiver i alt", "5.000.000", "3.000.000"))
+  debt <- list(
+    c("Balance 31. december"), c("Passiver", "2023", "2022"),
+    c("6. Virksomhedskapital", "500.000", "500.000"),
+    c("Overført resultat", "4.000.000", "2.000.000"),
+    c("Egenkapital i alt", "4.500.000", "2.500.000"),
+    c("Kortfristet gæld", "500.000", "500.000"),
+    c("Passiver i alt", "5.000.000", "3.000.000"))
+  notes <- list(
+    c("Noter"),
+    c("2. Honorar til revisor"), c("", "2023", "2022"),
+    c("Lovpligtig revision", "40.000", "35.000"),
+    c("Skatterådgivning", "10.000", "5.000"),
+    c("", "50.000", "40.000"),
+    c("3. Finansielle omkostninger"), c("", "2023", "2022"),
+    c("Renter, tilknyttede virksomheder", "56.000", "0"),
+    c("Andre finansielle omkostninger", "119.000", "212.000"),
+    c("4. Skat af årets resultat"), c("", "2023", "2022"),
+    c("Aktuel skat", "800.000", "700.000"),
+    c("Ændring i udskudt skat", "25.000", "-20.000"),
+    c("", "825.000", "680.000"),
+    c("5. Kapitalandele"), c("", "2023", "2022"),
+    c("Kostpris 1. januar", "250.000", "250.000"),
+    c("Afgang ved spaltning", "-250.000", "0"),
+    c("Regnskabsmæssig værdi 31. december", "0", "250.000"),
+    c("6. Egenkapital"), c("", "2023", "2022"),
+    c("Egenkapital 1. januar", "2.500.000", "1.300.000"),
+    c("Udbytte", "-1.000.000", "-1.000.000"),
+    c("Årets resultat", "3.000.000", "2.200.000"),
+    c("Egenkapital 31. december", "4.500.000", "2.500.000"))
+  a <- suppressWarnings(read_pdf_accounts(report(front, income, assets, debt, notes)))
+  n <- a$accounts[a$accounts$part == "note", ]
+  for (k in c("3", "5", "6")) expect_true(all(n$reconciled[n$note == k]), label = paste("note", k))
+  # Last year's tax in the note is not the statement's: this year is reconciled.
+  expect_true(all(n$reconciled[n$note == "4" & n$column == 1]))
+  expect_false(any(n$reconciled[n$note == "4" & n$column == 2]))
+  ch <- a$checks[a$checks$check == "notes add up", ]
+  expect_true(ch$ok)
+  expect_match(ch$detail, "a part of it: Andre eksterne omkostninger (note 2)", fixed = TRUE)
+})
+
+test_that("a line with two notes is what they have together", {
+  income <- list(
+    c("Resultatopgørelse"), c("Note", "2023", "2022"),
+    c("Nettoomsætning", "5.000.000", "4.000.000"),
+    c("4,5. Afskrivninger", "-300.000", "-240.000"),
+    c("Årets resultat", "4.700.000", "3.760.000"))
+  notes <- list(
+    c("Noter"),
+    c("4. Immaterielle anlægsaktiver"), c("", "Software"),
+    c("Kostpris 1. januar", "500.000"),
+    c("Kostpris 31. december", "500.000"),
+    c("Af- og nedskrivninger 1. januar", "250.000"),
+    c("Årets afskrivninger", "100.000"),
+    c("Af- og nedskrivninger 31. december", "350.000"),
+    c("Regnskabsmæssig værdi 31. december", "150.000"),
+    c("5. Materielle anlægsaktiver"), c("", "Maskiner"),
+    c("Kostpris 1. januar", "2.000.000"),
+    c("Kostpris 31. december", "2.000.000"),
+    c("Af- og nedskrivninger 1. januar", "800.000"),
+    c("Årets afskrivninger", "200.000"),
+    c("Af- og nedskrivninger 31. december", "1.000.000"),
+    c("Regnskabsmæssig værdi 31. december", "1.000.000"))
+  a <- suppressWarnings(read_pdf_accounts(report(front, income, notes)))
+  n <- a$accounts[a$accounts$part == "note", ]
+  expect_true(any(n$reconciled[n$note == "4"]))
+  expect_true(any(n$reconciled[n$note == "5"]))
+  expect_true(a$checks$ok[a$checks$check == "notes add up"])
+  # Cost less depreciation is what the assets are worth: the notes add up.
+  expect_true(a$checks$ok[a$checks$check == "notes add up in themselves"])
+})
+
+test_that("a note without a unit is checked in itself without an error", {
+  n <- tibble::tibble(
+    file = "a.pdf", page = 3L, heading = "Udskudt skat", note = "5", explains = "Udskudt skat",
+    line = rep(1:4, each = 2), column = rep(1:2, 4),
+    label = rep(c("Primo", "Årets ændring", "", "Regnskabsmæssig værdi"), each = 2),
+    role = rep(c("line", "line", "sum", "line"), each = 2),
+    value = c(100, 80, 20, 20, 120, 100, 120, 100), unit = NA_real_)
+  expect_no_error(bad <- .pdf_note_totals(n))
+  expect_length(bad, 0)
+  n$value[7] <- 130
+  expect_match(.pdf_note_totals(n), "note 5 Udskudt skat")
+})
+
+test_that("a line whose name runs over two, with its note in front, is no note heading", {
+  # As on a balance sheet: "4  Modtagne forudbetalinger ... arbejder" over
+  # "for fremmed regning  2.232.106  1.922.604".
+  head <- "4 Modtagne forudbetalinger vedrørende igangværende arbejder"
+  rest <- "for fremmed regning"
+  L <- list(
+    w = data.frame(line = 1:3, figure = c(FALSE, TRUE, FALSE), text = c(head, "2.232.106", "5 Pantsætninger")),
+    line = 1:3, has = c(FALSE, TRUE, FALSE), words = c(head, rest, "5 Pantsætninger"),
+    label = c(head, paste(sub("^4 ", "", head), rest), "5 Pantsætninger"),
+    number = c("4", "4", "5"))
+  h <- .pdf_note_heads(L, 16L)
+  expect_false(4L %in% h$n)
+  # A heading of its own stays one.
+  expect_true(5L %in% h$n)
+})
+
+test_that("the taxonomy names a line the dictionary does not know, by the total it is under", {
+  tx <- .pdf_taxonomy_names(cvrr_line)
+  d <- data.frame(file = "a.pdf", page = 4L, part = "statement", statement = "liabilities",
+                  note = NA, explains = NA, heading = NA, line = 1:4,
+                  label = c("Leverandører af varer og tjenesteydelser", "Anden gæld",
+                            "Kortfristede gældsforpligtelser i alt", "Passiver i alt"),
+                  role = c("line", "line", "sum", "sum"))
+  el <- .pdf_elements(d, e = NULL, tx = tx)
+  expect_equal(el[3], "ShorttermLiabilitiesOtherThanProvisions")
+  # "Anden gæld" is the short term part, under the short term debt.
+  expect_match(el[2], "Shortterm")
+  # Not in the notes, where its names were as often wrong as right.
+  d$part <- "note"
+  expect_true(all(is.na(.pdf_elements(d, e = NULL, tx = tx))))
 })

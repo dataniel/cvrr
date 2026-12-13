@@ -106,10 +106,17 @@
 #' told by the line's name, from a dictionary learned from public reports, where
 #' both the print and the XBRL are to be had: what a line is called in many of
 #' them, and which element the same amount is in the filing. It knows the names
-#' more than one company uses, and it is `NA` for a name it does not know. Held
-#' against public reports it learned nothing from, it names four lines of five,
-#' and names them right 19 times of 20. A name is not a definition: hold
-#' `element` against the line where it matters.
+#' more than one company uses. A line in a statement whose name it does not
+#' know is asked of the taxonomy's own names, so that a line no public report
+#' has may be named all the same; where a name is several elements there, as
+#' "Anden gæld" is short and long term debt, the total the line is under tells
+#' which, and the newest element is taken. The notes are not asked of the
+#' taxonomy: there its names were wrong as often as right. `element` is `NA`
+#' where neither knows. Held against public reports it learned nothing from,
+#' it names nine lines of ten in the statements and six of ten in the notes,
+#' and names them right 19 times of 20 in the statements and 9 of 10 in the
+#' notes. A name is not a definition: hold `element` against the line where it
+#' matters.
 #'
 #' @section The checks:
 #' Within the statements:
@@ -124,9 +131,19 @@
 #' * **notes add up**: the notes the statements refer to come to the amounts of
 #'   their lines, or end in them. `detail` names those that do not, and those
 #'   where no figures were found, which may be notes in words. A note that
-#'   tells only a part of its line, as the staff costs among the administration
-#'   costs, under the line's own name and with less, is named as a part of it,
-#'   and is not against. Nor is a note to a line of nothing.
+#'   tells only a part of its line is named as a part of it, and is not
+#'   against: the staff costs among the administration costs, under the
+#'   line's own name and with less; what falls due after five years; or a
+#'   note that is not half of its line, as the fee to the auditor. Nor is a
+#'   note to a line of nothing. Where only this year's column of a note comes
+#'   to its line, that column is reconciled and the others are not.
+#'   A line with two notes, as the depreciation on intangible and tangible
+#'   assets, is a line of each together.
+#' * **notes add up in themselves**: each note by itself, whatever the
+#'   statement says: a total in it, "i alt", at the end of the year, or with no
+#'   name under a rule, is the sum of the lines above it, and what an asset is
+#'   worth is its cost less its depreciation, with its write-ups. `detail` names
+#'   the note and the total that is not.
 #'
 #' Between them:
 #' * **cash as in the balance sheet**: the cash at the end of the cash flow is a
@@ -153,8 +170,11 @@
 #'   gains and losses on sales are in the same line.
 #' * **last year as reported then**: where the report for the year before is
 #'   read too, the figures for last year in this one are those it gave for its
-#'   year, line by line in the statements. A figure may have been restated
-#'   since, and `detail` says which; a figure misread in either says so too.
+#'   year. It says no where a statement ends elsewhere than it did, as the
+#'   result or the total of assets restated since, or misread in either. Where
+#'   only figures have been put on other lines and the statements end where
+#'   they did, it says yes and `detail` names those lines. A year in
+#'   thousands may be a thousand off one in kroner.
 #'
 #' `ok` is `NA` where there was nothing to ask. A report is `verified` if its
 #' income statement adds up and no check that counts says no; look at the
@@ -292,7 +312,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 # and do not count against a report.
 .PDF_CHECKS <- c("income statement adds up", "balance sheet adds up", "assets equal liabilities",
                  "cash flow adds up", "cash as in the balance sheet", "equity as in the balance sheet",
-                 "result carried over", "notes add up", "assets in the balance sheet",
+                 "result carried over", "notes add up", "notes add up in themselves",
+                 "assets in the balance sheet",
                  "result as filed", "gross profit as filed", "assets as filed", "period as filed",
                  "gross profit is specified", "depreciation agrees", "last year as reported then")
 .PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees",
@@ -412,9 +433,15 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     part <- read & !tied & vapply(seq_len(nrow(ref)), function(k) {
       mine <- n[vapply(strsplit(as.character(n$explains), "; ", fixed = TRUE),
                        function(e) ref$label[k] %in% e, NA), ]
-      whole <- abs(st$value[st$label == ref$label[k]][1] * st$unit[st$label == ref$label[k]][1])
+      whole <- abs(st$value[st$label == ref$label[k]][1])
       same <- .pdf_label_key(mine$label) == .pdf_label_key(ref$label[k]) & nzchar(.pdf_label_key(mine$label))
-      any(same & abs(mine$value * mine$unit) < whole & mine$value != 0, na.rm = TRUE)
+      # Or a share of it: what falls due after five years.
+      share <- grepl("^\\W*(heraf|hvoraf|of which|andel)\\b|forfalder efter|falls due after", tolower(mine$label))
+      # Or a note on a small part, as the fee to the auditor under the
+      # external costs: all it has is not half of the line.
+      small <- all(abs(mine$value) <= whole / 2, na.rm = TRUE)
+      small || any((same | share) & abs(mine$value) < whole & mine$value != 0, na.rm = TRUE) &&
+        all(abs(mine$value) < whole, na.rm = TRUE)
     }, NA)
     if (any(read & !part)) ok["notes add up"] <- all(tied[read & !part])
     say <- function(i, what) if (any(i))
@@ -422,6 +449,14 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     d <- c(say(read & !tied & !part, "another amount: "), say(part, "a part of it: "),
            say(!read & !none, "no figures found: "))
     if (length(d)) detail["notes add up"] <- paste(d, collapse = ". ")
+  }
+  # Each note by itself: its totals are what stands above them.
+  if (nrow(n)) {
+    bad <- .pdf_note_totals(n)
+    if (!is.null(bad)) {
+      ok["notes add up in themselves"] <- !length(bad)
+      if (length(bad)) detail["notes add up in themselves"] <- paste(bad, collapse = "; ")
+    }
   }
   gross <- which(grepl("^\\W*(brutto(fortjeneste|resultat|avance)|gross (profit|result|margin|loss))", tolower(s1$label)))[1]
   if (!is.na(gross)) {
@@ -483,11 +518,28 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (length(both) >= 3) {
       x <- here[match(both, kh), ]
       z <- then[match(both, kt), ]
-      same <- near(abs(x$value), x$unit, abs(z$value), z$unit)
-      ok["last year as reported then"] <- all(same)
-      if (!all(same)) detail["last year as reported then"] <- paste(
-        utils::head(paste0(x$label[!same], ": ", kr(x$value[!same]), ", then ", kr(z$value[!same])), 5),
-        collapse = "; ")
+      # A year in thousands may be cut, not rounded, from the one in kroner.
+      cut <- function(p, up, q, uq) abs(abs(p) - abs(q)) <= pmax(1.01, ifelse(up != uq, 999, ifelse(up == 1000, 501, 0)))
+      same <- cut(x$value, x$unit, z$value, z$unit)
+      # Last year's figures are often put on other lines the year after. That
+      # is no error while each statement still ends where it did.
+      last <- function(s) s[order(s$statement, -s$line), ][!duplicated(s$statement[order(s$statement, -s$line)]), ]
+      eh <- last(here)
+      et <- last(then)
+      et <- et[match(eh$statement, et$statement), ]
+      keep <- !is.na(et$value)
+      ends <- cut(eh$value[keep], eh$unit[keep], et$value[keep], et$unit[keep])
+      ok["last year as reported then"] <- all(ends)
+      what <- paste0(x$label, ": ", vapply(x$value, kr, ""), ", then ", vapply(z$value, kr, ""))
+      if (!all(ends)) {
+        detail["last year as reported then"] <- paste(utils::head(c(
+          paste0(eh$label[keep][!ends], ": ", vapply(eh$value[keep][!ends], kr, ""), ", then ",
+                 vapply(et$value[keep][!ends], kr, "")),
+          what[!same]), 5), collapse = "; ")
+      } else if (!all(same)) {
+        detail["last year as reported then"] <- paste0("put on other lines: ",
+          paste(utils::head(what[!same], 5), collapse = "; "))
+      }
     }
   }
   data.frame(check = check, ok = unname(ok), detail = unname(detail))
@@ -541,5 +593,74 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   gap <- as.numeric(r$period_end - reports$period_end)
   i <- which(reports$cvr %in% r$cvr & gap >= 330 & gap <= 400)
   reports$id[i][1]
+}
+
+
+# The totals of each note that are not what stands above them, by note and
+# line, or NULL where no note has a total. A total is a line "i alt", at the
+# end of the year, what an asset is worth, or one with no name under a rule.
+# It is the sum of the lines since the total before, or, for what an asset is
+# worth, its cost less its depreciation, and with its write-ups, at the date.
+.pdf_note_totals <- function(n) {
+  n <- as.data.frame(n)
+  key <- paste(n$file, n$page, n$heading, n$note, n$explains)
+  keep <- !duplicated(cbind(key, n$line, n$column))
+  n <- n[keep, , drop = FALSE]
+  key <- key[keep]
+  dates <- paste0("ultimo|primo|[0-9]{1,2}\\.? ?(jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)|",
+                  "[0-9]{1,2}/[0-9]{1,2}|[0-9]{2}\\.[0-9]{2}\\.|ved .rets (begyndelse|slutning)")
+  any_total <- FALSE
+  bad <- unlist(lapply(split(seq_len(nrow(n)), key), function(i) {
+    b <- n[i, , drop = FALSE]
+    lines <- sort(unique(b$line))
+    at <- match(lines, b$line)
+    lab <- b$label[at]
+    low <- tolower(lab)
+    role <- b$role[at]
+    # A sentence with an amount in it is not a total.
+    prose <- grepl("indg.r med|udg.r|svarende til|\\bp.$", low) | nchar(lab) > 70
+    worth <- grepl("regnskabsm|bogf.rt|carrying", low)
+    # A movement in the year is no total, though it names the end of it.
+    move <- grepl("^\\W*(\u00e6ndring|\u00e5rets|effekt|regulering|tilgang|afgang|overf\u00f8r)", low)
+    total <- (grepl("i alt|total|ultimo|31\\.? ?(12|dec)|saldo", low) | !nzchar(trimws(lab)) | worth) &
+      !prose & !move
+    total[1] <- FALSE
+    if (!any(total)) return(NULL)
+    any_total <<- TRUE
+    stamp <- grepl(dates, low) & !worth
+    wrong <- vapply(which(total), function(k) {
+      if (role[k] == "sum") return(FALSE)
+      for (c in unique(b$column)) {
+        v <- b$value[b$column == c][match(lines, b$line[b$column == c])]
+        if (is.na(v[k])) next
+        # A rate in per cent beside the amount is no part of it.
+        room <- max(c(2, 2 * b$unit, 1e-4 * abs(v[k])), na.rm = TRUE)
+        prev <- max(c(0, which(total & seq_along(lines) < k)))
+        seg <- seq_len(k - 1)
+        seg <- seg[seg > prev]
+        if (length(seg) && abs(abs(sum(v[seg], na.rm = TRUE)) - abs(v[k])) <= room * length(seg)) next
+        # Right under another total, a total is what the totals above come to:
+        # cost less depreciation, where the line has lost its name.
+        if (!length(seg) && prev > 0) worth[k] <- TRUE
+        if (worth[k] && v[k] == 0) next
+        live <- seq_along(lines) < k & !is.na(v) & v != 0
+        pool <- unique(c(utils::tail(which(stamp & live), 6), utils::tail(which((total | role == "sum") & live), 4)))
+        held <- FALSE
+        if (worth[k]) for (m in seq_len(min(3, length(pool)))) {
+          sg <- as.matrix(expand.grid(rep(list(c(1, -1)), m)))
+          for (cmb in utils::combn(pool, m, simplify = FALSE))
+            if (isTRUE(any(abs(abs(sg %*% v[cmb]) - abs(v[k])) <= room * m))) { held <- TRUE; break }
+          if (held) break
+        }
+        if (!held) return(TRUE)
+      }
+      FALSE
+    }, NA)
+    if (!any(wrong)) return(NULL)
+    paste0("note ", b$note[1], " ", b$heading[1], ": ",
+           paste(ifelse(nzchar(lab[which(total)[wrong]]), lab[which(total)[wrong]], "(the total)"), collapse = ", "))
+  }))
+  if (!any_total) return(NULL)
+  unique(as.character(bad))
 }
 
