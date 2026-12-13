@@ -57,7 +57,9 @@
 #'     `kind` (`"detail"`, or `"result"` for the result for the year),
 #'     `depth` (0 a line of the statement, 1 of its note, 2 of a note to
 #'     that), `statement_line` (the line of the statement it is part of),
-#'     `path` (from that line down, with `" > "` between), `label`,
+#'     `detail_1` (the line of its note), `detail_2` (of the note to that),
+#'     and so on as deep as any goes, `NA` below the depth of a figure;
+#'     then `label` (its own line),
 #'     `element`, `value`, `verified`, `confirmed`, `note`, `page` and
 #'     `file`. The details add up to the result where `adds_up` is `TRUE`.}
 #' }
@@ -73,7 +75,7 @@
 #' # The details of the reports that add up, and the result
 #' ok <- d$status[d$status$adds_up, c("cvr", "name", "period_end")]
 #' x <- merge(d$lines, ok)
-#' x[c("name", "period_end", "kind", "path", "value", "verified")]
+#' x[c("name", "period_end", "statement_line", "detail_1", "detail_2", "value")]
 #'
 #' # They come to the result
 #' tapply(x$value[x$kind == "detail"], x$name[x$kind == "detail"], sum)
@@ -173,9 +175,23 @@ pdf_income_detail <- function(x, scenario = "actual", comparative = FALSE) {
     failed = character(), income = character(), notes = character(), details = integer(),
     expanded = integer(), kept = character(), result = numeric(), adds_up = logical(),
     difference = numeric(), unverified = integer(), file = character(), stringsAsFactors = FALSE)
+  lines <- .pdf_detail_columns(lines)
   rownames(lines) <- NULL
   rownames(status) <- NULL
   list(status = tibble::as_tibble(status), lines = tibble::as_tibble(lines))
+}
+
+# The way down from the line of the statement, a column for each step:
+# detail_1 the line of its note, detail_2 of the note to that, and so on.
+.pdf_detail_columns <- function(lines) {
+  steps <- strsplit(lines$path, "\r", fixed = TRUE)
+  deep <- max(2L, lengths(steps) - 1L)
+  at <- match("path", names(lines))
+  cols <- lapply(seq_len(deep), function(k)
+    vapply(steps, function(z) if (length(z) > k) z[k + 1L] else NA_character_, ""))
+  names(cols) <- paste0("detail_", seq_len(deep))
+  cbind(lines[seq_len(at - 1L)], as.data.frame(cols, stringsAsFactors = FALSE),
+        lines[-seq_len(at)], stringsAsFactors = FALSE)
 }
 
 # Lines of a note that tell of a part of the sum, or are no amount.
@@ -230,7 +246,7 @@ pdf_income_detail <- function(x, scenario = "actual", comparative = FALSE) {
     if (depth == 0L) expanded <<- expanded + 1L
     do.call(rbind, lapply(seq_len(nrow(z$rows)), function(i) {
       g <- z$rows[i, , drop = FALSE]
-      down(g, depth + 1L, top, paste(path, g$label, sep = " > "))
+      down(g, depth + 1L, top, paste(path, g$label, sep = "\r"))
     }))
   }
   leaf <- s[s$role %in% "line", , drop = FALSE]

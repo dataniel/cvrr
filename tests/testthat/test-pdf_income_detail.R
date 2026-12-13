@@ -68,11 +68,11 @@ test_that("the details come to the result for the year", {
   det <- l[l$kind == "detail", ]
   expect_equal(sum(det$value), 500000)
   expect_equal(l$value[l$kind == "result"], 500000)
-  expect_setequal(det$path, c(
-    "Nettoomsætning > Salg af fisk", "Nettoomsætning > Salg af rejer",
-    "Vareforbrug", "Personaleomkostninger > Lønninger",
-    "Personaleomkostninger > Pension", "Andre eksterne omkostninger",
+  expect_equal(det$statement_line, c("Nettoomsætning", "Nettoomsætning", "Vareforbrug",
+    "Personaleomkostninger", "Personaleomkostninger", "Andre eksterne omkostninger",
     "Skat af årets resultat"))
+  expect_equal(det$detail_1, c("Salg af fisk", "Salg af rejer", NA, "Lønninger", "Pension", NA, NA))
+  expect_true(all(is.na(det$detail_2)))
   # The pay to the board is of the staff costs, told beside them.
   expect_false(any(grepl("direktion", l$label)))
   # Costs keep the sign of the statement, so the lines add up.
@@ -108,7 +108,7 @@ test_that("a report without an income statement is told of, and nothing is nothi
   expect_equal(nrow(d$status), 0)
   expect_true("adds_up" %in% names(d$status))
   expect_named(d$lines, c("cvr", "name", "period_start", "period_end", "basis", "scenario",
-                          "kind", "depth", "statement_line", "path", "label", "element",
+                          "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
                           "value", "verified", "confirmed", "note", "page", "file"))
 })
 

@@ -37,7 +37,9 @@ set out).}
 \code{kind} (\code{"detail"}, or \code{"result"} for the result for the year),
 \code{depth} (0 a line of the statement, 1 of its note, 2 of a note to
 that), \code{statement_line} (the line of the statement it is part of),
-\code{path} (from that line down, with \code{" > "} between), \code{label},
+\code{detail_1} (the line of its note), \code{detail_2} (of the note to that),
+and so on as deep as any goes, \code{NA} below the depth of a figure;
+then \code{label} (its own line),
 \code{element}, \code{value}, \code{verified}, \code{confirmed}, \code{note}, \code{page} and
 \code{file}. The details add up to the result where \code{adds_up} is \code{TRUE}.}
 }
@@ -72,7 +74,7 @@ d$status
 # The details of the reports that add up, and the result
 ok <- d$status[d$status$adds_up, c("cvr", "name", "period_end")]
 x <- merge(d$lines, ok)
-x[c("name", "period_end", "kind", "path", "value", "verified")]
+x[c("name", "period_end", "statement_line", "detail_1", "detail_2", "value")]
 
 # They come to the result
 tapply(x$value[x$kind == "detail"], x$name[x$kind == "detail"], sum)
