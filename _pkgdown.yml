@@ -78,6 +78,8 @@ reference:
   - title: Read the printed report
     contents:
       - read_pdf_accounts
+      - pdf_lines
+      - pdf_panel
       - write_pdf_accounts
       - read_pdf_income
       - read_pdf_movements

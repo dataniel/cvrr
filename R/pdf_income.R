@@ -33,7 +33,8 @@
 #' only there, a figure is given the other sign where that makes a sum right to
 #' the krone and the sum is either called a total or right as printed in another
 #' column. So too where one digit, read as one that looks like it (3 for 8, 1 for
-#' 7), is the only one that makes a column add up. `corrected` marks those
+#' 7), or a single digit read for the dash that stands for nothing, is the only one
+#' that makes a column add up. `corrected` marks those
 #' figures; their `value` is not as recognised.
 #' In a report that has its text, a sign is never changed this way: a wrong one
 #' is the report's own.
@@ -97,7 +98,15 @@ read_pdf_income <- function(path, cores = 1) {
       "No income statement was found in {length(none)} report{?s}: {.file {none}}.",
       "i" = "{.fn read_pdf_tables} has the lines as printed.",
       "i" = "If it is the notes to another document, {.fn read_pdf_reports} shows what it was taken for."))
-  off <- .pdf_called(main[main$id %in% out$id[out$statement == "income" & out$part == "statement" & !out$reconciled], ])
+  # A column of per cent beside the amounts is no sum, and is not told of.
+  s <- out[out$statement == "income" & out$part == "statement", , drop = FALSE]
+  if (nrow(s)) {
+    key <- paste(s$id, s$file, s$page, s$column)
+    size <- tapply(abs(s$value / s$unit), key, max, na.rm = TRUE)[key]
+    most <- tapply(abs(s$value / s$unit), paste(s$id, s$file, s$page), max, na.rm = TRUE)[paste(s$id, s$file, s$page)]
+    s <- s[size >= 0.02 * most, , drop = FALSE]
+  }
+  off <- .pdf_called(main[main$id %in% s$id[!s$reconciled], ])
   if (length(off))
     cli::cli_warn(c(
       "The income statement does not add up as read in {length(off)} report{?s}: {.file {off}}.",
@@ -236,6 +245,12 @@ read_pdf_income <- function(path, cores = 1) {
   by <- split(w, w$line)
   has <- vapply(by, function(l) any(l$figure), NA)
   words <- vapply(by, function(l) paste(l$text[!l$figure & .before(l)], collapse = " "), "")
+  # "DKK 1.000" over each column is the unit, and no line of figures: read as
+  # one, it is the first line of the table, and the heading above it is lost.
+  unit <- vapply(by, function(l) any(l$figure) && all(grepl("^'?1\\.?000$|^'000$", l$text[l$figure])) &&
+                   any(grepl("^(t\\.?)?(kr|dkk)\\.?$", tolower(l$text))), NA)
+  has[unit] <- FALSE
+  words[unit] <- vapply(by[unit], function(l) paste(l$text, collapse = " "), "")
   top <- vapply(by, function(l) min(l$y), 1)
   label <- words
   # The number in front is the note's, and not part of the name.
@@ -530,8 +545,24 @@ read_pdf_income <- function(path, cores = 1) {
                        "6" = c("5", "8", "0"), "7" = c("1", "2"),
                        "8" = c("3", "6", "0", "9", "5"), "9" = c("8", "3", "0"))
 
-# The one figure in column j that, with one digit read as one that looks like
-# it, makes the column add up; NULL if none or more than one.
+# What a figure may have been before recognition: the same with one digit read
+# as one that looks like it, and nothing where it is a single digit, for a dash
+# that stands for nothing is read as "-9" or "-1".
+.pdf_misread <- function(v) {
+  d <- strsplit(format(abs(v), scientific = FALSE, trim = TRUE), "")[[1]]
+  if (any(d == ".")) return(numeric())
+  out <- if (abs(v) <= 9) 0 else numeric()
+  for (at in seq_along(d)) for (b in .PDF_LOOKALIKE[[d[at]]]) {
+    if (at == 1L && b == "0") next
+    e <- d
+    e[at] <- b
+    out <- c(out, sign(v) * as.numeric(paste(e, collapse = "")))
+  }
+  unique(out)
+}
+
+# The one figure in column j that, read as it may have been (see
+# .pdf_misread), makes the column add up; NULL if none or more than one.
 .pdf_digit <- function(V, r, j) {
   x <- V[, j]
   x[is.na(x)] <- 0
@@ -542,19 +573,12 @@ read_pdf_income <- function(path, cores = 1) {
     abs(sum(x[p[, 1]] * p[, 2]) - x[i]) <= 3
   }, NA))
   found <- NULL
-  for (k in which(x != 0)) {
-    d <- strsplit(format(abs(x[k]), scientific = FALSE, trim = TRUE), "")[[1]]
-    if (any(d == ".")) next
-    for (at in seq_along(d)) for (b in .PDF_LOOKALIKE[[d[at]]]) {
-      if (at == 1L && b == "0") next
-      e <- d
-      e[at] <- b
-      y <- x
-      y[k] <- sign(x[k]) * as.numeric(paste(e, collapse = ""))
-      if (holds(y)) {
-        if (!is.null(found)) return(NULL)
-        found <- list(row = k, value = y[k])
-      }
+  for (k in which(x != 0)) for (z in .pdf_misread(x[k])) {
+    y <- x
+    y[k] <- z
+    if (holds(y)) {
+      if (!is.null(found)) return(NULL)
+      found <- list(row = k, value = z)
     }
   }
   found
@@ -625,10 +649,15 @@ read_pdf_income <- function(path, cores = 1) {
   span <- if (is.null(e)) seq_along(i) - r$from + 1L else e$span
   end <- if (is.null(e)) integer() else e$end
   V[r$flip] <- -V[r$flip]
-  if (length(end) && !all(cols)) cols <- .pdf_holds(V, r)
+  # A column is reconciled where it adds up: one of per cent beside the amounts
+  # was never added, and is reconciled only where it follows from them (see
+  # .pdf_columns_mend).
+  if (length(end)) cols <- .pdf_holds(V, r)
   # Recognition takes one digit for another that looks like it, 3 for 8. Where
   # one such digit, and only one, makes a column add up, it was that digit.
-  if (ocr && length(end) && !all(cols)) for (j in which(!cols)) {
+  # Not in a column of per cent, which is not a sum to begin with.
+  size <- apply(abs(V), 2, max, 0, na.rm = TRUE)
+  if (ocr && length(end) && !all(cols)) for (j in which(!cols & size >= 0.02 * max(size))) {
     fix <- .pdf_digit(V, r, j)
     if (is.null(fix)) next
     V[fix$row, j] <- fix$value
@@ -684,7 +713,9 @@ read_pdf_income <- function(path, cores = 1) {
   w <- L$w[L$w$line < L$line[first], , drop = FALSE]
   if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
   before <- L$line[seq_len(first - 1L)]
-  stop <- which(L$has[seq_len(first - 1L)] & !grepl("^$", L$words[seq_len(first - 1L)]))
+  # "DKK 1.000" over each column is the unit and not a line of figures.
+  unit_line <- grepl(.PDF_THOUSANDS, tolower(L$words[seq_len(first - 1L)]), perl = TRUE)
+  stop <- which(L$has[seq_len(first - 1L)] & !grepl("^$", L$words[seq_len(first - 1L)]) & !unit_line)
   low <- if (length(stop)) L$line[max(stop)] else -Inf
   if (!is.null(top) && top >= 1) low <- max(low, L$line[top])
   w <- w[w$line > max(low, L$line[first] - 9) & w$line %in% before, , drop = FALSE]
@@ -711,7 +742,9 @@ read_pdf_income <- function(path, cores = 1) {
   out <- rep("", length(at))
   got <- FALSE
   for (l in rev(split(w, w$line))) {
-    l <- l[!l$figure, , drop = FALSE]
+    # The thousand of "DKK 1.000" is a word of the heading.
+    unit <- grepl("^\x27?1\\.?000$|^\x27000$", l$text) & any(grepl("^(t\\.?)?(kr|dkk)\\.?$", tolower(l$text)))
+    l <- l[!l$figure | unit, , drop = FALSE]
     if (!nrow(l)) { if (got) break else next }
     part <- cumsum(c(TRUE, l$x[-1] - l$right[-nrow(l)] > 6))
     # Two years a space apart are two headings all the same.

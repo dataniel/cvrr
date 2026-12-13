@@ -29,6 +29,8 @@ up, yellow where this year adds up and an earlier column does not, red
 where it was found and does not add up, and grey where it was not found or not read.
 \item \strong{Checks}: every check of every report, with what was found where one
 says no.
+\item \strong{Panel}: one row per company and year, as \code{\link[=pdf_panel]{pdf_panel()}}, the named
+figures beside each other.
 \item \strong{Income statement}, \strong{Balance sheet}, \strong{Cash flow} and \strong{Equity}: one
 block per report, with the lines down and the columns as printed. Sums are
 in bold, and a block that does not add up has a red heading. The heading
@@ -37,6 +39,9 @@ turned because recognition lost it (\code{corrected}) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.
 \item \strong{Notes}: the notes to all of them, with the line each explains.
 \item \strong{Fixed assets}: the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}.
+\item \strong{Data}: each fact once, as \code{\link[=pdf_lines]{pdf_lines()}}, with a filter on every
+column; a verified figure is green, one that the next year's report gives
+otherwise yellow.
 \item \strong{All figures}: \code{accounts} as it is, with a filter on every column.
 }
 }

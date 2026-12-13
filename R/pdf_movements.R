@@ -217,7 +217,9 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
   lines <- unlist(lapply(pages[statement], function(p) {
     l <- .pdf_lines(p)
     if (is.null(l)) return(NULL)
-    vapply(split(l, l$line), function(z) if (nrow(z) > 8 || any(z$figure & nchar(z$text) > 5)) "" else
+    # Over columns there are no figures but the years and the thousand itself:
+    # "0 - 2.000 t.kr." in the accounting policies is a limit, not a unit.
+    vapply(split(l, l$line), function(z) if (nrow(z) > 8 || any(grepl("[0-9]", z$text) & !grepl("^(20[0-9]{2}(/[0-9]{2,4})?|\x27?1\\.?000|\x27000)$", z$text))) "" else
       tolower(paste(z$text, collapse = " ")), "")
   }))
   big <- grepl(.PDF_THOUSANDS, lines, perl = TRUE)

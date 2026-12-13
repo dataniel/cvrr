@@ -17,6 +17,8 @@
 #'   where it was found and does not add up, and grey where it was not found or not read.
 #' * **Checks**: every check of every report, with what was found where one
 #'   says no.
+#' * **Panel**: one row per company and year, as [pdf_panel()], the named
+#'   figures beside each other.
 #' * **Income statement**, **Balance sheet**, **Cash flow** and **Equity**: one
 #'   block per report, with the lines down and the columns as printed. Sums are
 #'   in bold, and a block that does not add up has a red heading. The heading
@@ -25,6 +27,9 @@
 #'   The XBRL element of each line, as far as its name tells, is to the right.
 #' * **Notes**: the notes to all of them, with the line each explains.
 #' * **Fixed assets**: the fixed asset note, as [read_pdf_movements()].
+#' * **Data**: each fact once, as [pdf_lines()], with a filter on every
+#'   column; a verified figure is green, one that the next year's report gives
+#'   otherwise yellow.
 #' * **All figures**: `accounts` as it is, with a filter on every column.
 #'
 #' @param x What [read_pdf_accounts()] returned.
@@ -54,6 +59,10 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
   wb <- openxlsx2::wb_workbook()
   wb <- .xl_overview(wb, x$reports)
   wb <- .xl_checks(wb, x$checks)
+  lines <- pdf_lines(x)
+  panel <- as.data.frame(pdf_panel(x))
+  panel$file <- NULL
+  wb <- .xl_table(wb, "Panel", panel)
   sheets <- list(`Income statement` = "income", `Balance sheet` = c("assets", "liabilities"),
                  `Cash flow` = "cash flow", Equity = "equity")
   for (k in names(sheets)) wb <- .xl_statement(wb, k, x$accounts, x$reports, sheets[[k]])
@@ -66,6 +75,13 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
   mv <- as.data.frame(x$movements)
   if ("file" %in% names(mv)) mv$file <- basename(mv$file)
   wb <- .xl_table(wb, "Fixed assets", mv)
+  d <- as.data.frame(lines)
+  d$file <- basename(d$file)
+  wb <- .xl_table(wb, "Data", d)
+  rows <- 1 + seq_len(nrow(d))
+  at <- which(names(d) == "value")
+  wb <- .xl_fill(wb, "Data", rows[d$verified], at, .XL_GREEN)
+  wb <- .xl_fill(wb, "Data", rows[d$conflict %in% TRUE], at, .XL_YELLOW)
   all <- as.data.frame(x$accounts)
   all$file <- basename(all$file)
   wb <- .xl_table(wb, "All figures", all)

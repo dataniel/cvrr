@@ -93,7 +93,29 @@
     }
   }
   out[!nzchar(key)] <- NA
-  out
+  out <- .pdf_term(d, out, unique(c(if (!is.null(e)) e$element, if (!is.null(tx)) tx$element)))
+  # Cash in the cash flow is the cash flow's own element, at the start and at
+  # the end, as the filings have it.
+  cash <- d$statement %in% "cash flow" & out %in% "CashAndCashEquivalents"
+  out[cash] <- "CashAndCashEquivalentsConcerningCashflowStatement"
+  .pdf_note_totals_named(d, out)
+}
+
+# The total of a note is the line it explains: the amount of that line, as
+# the sum at the end of a specification, often with no name of its own. It is
+# given the line's element, so that the two are one fact standing in two places.
+.pdf_note_totals_named <- function(d, el) {
+  need <- c("part", "role", "explains", "value", "label")
+  if (!all(need %in% names(d))) return(el)
+  i <- which(d$part %in% "note" & d$role %in% "sum" & !is.na(d$explains) & !grepl("; ", d$explains))
+  if (!length(i)) return(el)
+  id <- if ("id" %in% names(d)) d$id else rep(1L, nrow(d))
+  yr <- if ("year" %in% names(d)) d$year else rep(NA_integer_, nrow(d))
+  st <- which(d$part %in% "statement" & !is.na(el))
+  key_st <- paste(id[st], d$label[st], yr[st], d$value[st])
+  hit <- match(paste(id[i], d$explains[i], yr[i], d$value[i]), key_st)
+  el[i[!is.na(hit)]] <- el[st[hit[!is.na(hit)]]]
+  el
 }
 
 .pdf_dictionary <- function() {
@@ -215,18 +237,106 @@
   if (exists(".PDF_TAXONOMY", inherits = TRUE)) get(".PDF_TAXONOMY", inherits = TRUE) else NULL
 }
 
-# The total each line is under: the first sum after it in its table.
+# The total each line is under: the nearest sum it is a part of. A sum is
+# what stands just above it, a sum above it counting once for all its own
+# lines, so the lines of a total are found by adding up from it until the
+# amount is reached. The first sum after a line is not always its total: long
+# term debt of one line and no total of its own is no part of the short term
+# debt below it. Where no sum of a table can be traced, as with no figures in
+# its first column, the first sum after a line is taken.
 .pdf_under <- function(d) {
   out <- rep(NA_integer_, nrow(d))
   if (!all(c("file", "page", "line", "role") %in% names(d))) return(out)
-  block <- paste(d$file, d$page, d$part, d$statement, d$note, d$explains, d$heading)
+  # A line of a statement refers to its own note; the note is the table only of
+  # a note.
+  in_note <- d$part %in% "note"
+  block <- paste(d$file, d$page, d$part, d$statement, ifelse(in_note, paste(d$note, d$explains, d$heading), ""))
+  first <- if ("column" %in% names(d)) d$column else rep(1L, nrow(d))
+  v <- if (all(c("value", "unit") %in% names(d))) d$value / d$unit else rep(NA_real_, nrow(d))
   for (g in split(seq_len(nrow(d)), block)) {
-    ln <- d$line[g]
-    sums <- sort(unique(ln[d$role[g] %in% "sum"]))
-    if (!length(sums)) next
-    nxt <- vapply(ln, function(l) { s <- sums[sums > l]; if (length(s)) s[1] else NA_real_ }, 1)
-    at <- match(paste(nxt), paste(ln))
-    out[g] <- g[at]
+    ln <- sort(unique(d$line[g]))
+    n <- length(ln)
+    c1 <- g[first[g] == min(first[g])]
+    x <- v[c1][match(ln, d$line[c1])]
+    x[is.na(x)] <- 0
+    is_sum <- ln %in% d$line[g][d$role[g] %in% "sum"]
+    start <- rep(NA_integer_, n)
+    for (u in which(is_sum)) {
+      acc <- 0
+      j <- u - 1L
+      while (j >= 1L) {
+        if (is_sum[j] && !is.na(start[j])) {
+          acc <- acc + x[j]
+          j <- start[j] - 1L
+        } else {
+          acc <- acc + x[j]
+          j <- j - 1L
+        }
+        if (abs(acc - x[u]) <= 3 && (x[u] != 0 || acc != 0 || j + 1L < u - 1L)) {
+          start[u] <- j + 1L
+          break
+        }
+      }
+    }
+    traced <- any(!is.na(start))
+    up <- vapply(seq_len(n), function(i) {
+      s <- which(is_sum & seq_len(n) > i)
+      if (!length(s)) return(NA_integer_)
+      if (!traced) return(s[1])
+      s <- s[!is.na(start[s]) & start[s] <= i]
+      if (length(s)) s[1] else NA_integer_
+    }, 1L)
+    at <- match(ln[up], d$line[g])
+    out[g] <- g[at][match(d$line[g], ln)]
   }
   out
+}
+
+# Long or short term, by the totals a line is under. The dictionary knows
+# "Anden gæld" as the short term debt, as it is in most reports, and the
+# same line under the long term debt is the long term part. So each line whose
+# element has a twin of the other term is given the term of the first total
+# above it that says one: its own section, or the section that is under. A note
+# has the term of the line it explains.
+.PDF_LONG <- paste0("langfrist|anl.gsaktiver|long-?term|non-?current|fixed assets|",
+                    "efter (1|et|mere end et) ?.r|after (one|1) year")
+.PDF_SHORT <- paste0("kortfrist|oms.tningsaktiver|short-?term|current (assets|liabilities)|",
+                     "inden for (1|et) ?.r|within (one|1) year")
+
+.pdf_term <- function(d, el, tx_elements) {
+  if (!nrow(d) || !all(c("label", "part", "statement") %in% names(d))) return(el)
+  one <- grepl("Shortterm", el) != grepl("Longterm", el)
+  twin <- ifelse(grepl("Shortterm", el), gsub("Shortterm", "Longterm", el), gsub("Longterm", "Shortterm", el))
+  can <- which(one & !is.na(el) & twin %in% tx_elements & d$statement %in% c("assets", "liabilities"))
+  if (!length(can)) return(el)
+  under <- .pdf_under(d)
+  low <- tolower(d$label)
+  side <- function(i) {
+    for (step in 1:6) {
+      i <- under[i]
+      if (is.na(i)) return(NA_character_)
+      if (grepl(.PDF_LONG, low[i])) return("Longterm")
+      if (grepl(.PDF_SHORT, low[i])) return("Shortterm")
+    }
+    NA_character_
+  }
+  term <- rep(NA_character_, nrow(d))
+  st <- can[d$part[can] == "statement"]
+  term[st] <- vapply(st, side, "")
+  # A line's own name may say it: "Langfristet gæld til kreditinstitutter".
+  own <- ifelse(grepl(.PDF_LONG, low), "Longterm", ifelse(grepl(.PDF_SHORT, low), "Shortterm", NA))
+  term[can] <- ifelse(is.na(own[can]), term[can], own[can])
+  nt <- can[d$part[can] == "note"]
+  if (length(nt) && "explains" %in% names(d)) {
+    id <- if ("id" %in% names(d)) d$id else rep(1L, nrow(d))
+    lines <- which(d$part == "statement" & !is.na(term))
+    for (i in nt) {
+      if (!is.na(term[i])) next
+      hit <- lines[id[lines] == id[i] & d$label[lines] %in% strsplit(as.character(d$explains[i]), "; ", fixed = TRUE)[[1]]]
+      if (length(unique(term[hit])) == 1L) term[i] <- term[hit][1]
+    }
+  }
+  swap <- can[!is.na(term[can]) & !startsWith(sub("^.*?(Shortterm|Longterm).*$", "\\1", el[can]), term[can])]
+  el[swap] <- twin[swap]
+  el
 }

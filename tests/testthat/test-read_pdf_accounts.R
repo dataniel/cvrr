@@ -314,7 +314,7 @@ test_that("the statements can be written to a workbook to read", {
   expect_identical(write_pdf_accounts(a, f), f)
   expect_setequal(openxlsx2::wb_get_sheet_names(openxlsx2::wb_load(f)),
                   c("Overview", "Checks", "Income statement", "Balance sheet", "Cash flow",
-                    "Equity", "Notes", "Fixed assets", "All figures"))
+                    "Equity", "Notes", "Fixed assets", "Panel", "Data", "All figures"))
   o <- openxlsx2::read_xlsx(f, "Overview")
   expect_equal(o$`Balance sheet`, "adds up")
   b <- openxlsx2::read_xlsx(f, "Balance sheet", col_names = FALSE)
@@ -801,4 +801,168 @@ test_that("the taxonomy names a line the dictionary does not know, by the total 
   # Not in the notes, where its names were as often wrong as right.
   d$part <- "note"
   expect_true(all(is.na(.pdf_elements(d, e = NULL, tx = tx))))
+})
+
+# Internal accounts with the budget beside the year, and the quarters.
+budget <- list(
+  c("Resultatopgørelse"), c("", "Realiseret", "Budget", "Afvigelse", "Afv. %"),
+  c("Nettoomsætning", "5.000.000", "4.800.000", "200.000", "4"),
+  c("Vareforbrug", "-2.100.000", "-2.000.000", "-100.000", "5"),
+  c("Andre eksterne omkostninger", "-900.000", "-950.000", "50.000", "-5"),
+  c("Bruttofortjeneste", "2.000.000", "1.850.000", "150.000", "8"),
+  c("Personaleomkostninger", "-1.400.000", "-1.350.000", "-50.000", "4"),
+  c("Afskrivninger", "-200.000", "-200.000", "0", "0"),
+  c("Årets resultat", "400.000", "300.000", "100.000", "33"))
+
+test_that("a variance column is actual less budget, and its per cent the variance over the budget", {
+  a <- read_pdf_accounts(report(front, budget, edges = c(300, 380, 460, 530)))
+  cw <- a$checks[a$checks$check == "columns agree", ]
+  expect_true(cw$ok)
+  expect_match(cw$detail, "Afvigelse = Realiseret - Budget", fixed = TRUE)
+  expect_match(cw$detail, "Afv. % = (Realiseret - Budget) / Budget in %", fixed = TRUE)
+  expect_true(a$reports$verified)
+
+  # A variance misprinted: the statement does not add up in that column, and
+  # the line is named.
+  off <- budget
+  off[[7]][4] <- "-60.000"
+  a <- suppressWarnings(read_pdf_accounts(report(front, off, edges = c(300, 380, 460, 530))))
+  cw <- a$checks[a$checks$check == "columns agree", ]
+  expect_false(cw$ok)
+  expect_match(cw$detail, "Personaleomkostninger: -60.000 where the others give -50.000", fixed = TRUE)
+  expect_match(a$reports$failed, "columns agree")
+})
+
+test_that("a total is the quarters beside it, and two years beside each other tie nothing", {
+  q <- list(c("Resultatopgørelse"), c("", "1. kvt.", "2. kvt.", "3. kvt.", "4. kvt.", "I alt"),
+    c("Nettoomsætning", "1.200.000", "1.300.000", "1.250.000", "1.250.000", "5.000.000"),
+    c("Vareforbrug", "-500.000", "-550.000", "-525.000", "-525.000", "-2.100.000"),
+    c("Bruttofortjeneste", "700.000", "750.000", "725.000", "725.000", "2.900.000"),
+    c("Personaleomkostninger", "-350.000", "-350.000", "-350.000", "-350.000", "-1.400.000"),
+    c("Årets resultat", "350.000", "400.000", "375.000", "375.000", "1.500.000"))
+  a <- read_pdf_accounts(report(front, q, edges = c(260, 330, 400, 470, 540)))
+  cw <- a$checks[a$checks$check == "columns agree", ]
+  expect_true(cw$ok)
+  expect_equal(cw$detail, "income: I alt = 1. kvt. + ... + 4. kvt.")
+
+  a <- read_pdf_accounts(report(front, statement, specs, more))
+  expect_true(is.na(a$checks$ok[a$checks$check == "columns agree"]))
+})
+
+test_that("a per cent column is reconciled by what it follows from, and not by adding up", {
+  f <- report(front, budget, edges = c(300, 380, 460, 530))
+  expect_no_warning(p <- read_pdf_income(f))
+  expect_false(any(p$reconciled[p$column == 4]))
+  expect_true(all(p$reconciled[p$column %in% 1:3]))
+  a <- read_pdf_accounts(f)
+  expect_true(all(a$accounts$reconciled))
+  expect_equal(a$reports$income, "adds up")
+})
+
+test_that("a dash that recognition read as a digit is nothing where a tie across says so", {
+  expect_true(0 %in% .pdf_misread(-9))
+  expect_false(0 %in% .pdf_misread(-90))
+  expect_true(3 %in% .pdf_misread(8))
+  # A note in thousands with a column for each class and one for all: "-"
+  # read as "-9" in a class that had nothing left.
+  v <- rbind(c(82933, 2222, 3349, 12865, 101369), c(21709, 2212, 3349, 8270, 35540),
+             c(61224, 10, -9, 4596, 65829), c(57783, 5, 0, 5927, 63715))
+  d <- data.frame(id = 1L, file = "x.pdf", statement = "assets", part = "note", level = 1L, note = "6",
+                  heading = "Materielle anl\u00e6gsaktiver", explains = "Materielle anl\u00e6gsaktiver",
+                  line = rep(1:4, each = 5), column = rep(1:5, 4), page = 9L,
+                  label = rep(c("Kostpris", "Afskrivninger", "Regnskabsm\u00e6ssig v\u00e6rdi primo",
+                                "Regnskabsm\u00e6ssig v\u00e6rdi ultimo"), each = 5),
+                  header = NA_character_, unit = 1000, value = as.vector(t(v)) * 1000,
+                  reconciled = FALSE, corrected = FALSE, ocr = TRUE)
+  m <- .pdf_columns_mend(d)
+  expect_equal(m$value[m$line == 3 & m$column == 3], 0)
+  expect_true(m$corrected[m$line == 3 & m$column == 3])
+  expect_equal(sum(m$corrected), 1)
+  expect_true(.pdf_columns_agree(m)$ok)
+  # In a report that has its text, a figure is the report's own.
+  d$ocr <- FALSE
+  expect_identical(.pdf_columns_mend(d)$value, d$value)
+  expect_false(.pdf_columns_agree(d)$ok)
+})
+
+test_that("a column is a period, a scenario or a part of the whole", {
+  m <- .pdf_column_meaning(c("2023", "2022", "Budget 2023", "Afvigelse", "Afv. %", "Grunde og bygninger t.kr.",
+                             "I alt", "Koncern 2023", "2. kvt.", "Marts", "Separat"),
+                           .pdf_year(c("2023", "2022", "Budget 2023", "Afvigelse", "Afv. %", "Grunde og bygninger t.kr.",
+                                       "I alt", "Koncern 2023", "2. kvt.", "Marts", "Separat")),
+                           rep(as.Date("2023-01-01"), 11), rep(as.Date("2023-12-31"), 11))
+  expect_equal(m$scenario, c("actual", "actual", "budget", "variance", "per cent", "actual", "actual",
+                             "actual", "actual", "actual", "actual"))
+  expect_equal(m$member, c(NA, NA, NA, NA, NA, "grunde og bygninger", NA, NA, NA, NA, "separat"))
+  expect_equal(m$basis[8], "consolidated")
+  expect_equal(m$period_end[1:3], as.Date(c("2023-12-31", "2022-12-31", "2023-12-31")))
+  expect_equal(m$period_start[2], as.Date("2022-01-01"))
+  expect_equal(c(m$period_start[9], m$period_end[9]), as.Date(c("2023-04-01", "2023-06-30")))
+  expect_equal(c(m$period_start[10], m$period_end[10]), as.Date(c("2023-03-01", "2023-03-31")))
+  # A year that ends in June: the year before ends in June too.
+  y <- .pdf_column_meaning(c("2023/24", "2022/23"), c(2024L, 2023L),
+                           rep(as.Date("2023-07-01"), 2), rep(as.Date("2024-06-30"), 2))
+  expect_equal(y$period_end, as.Date(c("2024-06-30", "2023-06-30")))
+  expect_equal(y$period_start, as.Date(c("2023-07-01", "2022-07-01")))
+})
+
+test_that("each fact is kept once, and standing in two places verifies it", {
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, assets, liabilities, cashflow, specs, more, fixed)))
+  l <- pdf_lines(a)
+  expect_s3_class(l, "cvrr_pdf_lines")
+  k <- paste(l$cvr, l$basis, l$scenario, l$period_start, l$period_end, l$statement, l$part,
+             l$element, l$member, ifelse(is.na(l$element), l$label, ""))
+  expect_false(anyDuplicated(k) > 0)
+  expect_true(all(l$verified))
+  # Revenue in the statement and as the total of its note: one fact, from the statement.
+  r <- l[l$element %in% "Revenue" & l$period_end == as.Date("2023-12-31"), ]
+  expect_equal(nrow(r), 1)
+  expect_equal(r$part, "statement")
+  expect_true(r$confirmed)
+  expect_gte(r$sources, 2)
+  # Cash at the start of 2023 is cash at the end of 2022, and a balance has no start.
+  cash <- l[l$statement == "cash flow" & grepl("^Likvider", l$label), ]
+  expect_true(all(is.na(cash$period_start)))
+  expect_setequal(cash$period_end, as.Date(c("2021-12-31", "2022-12-31", "2023-12-31")))
+  expect_true(cash$confirmed[cash$period_end == as.Date("2022-12-31")])
+  expect_true(all(is.na(l$period_start[l$statement %in% c("assets", "liabilities")])))
+})
+
+test_that("the budget is a scenario of its own, and the panel is that of the filings", {
+  a <- read_pdf_accounts(report(front, budget, edges = c(300, 380, 460, 530)))
+  l <- pdf_lines(a)
+  expect_setequal(unique(l$scenario), c("actual", "budget", "variance"))
+  expect_false("per cent" %in% l$scenario)
+  expect_true("per cent" %in% pdf_lines(a, scenario = "per cent")$scenario)
+  p <- pdf_panel(a)
+  expect_s3_class(p, "cvrr_panel")
+  expect_equal(p$scenario, c("actual", "budget", "variance"))
+  expect_equal(p$gross_profit, c(2000000, 1850000, 150000))
+  # Costs are positive, as in the panel of the filings.
+  expect_equal(p$staff_costs[1], 1400000)
+  expect_true(all(setdiff(names(.panel_skeleton()), "file") %in% names(p)))
+  expect_true(all(p$income_reconciled))
+  expect_equal(p$source, rep("pdf", 3))
+})
+
+test_that("a debt under the long term debt is long term, though its name is short term's", {
+  d <- data.frame(id = 1L, file = "x.pdf", page = 2L, part = "statement", statement = "liabilities",
+                  note = NA_character_, explains = NA_character_, heading = NA_character_, column = 1L,
+                  unit = 1, line = 1:7,
+                  label = c("Egenkapital i alt", "G\u00e6ld til pengeinstitutter", "Anden g\u00e6ld",
+                            "Langfristede g\u00e6ldsforpligtelser i alt", "G\u00e6ld til pengeinstitutter",
+                            "Kortfristede g\u00e6ldsforpligtelser i alt", "Passiver i alt"),
+                  role = c("line", "line", "line", "sum", "line", "sum", "sum"),
+                  value = c(500, 300, 100, 400, 200, 200, 1100))
+  el <- .pdf_elements(d)
+  expect_equal(el[2], "LongtermDebtToBanks")
+  expect_equal(el[5], "ShorttermDebtToBanks")
+  expect_match(el[3], "Longterm")
+  # Long term debt of one line with no total of its own is under no short term total.
+  d2 <- d[-4, ]
+  d2$line <- seq_len(nrow(d2))
+  d2$role[2:3] <- "line"
+  d2$label[2] <- "Langfristet g\u00e6ld til pengeinstitutter"
+  u <- .pdf_under(d2)
+  expect_false(identical(d2$label[u[3]], "Kortfristede g\u00e6ldsforpligtelser i alt"))
 })
