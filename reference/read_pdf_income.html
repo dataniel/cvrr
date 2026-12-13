@@ -59,7 +59,8 @@ specifications: no line has to have a name that is known beforehand.</p>
 
 <dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
 <dd><p>How many R processes to share the files between. <code>1</code>, the
-default, uses only this session. See the section on many reports.</p></dd>
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -68,13 +69,16 @@ default, uses only this session. See the section on many reports.</p></dd>
 <code>period_end</code> and <code>report</code> as <code><a href="read_pdf_reports.html">read_pdf_reports()</a></code> finds them, <code>part</code> (<code>"statement"</code> or <code>"note"</code>), <code>level</code> (0 for the
 statement, 1 for a note to it, 2 for a note to a line of that note), <code>note</code> (its number,
 for a line of the statement the one it refers to), <code>heading</code> (of the note),
-<code>explains</code> (the line the note belongs to), <code>line</code>
+<code>explains</code> (the line the note belongs to; a note to several, such as fixed
+assets with a column for each class, names them all with <code>"; "</code> between), <code>line</code>
 (numbered down the statement or the note), <code>label</code>, <code>role</code> (<code>"line"</code> or
 <code>"sum"</code>), <code>column</code> (from the left), <code>header</code> (the words over the column,
 such as the year, budget, or group), <code>year</code> (the one in the header, <code>NA</code>
 for a budget), <code>value</code> (in kroner, or the
 currency of the report, also where it is in thousands), <code>turned</code> (was the
-sign changed, see below?), <code>unit</code>, <code>reconciled</code>, <code>page</code> and <code>file</code>.</p>
+sign changed, see below?), <code>unit</code>, <code>reconciled</code>, <code>corrected</code> (was the sign
+that recognition gave changed? See below), <code>ocr</code> (was the page a picture?),
+<code>page</code> and <code>file</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -95,14 +99,24 @@ a statement that prints its costs without a minus gets one: every sum is then
 the plain sum of its lines, and a cost is below zero everywhere. <code>turned</code>
 marks the figures whose sign is not the printed one. It takes a sum to know
 which way to turn, so where <code>reconciled</code> is <code>FALSE</code> the signs are as printed.</p>
+<p>A page that was a picture may have lost a minus in recognition. There, and
+only there, a figure is given the other sign where that makes a sum right to
+the krone and the sum is either called a total or right as printed in another
+column. So too where one digit, read as one that looks like it (3 for 8, 1 for
+7), is the only one that makes a column add up. <code>corrected</code> marks those
+figures; their <code>value</code> is not as recognised.
+In a report that has its text, a sign is never changed this way: a wrong one
+is the report's own.</p>
     </div>
     <div class="section level2">
     <h2 id="how-far-to-trust-it">How far to trust it<a class="anchor" aria-label="anchor" href="#how-far-to-trust-it"></a></h2>
 
 
-<p>Amounts are given as printed and nothing is put in their place. <code>reconciled</code>
-says if they vouch for each other. For the statement: do the lines add up to
-the result for the year? For a note: is the amount of its line in the
+<p>Amounts are given as printed and nothing is put in their place, but for the
+signs above. <code>reconciled</code> says if they vouch for each other. For the
+statement: do the lines add up to the result for the year? That is told
+column by column, so that a figure misread in last year's column leaves this
+year's reconciled. For a note: is the amount of its line in the
 statement in it, as the sum of the lines above or under the same name? A note
 that says something else than how the amount is made up, such as the number
 of employees alone, is <code>FALSE</code> without being wrong. Reports with no statement that

@@ -57,7 +57,8 @@ with <code>type = "pdf"</code>.</p></dd>
 
 <dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
 <dd><p>How many R processes to share the files between. <code>1</code>, the
-default, uses only this session. See the section on many reports.</p></dd>
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -77,9 +78,11 @@ thousands is in its <code>header</code>, or in the words above it.</p>
     <p>The figures come without element names, so a line is known by its words. For
 the fixed asset note <code><a href="read_pdf_movements.html">read_pdf_movements()</a></code> does the reading for you, and
 checks it.</p>
-<p>A scanned report is a picture and has no words in it. Such a file is named
-in a warning and gives no rows. Text recognition is not attempted: a digit
-read wrong looks like any other digit.</p>
+<p>A scanned report is a picture and has no words in it. With the package
+tesseract its pages are recognised on this machine, as described under
+scanned reports in <code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code>; without it, such a file is named in
+a warning and gives no rows. A digit read wrong looks like any other digit,
+so a table read this way is to be checked by its sums before it is trusted.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -106,20 +106,31 @@ note that could be read:</p>
 <span><span class="va">t</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"gager"</span>, <span class="va">t</span><span class="op">$</span><span class="va">label</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span>, <span class="st">"label"</span>, <span class="st">"column"</span>, <span class="st">"value"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>For accounts that were never filed, such as internal ones with
 specifications of revenue and costs, <code><a href="../reference/read_pdf_accounts.html">read_pdf_accounts()</a></code>
-does it all: whose they are, the income statement with its notes and the
-notes to those, the movements in fixed assets, and a check of each part,
-also against the XBRL filing for the same company and year. Nothing
-leaves the machine:</p>
+does it all: whose they are, the income statement, the balance sheet,
+the cash flow and the statement of changes in equity with their notes
+and the notes to those, the movements in fixed assets, and checks within
+each statement, between them, and against the XBRL filing for the same
+company and year. Nothing leaves the machine:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">filed</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span></span>
 <span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_pdf_accounts.html">read_pdf_accounts</a></span><span class="op">(</span><span class="st">"internt"</span>, xbrl <span class="op">=</span> <span class="va">filed</span><span class="op">)</span>   <span class="co"># cores = 8 for many</span></span>
 <span></span>
-<span><span class="va">a</span><span class="op">$</span><span class="va">reports</span>                                   <span class="co"># whose, and is it verified?</span></span>
+<span><span class="va">a</span><span class="op">$</span><span class="va">reports</span>                                   <span class="co"># whose, what was found, verified?</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">[</span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">$</span><span class="va">ok</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">FALSE</span>, <span class="op">]</span>          <span class="co"># what to look at by hand</span></span>
-<span><span class="va">a</span><span class="op">$</span><span class="va">accounts</span>                                  <span class="co"># the statement and its notes</span></span>
+<span><span class="va">a</span><span class="op">$</span><span class="va">accounts</span>                                  <span class="co"># every statement and its notes,</span></span>
+<span>                                            <span class="co"># with the XBRL element of each line</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">movements</span>                                 <span class="co"># the fixed asset note</span></span>
 <span></span>
-<span><span class="fu">writexl</span><span class="fu">::</span><span class="fu">write_xlsx</span><span class="op">(</span><span class="va">a</span>, <span class="st">"regnskaber.xlsx"</span><span class="op">)</span>   <span class="co"># a sheet for each</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/write_pdf_accounts.html">write_pdf_accounts</a></span><span class="op">(</span><span class="va">a</span>, <span class="st">"regnskaber.xlsx"</span><span class="op">)</span>    <span class="co"># to read: overview first</span></span></code></pre></div>
+<p>A scanned report is read by text recognition, with the package
+tesseract, on the machine. That takes time, so only its income statement
+and notes are read;
+<code>read_pdf_accounts("internt", all = TRUE)</code> reads all of it. A
+document that is partly printed and partly scanned, or has tables pasted
+in as pictures, is read page by page as what each page is. What was
+recognised is kept for the session, so a second reading is quick. Where
+the reports for two years of one company are read together, last year’s
+figures in the newer one are held against the older one.</p>
 <p>The income statement and its notes may be in separate documents. Put
 them in the same folder, one for each company, and with the year in the
 file name if the document does not say; <code>a$reports$documents</code>

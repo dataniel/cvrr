@@ -20,7 +20,8 @@ read_pdf_income(path, cores = 1)
 - cores:
 
   How many R processes to share the files between. `1`, the default,
-  uses only this session. See the section on many reports.
+  uses only this session. A single scanned file has its pages shared
+  between them instead. See the section on many reports.
 
 ## Value
 
@@ -30,13 +31,16 @@ A tibble with one row per figure: `id`, `cvr`, `name`, `period_start`,
 finds them, `part` (`"statement"` or `"note"`), `level` (0 for the
 statement, 1 for a note to it, 2 for a note to a line of that note),
 `note` (its number, for a line of the statement the one it refers to),
-`heading` (of the note), `explains` (the line the note belongs to),
-`line` (numbered down the statement or the note), `label`, `role`
-(`"line"` or `"sum"`), `column` (from the left), `header` (the words
-over the column, such as the year, budget, or group), `year` (the one in
-the header, `NA` for a budget), `value` (in kroner, or the currency of
-the report, also where it is in thousands), `turned` (was the sign
-changed, see below?), `unit`, `reconciled`, `page` and `file`.
+`heading` (of the note), `explains` (the line the note belongs to; a
+note to several, such as fixed assets with a column for each class,
+names them all with `"; "` between), `line` (numbered down the statement
+or the note), `label`, `role` (`"line"` or `"sum"`), `column` (from the
+left), `header` (the words over the column, such as the year, budget, or
+group), `year` (the one in the header, `NA` for a budget), `value` (in
+kroner, or the currency of the report, also where it is in thousands),
+`turned` (was the sign changed, see below?), `unit`, `reconciled`,
+`corrected` (was the sign that recognition gave changed? See below),
+`ocr` (was the page a picture?), `page` and `file`.
 
 ## Details
 
@@ -58,16 +62,27 @@ zero everywhere. `turned` marks the figures whose sign is not the
 printed one. It takes a sum to know which way to turn, so where
 `reconciled` is `FALSE` the signs are as printed.
 
+A page that was a picture may have lost a minus in recognition. There,
+and only there, a figure is given the other sign where that makes a sum
+right to the krone and the sum is either called a total or right as
+printed in another column. So too where one digit, read as one that
+looks like it (3 for 8, 1 for 7), is the only one that makes a column
+add up. `corrected` marks those figures; their `value` is not as
+recognised. In a report that has its text, a sign is never changed this
+way: a wrong one is the report's own.
+
 ## How far to trust it
 
-Amounts are given as printed and nothing is put in their place.
-`reconciled` says if they vouch for each other. For the statement: do
-the lines add up to the result for the year? For a note: is the amount
-of its line in the statement in it, as the sum of the lines above or
-under the same name? A note that says something else than how the amount
-is made up, such as the number of employees alone, is `FALSE` without
-being wrong. Reports with no statement that could be read, or one that
-does not add up, are named in a warning.
+Amounts are given as printed and nothing is put in their place, but for
+the signs above. `reconciled` says if they vouch for each other. For the
+statement: do the lines add up to the result for the year? That is told
+column by column, so that a figure misread in last year's column leaves
+this year's reconciled. For a note: is the amount of its line in the
+statement in it, as the sum of the lines above or under the same name? A
+note that says something else than how the amount is made up, such as
+the number of employees alone, is `FALSE` without being wrong. Reports
+with no statement that could be read, or one that does not add up, are
+named in a warning.
 
 ## See also
 

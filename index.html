@@ -494,7 +494,11 @@
 <tbody>
 <tr>
 <td><code><a href="reference/read_pdf_accounts.html">read_pdf_accounts()</a></code></td>
-<td>The whole route for printed and internal accounts, in one document or several: statement, notes in several steps, fixed assets, checked within the report and against the XBRL filing</td>
+<td>The whole route for printed and internal accounts, in one document or several: income statement, balance sheet, cash flow and equity with their notes, fixed assets, checked within each statement, between them, and against the XBRL filing; scanned reports by text recognition on the machine, the income statement and its notes, or everything with <code>all = TRUE</code>; documents partly scanned; the XBRL element of each line</td>
+</tr>
+<tr>
+<td><code><a href="reference/write_pdf_accounts.html">write_pdf_accounts()</a></code></td>
+<td>The same as a workbook to read: an overview of what was found and verified, each statement set out as printed, and every figure</td>
 </tr>
 <tr>
 <td><code><a href="reference/read_pdf_income.html">read_pdf_income()</a></code></td>

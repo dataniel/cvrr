@@ -105,6 +105,8 @@
 
 - [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
   : Printed accounts, put together and checked
+- [`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
+  : Printed accounts as a workbook to read
 - [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)
   : The income statement of a printed report, and its notes
 - [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md)

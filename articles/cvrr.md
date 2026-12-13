@@ -61,22 +61,33 @@ t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
 For accounts that were never filed, such as internal ones with
 specifications of revenue and costs,
 [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
-does it all: whose they are, the income statement with its notes and the
-notes to those, the movements in fixed assets, and a check of each part,
-also against the XBRL filing for the same company and year. Nothing
-leaves the machine:
+does it all: whose they are, the income statement, the balance sheet,
+the cash flow and the statement of changes in equity with their notes
+and the notes to those, the movements in fixed assets, and checks within
+each statement, between them, and against the XBRL filing for the same
+company and year. Nothing leaves the machine:
 
 ``` r
 filed <- read_reports("materiale")
 a <- read_pdf_accounts("internt", xbrl = filed)   # cores = 8 for many
 
-a$reports                                   # whose, and is it verified?
+a$reports                                   # whose, what was found, verified?
 a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
-a$accounts                                  # the statement and its notes
+a$accounts                                  # every statement and its notes,
+                                            # with the XBRL element of each line
 a$movements                                 # the fixed asset note
 
-writexl::write_xlsx(a, "regnskaber.xlsx")   # a sheet for each
+write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 ```
+
+A scanned report is read by text recognition, with the package
+tesseract, on the machine. That takes time, so only its income statement
+and notes are read; `read_pdf_accounts("internt", all = TRUE)` reads all
+of it. A document that is partly printed and partly scanned, or has
+tables pasted in as pictures, is read page by page as what each page is.
+What was recognised is kept for the session, so a second reading is
+quick. Where the reports for two years of one company are read together,
+last year’s figures in the newer one are held against the older one.
 
 The income statement and its notes may be in separate documents. Put
 them in the same folder, one for each company, and with the year in the

@@ -23,7 +23,8 @@ read_pdf_reports(path, cores = 1)
 - cores:
 
   How many R processes to share the files between. `1`, the default,
-  uses only this session. See the section on many reports.
+  uses only this session. A single scanned file has its pages shared
+  between them instead. See the section on many reports.
 
 ## Value
 
