@@ -36,6 +36,42 @@
 .PDF_AT_END <- paste0("ultimo|31\\.? ?(dec|december)|31[./]12|slut|end of|closing|at 31")
 
 # The first of the month m months after the month of d.
+# The date a line names, as "31-12-2023", "1.1.2023" or "1. maj 2022".
+.pdf_label_date <- function(low) {
+  out <- rep(as.Date(NA), length(low))
+  num <- regmatches(low, regexec("\\b([0-9]{1,2})[-./]([0-9]{1,2})[-./]((19|20)?[0-9]{2})\\b", low))
+  words <- regmatches(low, regexec(paste0("\\b([0-9]{1,2})\\.? ?", .PDF_MONTH_WORD, " ?((19|20)[0-9]{2})\\b"), low))
+  for (i in which(lengths(num) > 0 | lengths(words) > 0)) {
+    if (length(num[[i]])) {
+      y <- as.integer(num[[i]][4])
+      d <- c(as.integer(num[[i]][2]), as.integer(num[[i]][3]), if (y < 100) 2000L + y else y)
+    } else {
+      w <- words[[i]]
+      m <- .PDF_MONTH_NAMES[substr(gsub("[^a-z\u00e6\u00f8\u00e5]", "", w[3]), 1, 3)]
+      d <- c(as.integer(w[2]), as.integer(m), as.integer(w[length(w) - 1L]))
+    }
+    if (!anyNA(d)) out[i] <- suppressWarnings(as.Date(sprintf("%04d-%02d-%02d", d[3], d[2], d[1])))
+  }
+  out
+}
+
+# The same day so many years later; the end of a month stays the end of one,
+# so that the year to the end of February is that in a leap year too.
+.pdf_years_later <- function(d, y) {
+  d <- as.Date(d)
+  y <- rep_len(as.integer(y), length(d))
+  out <- rep(as.Date(NA), length(d))
+  ok <- !is.na(d) & !is.na(y)
+  if (!any(ok)) return(out)
+  lt <- as.POSIXlt(d[ok])
+  first <- as.Date(sprintf("%04d-%02d-01", lt$year + 1900L + y[ok], lt$mon + 1L))
+  last <- as.Date(.pdf_months_later(first, 1L), origin = "1970-01-01") - 1
+  month_end <- as.integer(format(d[ok] + 1, "%d")) == 1L
+  out[ok] <- pmin(first + lt$mday - 1L, last)
+  out[ok][month_end] <- last[month_end]
+  out
+}
+
 .pdf_months_later <- function(d, m) {
   d <- as.Date(d)
   m <- rep_len(as.integer(m), length(d))
@@ -59,19 +95,34 @@
 .pdf_two_statements <- function(a, basis) {
   st <- a$part %in% "statement" & a$statement %in% c("income", "assets", "liabilities") & basis == "parent"
   if (!any(st)) return(basis)
-  grp <- ifelse(a$statement %in% "liabilities", "assets", a$statement)
-  for (g in split(which(st), paste(a$id[st], grp[st]))) {
-    tables <- split(g, paste(a$file[g], a$page[g]))
-    if (length(tables) < 2) next
-    # Two tables are two statements where they have lines in common.
-    labs <- lapply(tables, function(i) unique(.pdf_label_key(a$label[i])))
-    common <- length(Reduce(intersect, labs))
-    if (common < 3) next
-    sub <- vapply(tables, function(i) any(grepl(.PDF_SUBSIDIARIES, tolower(a$label[i]))), TRUE)
-    if (sum(sub) == 0 || sum(sub) == length(tables)) next
-    for (k in which(!sub)) basis[tables[[k]]] <- "consolidated"
+  where <- paste(a$file, a$page)
+  for (id in unique(a$id[st])) {
+    split_assets <- NULL
+    for (kind in c("income", "assets")) {
+      g <- which(st & a$id %in% id & a$statement == kind)
+      tables <- split(g, factor(where[g], unique(where[g][order(a$file[g], a$page[g])])))
+      if (length(tables) < 2) next
+      # Two tables are two statements where they have lines in common.
+      labs <- lapply(tables, function(i) unique(.pdf_label_key(a$label[i])))
+      if (length(Reduce(intersect, labs)) < 3) next
+      sub <- vapply(tables, function(i) any(grepl(.PDF_SUBSIDIARIES, tolower(a$label[i]))), TRUE)
+      if (sum(sub) == 0 || sum(sub) == length(tables)) next
+      for (k in which(!sub)) basis[tables[[k]]] <- "consolidated"
+      if (kind == "assets") split_assets <- tables
+    }
+    if (is.null(split_assets)) next
+    # The liabilities have nothing of their own to tell: they go with the
+    # assets on their page, or else in the order the two were printed.
+    g <- which(st & a$id %in% id & a$statement == "liabilities")
+    tables <- split(g, factor(where[g], unique(where[g][order(a$file[g], a$page[g])])))
+    of_assets <- vapply(split_assets, function(i) basis[i[1]], "")
+    pages <- vapply(split_assets, function(i) where[i[1]], "")
+    for (k in seq_along(tables)) {
+      same <- match(where[tables[[k]][1]], pages)
+      if (is.na(same) && length(tables) == length(split_assets)) same <- k
+      if (!is.na(same)) basis[tables[[k]]] <- of_assets[same]
+    }
   }
-  # The liabilities go with the assets on their pages.
   basis
 }
 
@@ -105,8 +156,8 @@
   has_year <- !is.na(year)
   shift <- ifelse(has_year, year - y, 0L)
   # A year of the report's own length, so many years before or after it.
-  ps <- as.Date(.pdf_months_later(start, 12L * shift), origin = "1970-01-01")
-  pe <- as.Date(.pdf_months_later(end + 1, 12L * shift), origin = "1970-01-01") - 1
+  ps <- .pdf_years_later(start, shift)
+  pe <- .pdf_years_later(end, shift)
   q <- regmatches(h, regexec(.PDF_QUARTER, h, perl = TRUE))
   q <- vapply(q, function(m) if (length(m)) as.integer(max(m[-1], na.rm = TRUE)) else NA_integer_, 1L)
   mon <- regmatches(h, regexpr(.PDF_MONTH_WORD, h))
@@ -185,6 +236,9 @@
 #' @param x What [read_pdf_accounts()] returned.
 #' @param scenario The scenarios to keep. By default all; per cent columns are
 #'   no amounts and are left out unless asked for.
+#' @param .places For use within the package: each place a fact stands, once
+#'   in each report, with what is known of the fact, so that a report can be
+#'   set out as it was printed.
 #'
 #' @return A tibble of class `cvrr_pdf_lines`, one row per fact: the key
 #'   (`cvr`, `name`, `period_start`, `period_end`), `basis`, `scenario`,
@@ -210,13 +264,13 @@
 #' l[l$verified, ]
 #' }
 #' @export
-pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
+pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places = FALSE) {
   need <- c("reports", "accounts")
   if (!is.list(x) || !all(need %in% names(x)))
     cli::cli_abort("{.arg x} must be what {.fn read_pdf_accounts} returned.")
   scenario <- match.arg(scenario, c("actual", "budget", "variance", "per cent"), several.ok = TRUE)
   a <- as.data.frame(x$accounts)
-  if (!nrow(a)) return(.pdf_lines_skeleton())
+  if (!nrow(a)) return(.pdf_lines_skeleton(.places))
   if (!"as_filed" %in% names(a)) a$as_filed <- NA
   if (!"element" %in% names(a)) a$element <- NA_character_
 
@@ -230,6 +284,14 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
     if (tie$kind %in% c("per cent", "index")) meaning$scenario[own] <- "per cent"
     if (tie$kind == "sum") meaning$member[own] <- NA
   }
+  # A statement with nothing over its two columns, as the liabilities on the
+  # page after the assets: this year and the year before, as they stand.
+  bare <- paste(a$id, a$file, a$page, a$statement)
+  is_bare <- a$part == "statement" & ave(is.na(a$header) & is.na(a$year), bare, FUN = all) &
+    ave(a$column, bare, FUN = function(z) length(unique(z))) == 2
+  second <- is_bare & a$column == ave(a$column, bare, FUN = max)
+  meaning$period_start[second] <- .pdf_years_later(meaning$period_start[second], -1L)
+  meaning$period_end[second] <- .pdf_years_later(meaning$period_end[second], -1L)
   # Columns of one table that the words over them do not tell apart, as the
   # classes of a note with no heading over them, are told apart by their place.
   tab <- paste(a$id, a$file, a$page, a$statement, a$part, a$note, a$heading, a$explains)
@@ -253,13 +315,18 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
   # A balance is at a point in time; one at the start is the end of the period
   # before.
   low <- tolower(a$label)
-  at_start <- grepl(.PDF_AT_START, low) & !grepl(.PDF_AT_END, low)
-  balance <- a$statement %in% c("assets", "liabilities") | at_start | grepl(.PDF_AT_END, low)
+  # The words, or the date in the line: "Egenkapital 01-01-2023", or the
+  # first of May where the year starts then.
+  on <- .pdf_label_date(low)
+  dated_start <- !is.na(on) & !is.na(a$period_start) & (on == a$period_start | on == a$period_start - 1)
+  dated_end <- !is.na(on) & on == a$period_end
+  at_start <- (grepl(.PDF_AT_START, low) & !grepl(.PDF_AT_END, low) & !dated_end) | dated_start
+  balance <- a$statement %in% c("assets", "liabilities") | at_start | grepl(.PDF_AT_END, low) | dated_end
   a$period_end[at_start] <- a$period_start[at_start] - 1
   a$period_start[balance] <- as.Date(NA)
 
   a <- a[a$scenario %in% scenario & !is.na(a$value) & !is.na(a$period_end), , drop = FALSE]
-  if (!nrow(a)) return(.pdf_lines_skeleton())
+  if (!nrow(a)) return(.pdf_lines_skeleton(.places))
 
   # One fact: who, what, when. A line with no element is known by its name in
   # its own note.
@@ -298,11 +365,20 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
   n_places <- tapply(place, key, function(p) length(unique(p)))
   n_agree <- tapply(place[agree], key[agree], function(p) length(unique(p)))
   against <- tapply(!agree & (a$reconciled %in% TRUE | a$as_filed %in% TRUE), key, any)
-  first <- !duplicated(key)
+  # Each fact once; or, for setting out one report as it was printed, each
+  # place, once in each report, with what is known of the fact.
+  # In its report a line stands where the statement has it, before a note.
+  if (.places) {
+    o <- order(paste(key, a$id), a$part != "statement", a$level, a$line)
+    first <- rep(FALSE, nrow(a))
+    first[o[!duplicated(paste(key, a$id)[o])]] <- TRUE
+  } else first <- !duplicated(key)
+  ok_here <- agree[first]
   a <- a[first, , drop = FALSE]
   k <- key[first]
   a$sources <- as.integer(n_places[k])
   a$confirmed <- as.integer(n_agree[k]) > 1
+  if (.places) a$confirmed <- a$confirmed & ok_here
   a$conflict <- unname(against[k])
   a$verified <- (a$reconciled %in% TRUE | a$confirmed | a$as_filed %in% TRUE) & !a$as_filed %in% FALSE
 
@@ -310,7 +386,7 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
              "part", "level", "note", "heading", "explains", "line", "role", "element", "label",
              "member", "value", "verified", "reconciled",
              "confirmed", "as_filed", "corrected", "ocr", "sources", "conflict", "report_end",
-             "page", "file")]
+             "page", "file", if (.places) "id")]
   out <- out[order(out$cvr, out$name, out$basis, out$scenario, out$period_end,
                    match(out$statement, c("income", "assets", "liabilities", "cash flow", "equity")),
                    out$part != "statement", out$level, out$note, out$heading, out$line), , drop = FALSE]
@@ -320,7 +396,7 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
   out
 }
 
-.pdf_lines_skeleton <- function() {
+.pdf_lines_skeleton <- function(places = FALSE) {
   out <- tibble::tibble(cvr = character(), name = character(), period_start = as.Date(character()),
                         period_end = as.Date(character()), basis = character(), scenario = character(),
                         statement = character(), part = character(), level = integer(), note = character(),
@@ -330,6 +406,7 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
                         confirmed = logical(), as_filed = logical(), corrected = logical(),
                         ocr = logical(), sources = integer(), conflict = logical(),
                         report_end = as.Date(character()), page = integer(), file = character())
+  if (places) out$id <- integer()
   class(out) <- c("cvrr_pdf_lines", class(out))
   out
 }

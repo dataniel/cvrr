@@ -4,13 +4,17 @@
 \alias{pdf_lines}
 \title{Printed accounts as tidy data: each fact once, and how sure it is}
 \usage{
-pdf_lines(x, scenario = c("actual", "budget", "variance"))
+pdf_lines(x, scenario = c("actual", "budget", "variance"), .places = FALSE)
 }
 \arguments{
 \item{x}{What \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned.}
 
 \item{scenario}{The scenarios to keep. By default all; per cent columns are
 no amounts and are left out unless asked for.}
+
+\item{.places}{For use within the package: each place a fact stands, once
+in each report, with what is known of the fact, so that a report can be
+set out as it was printed.}
 }
 \value{
 A tibble of class \code{cvrr_pdf_lines}, one row per fact: the key

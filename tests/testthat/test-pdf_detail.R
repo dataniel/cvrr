@@ -53,12 +53,12 @@ notes <- list(
 
 test_that("the details come to the result for the year", {
   a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes)))
-  d <- pdf_income_detail(a)
+  d <- pdf_detail(a)
   expect_named(d, c("status", "lines"))
   st <- d$status
   expect_equal(nrow(st), 1)
   expect_true(st$adds_up)
-  expect_equal(st$result, 500000)
+  expect_equal(st$total, 500000)
   expect_equal(st$difference, 0)
   # Revenue and staff costs from their notes, other external costs as printed.
   expect_equal(st$expanded, 2L)
@@ -67,7 +67,7 @@ test_that("the details come to the result for the year", {
   l <- d$lines
   det <- l[l$kind == "detail", ]
   expect_equal(sum(det$value), 500000)
-  expect_equal(l$value[l$kind == "result"], 500000)
+  expect_equal(l$value[l$kind == "total"], 500000)
   expect_equal(det$statement_line, c("Nettoomsætning", "Nettoomsætning", "Vareforbrug",
     "Personaleomkostninger", "Personaleomkostninger", "Andre eksterne omkostninger",
     "Skat af årets resultat"))
@@ -84,11 +84,11 @@ test_that("the details come to the result for the year", {
 
 test_that("earlier years come only where asked for", {
   a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes)))
-  d <- pdf_income_detail(a, comparative = TRUE)
+  d <- pdf_detail(a, comparative = TRUE)
   expect_equal(nrow(d$status), 2)
   expect_equal(d$status$period_end, as.Date(c("2023-12-31", "2022-12-31")))
   expect_true(all(d$status$adds_up))
-  expect_equal(d$status$result, c(500000, 360000))
+  expect_equal(d$status$total, c(500000, 360000))
   last <- d$lines[d$lines$period_end == as.Date("2022-12-31") & d$lines$kind == "detail", ]
   expect_equal(sum(last$value), 360000)
 })
@@ -96,19 +96,19 @@ test_that("earlier years come only where asked for", {
 test_that("a report without an income statement is told of, and nothing is nothing", {
   a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes)))
   a$accounts <- a$accounts[a$accounts$statement != "income", ]
-  d <- pdf_income_detail(a)
+  d <- pdf_detail(a)
   expect_equal(nrow(d$status), nrow(a$reports))
   expect_false(d$status$adds_up)
   expect_equal(d$status$details, 0L)
-  expect_true(is.na(d$status$result))
+  expect_true(is.na(d$status$total))
   expect_equal(nrow(d$lines), 0)
 
   a$reports <- a$reports[0, ]
-  d <- pdf_income_detail(a)
+  d <- pdf_detail(a)
   expect_equal(nrow(d$status), 0)
   expect_true("adds_up" %in% names(d$status))
   expect_named(d$lines, c("cvr", "name", "period_start", "period_end", "basis", "scenario",
-                          "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
+                          "statement", "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
                           "value", "verified", "confirmed", "note", "page", "file"))
 })
 
@@ -117,7 +117,7 @@ test_that("what is printed twice is set out once", {
   dir <- withr::local_tempdir()
   file.copy(one, file.path(dir, "regnskab 2023.pdf"))
   file.copy(one, file.path(dir, "regnskab 2023 underskrevet.pdf"))
-  d <- pdf_income_detail(suppressWarnings(read_pdf_accounts(dir)))
+  d <- pdf_detail(suppressWarnings(read_pdf_accounts(dir)))
   expect_equal(nrow(d$status), 1)
   expect_equal(d$status$copies, 2L)
   expect_false(d$status$differ)
@@ -126,7 +126,7 @@ test_that("what is printed twice is set out once", {
   # A page and a note printed twice in one document.
   for (f in list(detail_report(front, statement, statement, notes),
                  detail_report(front, statement, notes, notes))) {
-    d <- pdf_income_detail(suppressWarnings(read_pdf_accounts(f)))
+    d <- pdf_detail(suppressWarnings(read_pdf_accounts(f)))
     expect_equal(nrow(d$status), 1)
     expect_true(d$status$adds_up)
     expect_equal(sum(d$lines$value[d$lines$kind == "detail"]), 500000)
@@ -142,12 +142,12 @@ test_that("a draft beside the final report is said", {
   file.copy(detail_report(front, statement, notes), file.path(dir, "regnskab 2023.pdf"))
   file.copy(detail_report(front, bump(statement), bump(notes)), file.path(dir, "regnskab 2023 udkast.pdf"))
   a <- suppressWarnings(read_pdf_accounts(dir))
-  expect_warning(d <- pdf_income_detail(a), "other figures")
+  expect_warning(d <- pdf_detail(a), "other figures")
   expect_equal(nrow(d$status), 1)
   expect_true(d$status$differ)
   expect_true(d$status$adds_up)
   # The details are of one of them, not of both.
-  expect_equal(sum(d$lines$value[d$lines$kind == "detail"]), d$status$result)
+  expect_equal(sum(d$lines$value[d$lines$kind == "detail"]), d$status$total)
   expect_equal(length(unique(d$lines$file)), 1)
 })
 
@@ -174,7 +174,7 @@ test_that("the group and the parent are told apart where nothing says which", {
   rev <- l[l$statement == "income" & l$label == "Nettooms\u00e6tning" & l$period_end == as.Date("2023-12-31"), ]
   expect_equal(rev$value[rev$basis == "consolidated"], 9000000)
   expect_equal(rev$value[rev$basis == "parent"], 5000000)
-  d <- pdf_income_detail(a)
+  d <- pdf_detail(a)
   expect_setequal(d$status$basis, c("consolidated", "parent"))
   expect_true(all(d$status$adds_up))
   for (b in c("consolidated", "parent"))
@@ -187,9 +187,112 @@ test_that("the length of the period over a column is no part of the whole", {
   expect_equal(m$member, c(NA, NA, NA, "grunde og bygninger"))
 })
 
+assets <- list(
+  c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+  c("4. Grunde og bygninger", "1.800.000", "1.900.000"),
+  c("Varebeholdninger", "300.000", "250.000"),
+  c("5. Andre tilgodehavender", "150.000", "120.000"),
+  c("Likvide beholdninger", "250.000", "230.000"),
+  c("Aktiver i alt", "2.500.000", "2.500.000"))
+liabilities <- list(
+  c("Passiver", "2023", "2022"),
+  c("Virksomhedskapital", "500.000", "500.000"),
+  c("Overf\u00f8rt resultat", "1.200.000", "700.000"),
+  c("Egenkapital i alt", "1.700.000", "1.200.000"),
+  c("Gæld til pengeinstitutter", "600.000", "1.100.000"),
+  c("Leverand\u00f8rer af varer og tjenesteydelser", "200.000", "200.000"),
+  c("Passiver i alt", "2.500.000", "2.500.000"))
+balance_notes <- list(
+  c("Noter"),
+  c("4. Grunde og bygninger", "2023", "2022"),
+  c("Kostpris 1. januar 2023", "2.500.000", "2.500.000"),
+  c("Tilgang", "0", "0"),
+  c("Kostpris 31. december 2023", "2.500.000", "2.500.000"),
+  c("Afskrivninger 1. januar 2023", "600.000", "500.000"),
+  c("\u00c5rets afskrivninger", "100.000", "100.000"),
+  c("Afskrivninger 31. december 2023", "700.000", "600.000"),
+  c("Regnskabsm\u00e6ssig v\u00e6rdi 31. december 2023", "1.800.000", "1.900.000"),
+  c(""),
+  c("5. Andre tilgodehavender", "2023", "2022"),
+  c("Moms", "90.000", "70.000"),
+  c("Deposita", "60.000", "50.000"),
+  c("I alt", "150.000", "120.000"))
+equity <- list(
+  c("Egenkapitalopg\u00f8relse"),
+  c("", "Virksomhedskapital", "Overf\u00f8rt resultat"),
+  c("Egenkapital 1. januar 2023", "500.000", "700.000"),
+  c("\u00c5rets resultat", "0", "500.000"),
+  c("Egenkapital 31. december 2023", "500.000", "1.200.000"))
+
+test_that("the balance sheet is set out in detail, each side to its total", {
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes, assets, liabilities,
+                                                        balance_notes), all = TRUE))
+  b <- pdf_detail(a, "balance")
+  expect_equal(nrow(b$status), 1)
+  expect_true(b$status$adds_up)
+  expect_equal(b$status$total, 2500000)
+  l <- b$lines
+  for (side in c("assets", "liabilities"))
+    expect_equal(sum(l$value[l$statement == side & l$kind == "detail"]), 2500000)
+  # Other receivables by their note; the fixed asset note is how the line
+  # moved, and no breakdown of it.
+  expect_setequal(l$detail_1[l$statement_line == "Andre tilgodehavender"], c("Moms", "Deposita"))
+  expect_equal(l$value[l$statement_line == "Grunde og bygninger"], 1800000)
+  expect_true(is.na(l$detail_1[l$statement_line == "Grunde og bygninger"]))
+  expect_true(is.na(b$status$kept))
+  expect_equal(l$label[l$kind == "total"], c("Aktiver i alt", "Passiver i alt"))
+})
+
+test_that("fixed assets and equity move from start to end, and end in the balance sheet", {
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes, assets, liabilities,
+                                                        balance_notes, equity), all = TRUE))
+  m <- pdf_movements(a)
+  expect_named(m, c("status", "lines"))
+  s <- m$status
+  expect_equal(nrow(s), 1)
+  l <- m$lines
+  f <- l[l$what == "fixed assets", ]
+  expect_equal(unique(f$class), "LandAndBuildings")
+  expect_true(s$fixed_adds_up)
+  expect_true(s$fixed_in_balance)
+  expect_equal(f$value[f$layer == "carrying" & f$item == "closing"], 1800000)
+  cost <- f[f$layer == "cost", ]
+  expect_equal(sum(cost$value[cost$item != "closing"]), cost$value[cost$item == "closing"])
+  e <- l[l$what == "equity", ]
+  expect_true(s$equity_adds_up)
+  expect_true(s$equity_in_balance)
+  res <- e[e$class %in% "overf\u00f8rt resultat", ]
+  expect_equal(res$item, c("opening", "movement", "closing"))
+  expect_equal(res$value, c(700000, 500000, 1200000))
+  # No column for the total: the reserves together are the equity.
+  expect_true(all(e$in_balance[e$item == "closing"]))
+  expect_equal(sum(e$value[!is.na(e$class) & e$item == "closing"]), 1700000)
+  expect_true(s$verified)
+})
+
+test_that("a line names the date it is at", {
+  expect_equal(.pdf_label_date(c("egenkapital 01-01-2023", "saldo 1. maj 2022", "anden g\u00e6ld")),
+               as.Date(c("2023-01-01", "2022-05-01", NA)))
+})
+
+test_that("a year moves day by day, and the end of a month stays one", {
+  expect_equal(.pdf_years_later(as.Date(c("2024-02-29", "2023-02-28", "2023-06-30", "2023-04-15")), c(-1L, 1L, -2L, 1L)),
+               as.Date(c("2023-02-28", "2024-02-29", "2021-06-30", "2024-04-15")))
+  # The year to the end of February, with no start found.
+  m <- .pdf_column_meaning(c("2024", "2023"), c(2024L, 2023L), as.Date(c(NA, NA)), as.Date(rep("2024-02-28", 2)))
+  expect_equal(m$period_end, as.Date(c("2024-02-28", "2023-02-28")))
+  expect_equal(m$period_start, as.Date(c("2023-03-01", "2022-03-01")))
+})
+
+test_that("thousands are taken from the words only where they give the amounts", {
+  pages <- list(data.frame(text = c("Resultatet", "udg\u00f8r", "4.102", "t.kr.", "mod", "4.340", "t.kr.",
+                                    "sidste", "\u00e5r", "og", "125", "kr.")))
+  expect_equal(.pdf_told_thousands(pages), c(4102, 4340))
+})
+
 test_that("it says what is wrong with its arguments", {
-  expect_error(pdf_income_detail(list(a = 1)), "read_pdf_accounts")
+  expect_error(pdf_detail(list(a = 1)), "read_pdf_accounts")
   a <- list(reports = data.frame(), accounts = data.frame(), checks = data.frame())
-  expect_error(pdf_income_detail(a, comparative = NA), "TRUE")
-  expect_error(pdf_income_detail(a, scenario = "forecast"), "should be one of")
+  expect_error(pdf_detail(a, comparative = NA), "TRUE")
+  expect_error(pdf_detail(a, scenario = "forecast"), "should be one of")
 })

@@ -227,6 +227,14 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
   any(big) && sum(big) > sum(plain)
 }
 
+# The amounts the words of a document give in thousands: "4.102 t.kr.".
+.pdf_told_thousands <- function(pages) {
+  txt <- tolower(paste(vapply(pages, function(p) paste(p$text, collapse = " "), ""), collapse = " "))
+  m <- regmatches(txt, gregexpr(paste0("(?<![0-9.,])-?[0-9]{1,3}(\\.[0-9]{3})*(?= ?(t\\.? ?kr|tkr|tdkk|t\\. ?dkk|",
+                                       "tusinde kr))"), txt, perl = TRUE))[[1]]
+  unique(abs(as.numeric(gsub(".", "", m, fixed = TRUE))))
+}
+
 # Where each note begins and ends: from a line of cost to the carrying amount.
 .pdf_blocks <- function(L) {
   out <- list()

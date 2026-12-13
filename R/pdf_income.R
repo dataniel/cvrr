@@ -197,6 +197,19 @@ read_pdf_income <- function(path, cores = 1) {
   if (!length(found)) return(NULL)
   # Each document says for itself if it is in thousands.
   big <- vapply(split(pages, doc), .pdf_in_thousands, NA)
+  # One that says nothing over its columns may say it in its words: "the
+  # result for the year is 4.102 t.kr." of a statement that ends in 4.102.
+  told <- list()
+  for (st in found) {
+    dd <- L[[st$page[1]]]$doc
+    if (big[dd]) next
+    key <- as.character(dd)
+    if (is.null(told[[key]])) told[[key]] <- .pdf_told_thousands(pages[doc == dd])
+    v <- abs(st$V[, 1])
+    res <- v[nrow(st$V)]
+    v <- unique(v[!is.na(v) & v >= 100])
+    if ((!is.na(res) && res >= 100 && res %in% told[[key]]) || sum(v %in% told[[key]]) >= 2) big[dd] <- TRUE
+  }
   # The same statement may stand in the review as well. The fullest stands.
   # Assets and liabilities come to the same, and are two all the same.
   # A copy has no figure the fuller one has not: group and parent may come to
