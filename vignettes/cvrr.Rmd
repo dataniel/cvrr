@@ -89,6 +89,20 @@ a$movements                                 # the fixed asset note
 write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 ```
 
+Three tidy sets come out of it. `pdf_lines()` gives every fact once, with its
+scenario (actual, budget, variance), period and whether it is verified;
+`pdf_panel()` gives one row per company and year with the variables of
+`xbrl_panel()`, so printed and filed accounts bind together. And
+`pdf_income_detail()` gives the income statement as far down as its notes go,
+each line replaced by the lines of its note where they add up to it, so that
+the details come to the result for the year, with a status of what passed:
+
+```{r}
+d <- pdf_income_detail(a)
+d$status                                    # per report: adds up? kept as printed?
+d$lines[d$lines$kind == "detail", ]         # sums to the result where adds_up
+```
+
 A scanned report is read by text recognition, with the package tesseract, on
 the machine. That takes time, so only its income statement and notes are read;
 `read_pdf_accounts("internt", all = TRUE)` reads all of it. A document that is

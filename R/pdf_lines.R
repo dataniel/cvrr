@@ -12,8 +12,8 @@
 # What a column is, from the words over it: a period, a budget, a variance, a
 # per cent, or a part of the whole such as a class of assets or a reserve.
 .PDF_PER_CENT <- "%|procent|percent|indeks|index"
-.PDF_VARIANCE <- paste0("afvig|varians|variance|difference|forskel|ændring|change|udvikling|",
-                        "\\+ ?/ ?-|Δ")
+.PDF_VARIANCE <- paste0("afvig|varians|variance|difference|forskel|\u00e6ndring|change|udvikling|",
+                        "\\+ ?/ ?-|\u0394")
 .PDF_BUDGET <- "budget|forecast|prognose|estimat|\\bplan\\b|forvent|expected"
 .PDF_GROUP <- "koncern|group|consolidated"
 .PDF_WHOLE <- "^\\W*(i ?alt|total|sum|ialt)\\W*$"
@@ -22,7 +22,8 @@
 .PDF_NOT_MEMBER <- paste0(
   "\\b(t\\.? ?kr|tkr|tdkk|t\\.? ?dkk|kr|dkk|eur|mio|mia|1\\.000|1 000|tusinde|",
   "koncern(en)?|moder(selskab(et)?)?|group|parent|note|realiseret|faktisk|actual|",
-  "regnskab|år|year|20[0-9]{2}(/[0-9]{2,4})?|[0-9]{1,2}[./-][0-9]{1,2}[./-]?[0-9]{0,4})\\b")
+  "regnskab|\u00e5r|year|20[0-9]{2}(/[0-9]{2,4})?|[0-9]{1,2}[./-][0-9]{1,2}[./-]?[0-9]{0,4}|",
+  "([0-9]+ ?)?(mdr|m\u00e5neder|m\u00e5neders|months?|mths|uger|weeks))\\b")
 .PDF_QUARTER <- "(?:^|\\W)(?:([1-4])\\.? ?(?:kvt|kvartal|quarter|qtr)|q([1-4]))(?:\\W|$)"
 .PDF_MONTH_NAMES <- c(jan = 1, feb = 2, mar = 3, apr = 4, maj = 5, may = 5, jun = 6, jul = 7,
                       aug = 8, sep = 9, okt = 10, oct = 10, nov = 11, dec = 12, des = 12)
@@ -49,6 +50,31 @@
 
 # The meaning of each column of a report, as columns: scenario, member, basis,
 # and the period it is for. `start` and `end` are the report's period.
+# The parent and the group each with an income statement and a balance sheet,
+# and nothing over them to say which is which. The parent owns the companies
+# it has shares in, and the group has them line by line: so the statement with
+# shares in subsidiaries, or the income from them, is the parent's.
+.PDF_SUBSIDIARIES <- paste0("kapitalandele i (tilknyttede|datter)|(investments?|shares?|income) (in|from) ",
+                            "(investments? in )?(subsidiar|group (enterprise|undertaking|compan))")
+.pdf_two_statements <- function(a, basis) {
+  st <- a$part %in% "statement" & a$statement %in% c("income", "assets", "liabilities") & basis == "parent"
+  if (!any(st)) return(basis)
+  grp <- ifelse(a$statement %in% "liabilities", "assets", a$statement)
+  for (g in split(which(st), paste(a$id[st], grp[st]))) {
+    tables <- split(g, paste(a$file[g], a$page[g]))
+    if (length(tables) < 2) next
+    # Two tables are two statements where they have lines in common.
+    labs <- lapply(tables, function(i) unique(.pdf_label_key(a$label[i])))
+    common <- length(Reduce(intersect, labs))
+    if (common < 3) next
+    sub <- vapply(tables, function(i) any(grepl(.PDF_SUBSIDIARIES, tolower(a$label[i]))), TRUE)
+    if (sum(sub) == 0 || sum(sub) == length(tables)) next
+    for (k in which(!sub)) basis[tables[[k]]] <- "consolidated"
+  }
+  # The liabilities go with the assets on their pages.
+  basis
+}
+
 .pdf_column_meaning <- function(header, year, start, end) {
   n <- length(header)
   h <- tolower(ifelse(is.na(header), "", header))
@@ -66,7 +92,7 @@
   rest <- gsub(.PDF_QUARTER, " ", rest, perl = TRUE)
   rest <- gsub(.PDF_MONTH_WORD, " ", rest)
   rest <- gsub(paste(.PDF_PER_CENT, .PDF_VARIANCE, .PDF_BUDGET, sep = "|"), " ", rest)
-  rest <- trimws(gsub("[^[:alpha:]æøå ]+", " ", rest))
+  rest <- trimws(gsub("[^[:alpha:]\u00e6\u00f8\u00e5 ]+", " ", rest))
   rest <- gsub(" +", " ", rest)
   member <- ifelse(nchar(rest) >= 3 & !grepl(.PDF_WHOLE, rest), rest, NA_character_)
   member[grepl(.PDF_WHOLE, trimws(gsub(.PDF_NOT_MEMBER, " ", h, perl = TRUE)))] <- NA
@@ -216,6 +242,7 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
   hit <- paste(tab, a$column) %in% paste(twice$tab, twice$column)
   meaning$member[hit] <- ifelse(is.na(a$header[hit]) | !nzchar(a$header[hit]),
                                 paste("column", a$column[hit]), a$header[hit])
+  meaning$basis <- .pdf_two_statements(a, meaning$basis)
   a$scenario <- meaning$scenario
   a$member <- meaning$member
   a$basis <- meaning$basis
@@ -309,7 +336,7 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
 
 #' @export
 print.cvrr_pdf_lines <- function(x, ...) {
-  head <- sprintf("%s facts  ·  %s verified  ·  %s compan%s",
+  head <- sprintf("%s facts  \u00b7  %s verified  \u00b7  %s compan%s",
                   format(nrow(x), big.mark = ","), format(sum(x$verified), big.mark = ","),
                   length(unique(x$cvr)), if (length(unique(x$cvr)) == 1) "y" else "ies")
   cat(cli::rule(left = cli::style_bold("cvrr printed accounts"), right = head), "\n", sep = "")

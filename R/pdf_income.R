@@ -199,10 +199,15 @@ read_pdf_income <- function(path, cores = 1) {
   big <- vapply(split(pages, doc), .pdf_in_thousands, NA)
   # The same statement may stand in the review as well. The fullest stands.
   # Assets and liabilities come to the same, and are two all the same.
+  # A copy has no figure the fuller one has not: group and parent may come to
+  # the same result, and are two.
   key <- vapply(found, function(s) paste(s$kind, abs(s$V[nrow(s$V), 1])), "")
   size <- vapply(found, function(s) nrow(s$V), 1L)
-  found <- found[vapply(seq_along(found), function(i)
-    i == which(key == key[i])[which.max(size[key == key[i]])], NA)]
+  figs <- lapply(found, function(s) abs(s$V[, 1][!is.na(s$V[, 1])]))
+  copy <- vapply(seq_along(found), function(i) any(vapply(seq_along(found), function(j)
+    j != i && key[j] == key[i] && (size[j] > size[i] || (size[j] == size[i] && j < i)) &&
+      all(figs[[i]] %in% figs[[j]]), NA)), NA)
+  found <- found[!copy]
 
   out <- NULL
   memo <- new.env()

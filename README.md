@@ -454,6 +454,9 @@ The rest are the parts, in the order the route runs.
 |----------|-------------|
 | `read_pdf_accounts()` | The whole route for printed and internal accounts, in one document or several: income statement, balance sheet, cash flow and equity with their notes, fixed assets, checked within each statement, between them, and against the XBRL filing; scanned reports by text recognition on the machine, the income statement and its notes, or everything with `all = TRUE`; documents partly scanned; the XBRL element of each line |
 | `write_pdf_accounts()` | The same as a workbook to read: an overview of what was found and verified, each statement set out as printed, and every figure |
+| `pdf_income_detail()` | The income statement as far down as its notes go, each line replaced by its note where the note adds up to it, so the details come to the result for the year; with a status of what passed and failed for each report |
+| `pdf_lines()` | Every fact once, tidy: scenario (actual, budget, variance), member, period, the note each line belongs to, and whether it is verified |
+| `pdf_panel()` | One row per company and year from printed accounts, with the variables of `xbrl_panel()`, so the two bind together |
 | `read_pdf_income()` | The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement |
 | `read_pdf_movements()` | The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read |
 | `read_pdf_reports()` | Whose report it is and for which period, and how many there are where several are bound together in one file |
