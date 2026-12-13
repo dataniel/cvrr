@@ -488,7 +488,8 @@ The rest are the parts, in the order the route runs.
 |----|----|
 | [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md) | The whole route for printed and internal accounts, in one document or several: income statement, balance sheet, cash flow and equity with their notes, fixed assets, checked within each statement, between them, and against the XBRL filing; scanned reports by text recognition on the machine, the income statement and its notes, or everything with `all = TRUE`; documents partly scanned; the XBRL element of each line |
 | [`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md) | The same as a workbook to read: an overview of what was found and verified, each statement set out as printed, and every figure |
-| [`pdf_income_detail()`](https://dataniel.github.io/cvrr/reference/pdf_income_detail.md) | The income statement as far down as its notes go, each line replaced by its note where the note adds up to it, so the details come to the result for the year; with a status of what passed and failed for each report |
+| [`pdf_detail()`](https://dataniel.github.io/cvrr/reference/pdf_detail.md) | The income statement or the balance sheet as far down as the notes go, each line replaced by its note where the note adds up to it, so the details come to the result for the year, or to the total of assets and of liabilities; with a status of what passed and failed for each report |
+| [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md) | How fixed assets and equity moved over the year, class by class and reserve by reserve, from start to end; checked that they add up and that the end is the line in the balance sheet |
 | [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md) | Every fact once, tidy: scenario (actual, budget, variance), member, period, the note each line belongs to, and whether it is verified |
 | [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md) | One row per company and year from printed accounts, with the variables of [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md), so the two bind together |
 | [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md) | The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement |
@@ -627,8 +628,10 @@ wrong the year they changed.
 
 - [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
   : Printed accounts, put together and checked
-- [`pdf_income_detail()`](https://dataniel.github.io/cvrr/reference/pdf_income_detail.md)
-  : The income statement in full detail, and what passed
+- [`pdf_detail()`](https://dataniel.github.io/cvrr/reference/pdf_detail.md)
+  : A statement in full detail, and what passed
+- [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md)
+  : How fixed assets and equity moved over the year, and what passed
 - [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
   : Printed accounts as tidy data: each fact once, and how sure it is
 - [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)

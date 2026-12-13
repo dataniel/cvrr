@@ -80,23 +80,30 @@ a$movements                                 # the fixed asset note
 write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 ```
 
-Three tidy sets come out of it.
+Tidy sets come out of it.
 [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
 gives every fact once, with its scenario (actual, budget, variance),
 period and whether it is verified;
 [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
 gives one row per company and year with the variables of
 [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md),
-so printed and filed accounts bind together. And
-[`pdf_income_detail()`](https://dataniel.github.io/cvrr/reference/pdf_income_detail.md)
-gives the income statement as far down as its notes go, each line
-replaced by the lines of its note where they add up to it, so that the
-details come to the result for the year, with a status of what passed:
+so printed and filed accounts bind together.
+[`pdf_detail()`](https://dataniel.github.io/cvrr/reference/pdf_detail.md)
+gives the income statement or the balance sheet as far down as the notes
+go, each line replaced by the lines of its note where they add up to it,
+so that the details come to the result for the year or to the total of
+each side, with a status of what passed;
+[`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md)
+gives how fixed assets and equity moved over the year, checked from
+start to end and against the balance sheet:
 
 ``` r
-d <- pdf_income_detail(a)
+d <- pdf_detail(a)                          # or pdf_detail(a, "balance")
 d$status                                    # per report: adds up? kept as printed?
-d$lines[d$lines$kind == "detail", ]         # statement_line, detail_1, detail_2: sums to the result
+d$lines[d$lines$kind == "detail", ]         # statement_line, detail_1, detail_2: sums to the total
+
+m <- pdf_movements(a)
+m$lines[m$lines$verified, ]                 # opening, additions, ..., closing
 ```
 
 A scanned report is read by text recognition, with the package

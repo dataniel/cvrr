@@ -105,8 +105,10 @@
 
 - [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
   : Printed accounts, put together and checked
-- [`pdf_income_detail()`](https://dataniel.github.io/cvrr/reference/pdf_income_detail.md)
-  : The income statement in full detail, and what passed
+- [`pdf_detail()`](https://dataniel.github.io/cvrr/reference/pdf_detail.md)
+  : A statement in full detail, and what passed
+- [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md)
+  : How fixed assets and equity moved over the year, and what passed
 - [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
   : Printed accounts as tidy data: each fact once, and how sure it is
 - [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)

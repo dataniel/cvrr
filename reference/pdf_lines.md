@@ -10,7 +10,7 @@ verifies it.
 ## Usage
 
 ``` r
-pdf_lines(x, scenario = c("actual", "budget", "variance"))
+pdf_lines(x, scenario = c("actual", "budget", "variance"), .places = FALSE)
 ```
 
 ## Arguments
@@ -25,6 +25,12 @@ pdf_lines(x, scenario = c("actual", "budget", "variance"))
 
   The scenarios to keep. By default all; per cent columns are no amounts
   and are left out unless asked for.
+
+- .places:
+
+  For use within the package: each place a fact stands, once in each
+  report, with what is known of the fact, so that a report can be set
+  out as it was printed.
 
 ## Value
 

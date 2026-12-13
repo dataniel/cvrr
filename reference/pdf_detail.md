@@ -1,20 +1,29 @@
-# The income statement in full detail, and what passed
+# A statement in full detail, and what passed
 
-The income statement of each report with every line replaced by the
-lines of its note, and those by the lines of theirs, as far down as they
-go, so that the details add up to the result for the year; and beside
-it, for each report, what passed and what failed.
+The income statement or the balance sheet of each report with every line
+replaced by the lines of its note, and those by the lines of theirs, as
+far down as they go, so that the details add up to the result for the
+year, or to the total of assets and of liabilities; and beside it, for
+each report, what passed and what failed.
 
 A line is replaced by its note only where the lines of the note add up
 to it. A note that tells a part of its line, or another thing, or that
 was read wrong, is left out and the line stands as printed; `status`
 names it. So the details always come to the statement's own lines, and
-these to the result, wherever the statement itself adds up.
+these to its total, wherever the statement itself adds up. A note of how
+a line moved over the year, as the cost and depreciation of fixed
+assets, is no breakdown of it: that is in
+[`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md).
 
 ## Usage
 
 ``` r
-pdf_income_detail(x, scenario = "actual", comparative = FALSE)
+pdf_detail(
+  x,
+  statement = c("income", "balance"),
+  scenario = "actual",
+  comparative = FALSE
+)
 ```
 
 ## Arguments
@@ -24,6 +33,11 @@ pdf_income_detail(x, scenario = "actual", comparative = FALSE)
   What
   [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
   returned.
+
+- statement:
+
+  `"income"` (default) or `"balance"`: assets and liabilities, each to
+  its total, and the two equal.
 
 - scenario:
 
@@ -49,26 +63,30 @@ A list of two tibbles:
   figures, as a draft and the final report? Which is the last cannot be
   told from them; a warning names them), `verified` and `failed` as in
   [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md),
-  `income` (does the statement add up?), `notes` (do the notes come to
+  `printed` (does the statement add up as printed: `"adds up"`,
+  `"does not add up"`, `"not found"`...), `notes` (do the notes come to
   their lines: `"add up"`, `"do not add up"` or `"none"`), `details`
-  (the rows in `lines` but the result), `expanded` (statement lines
+  (the rows in `lines` but the totals), `expanded` (statement lines
   replaced by their notes), `kept` (statement lines with a note that
-  does not come to them, and so kept as printed, by name), `result`,
-  `adds_up` (do the details come to the result? `FALSE` where no income
-  statement was read), `difference`, `unverified` (details that are not
-  verified), and `file` (the report set out).
+  does not come to them, and so kept as printed, by name), `total` (the
+  result for the year, or the total of assets), `adds_up` (do the
+  details come to the total, and for the balance sheet are assets and
+  liabilities equal? `FALSE` where the statement was not read),
+  `difference` (the largest by which they do not), `unverified` (details
+  that are not verified), and `file` (the report set out).
 
 - `lines`:
 
-  one row per figure: the key and `basis`, `scenario`, `kind`
-  (`"detail"`, or `"result"` for the result for the year), `depth` (0 a
-  line of the statement, 1 of its note, 2 of a note to that),
-  `statement_line` (the line of the statement it is part of), `detail_1`
-  (the line of its note), `detail_2` (of the note to that), and so on as
-  deep as any goes, `NA` below the depth of a figure; then `label` (its
-  own line), `element`, `value`, `verified`, `confirmed`, `note`, `page`
-  and `file`. The details add up to the result where `adds_up` is
-  `TRUE`.
+  one row per figure: the key and `basis`, `scenario`, `statement`
+  (`"income"`, `"assets"` or `"liabilities"`), `kind` (`"detail"`, or
+  `"total"` for the result for the year or the total of a side of the
+  balance sheet), `depth` (0 a line of the statement, 1 of its note, 2
+  of a note to that), `statement_line` (the line of the statement it is
+  part of), `detail_1` (the line of its note), `detail_2` (of the note
+  to that), and so on as deep as any goes, `NA` below the depth of a
+  figure; then `label` (its own line), `element`, `value`, `verified`,
+  `confirmed`, `note`, `page` and `file`. The details of a statement add
+  up to its total where `adds_up` is `TRUE`.
 
 ## Why it exists
 
@@ -81,6 +99,8 @@ another company's without knowing how either report was set out.
 
 ## See also
 
+[`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md)
+for how fixed assets and equity moved over the year,
 [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
 for every fact,
 [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
@@ -93,7 +113,7 @@ for what is read.
 ``` r
 if (FALSE) { # \dontrun{
 a <- read_pdf_accounts("internt")
-d <- pdf_income_detail(a)
+d <- pdf_detail(a)
 d$status
 
 # The details of the reports that add up, and the result
@@ -101,7 +121,8 @@ ok <- d$status[d$status$adds_up, c("cvr", "name", "period_end")]
 x <- merge(d$lines, ok)
 x[c("name", "period_end", "statement_line", "detail_1", "detail_2", "value")]
 
-# They come to the result
-tapply(x$value[x$kind == "detail"], x$name[x$kind == "detail"], sum)
+# The balance sheet the same way
+b <- pdf_detail(a, "balance")
+b$lines[b$lines$statement == "assets", ]
 } # }
 ```
