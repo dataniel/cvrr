@@ -188,7 +188,11 @@ up to four other ways: closer, as one column, in black and white, and as the
 page lays itself out. The reading where most adds up is kept, so a poor scan
 takes longer. A minus that recognition lost is put back where a sum shows it
 and so is a digit read as one that looks like it (see <code>corrected</code> in
-<code><a href="read_pdf_income.html">read_pdf_income()</a></code>).</p>
+<code><a href="read_pdf_income.html">read_pdf_income()</a></code>). A dash that stands for nothing may be read as "-9" or
+"-1": where a column worked out from others shows it (see the check
+<strong>columns agree</strong>), a single digit among amounts is taken for one, and
+where a line across holds with one figure read as it may have been, and
+that figure alone, that is put right too.</p>
 <p>Internal accounts are often put together of both: pages printed from a
 program, and pages scanned or pasted in as a picture. Each page is taken as
 it is. A page whose words are only a heading, a stamp or a signature over a
@@ -220,7 +224,15 @@ has may be named all the same; where a name is several elements there, as
 "Anden gæld" is short and long term debt, the total the line is under tells
 which, and the newest element is taken. The notes are not asked of the
 taxonomy: there its names were wrong as often as right. <code>element</code> is <code>NA</code>
-where neither knows. Held against public reports it learned nothing from,
+where neither knows.</p>
+<p>A name does not say whether a debt or a receivable is long or short term:
+"Gæld til pengeinstitutter" is printed under both. The total a line is
+under does, as "Langfristede gældsforpligtelser" or "Omsætningsaktiver",
+and so does a line's own name; a note is the term of the line it explains.
+The total is the one the line is added into, traced by the amounts, and not
+the first after it: long term debt of one line with no total of its own is
+no part of the short term debt below it.
+Held against public reports it learned nothing from,
 it names nine lines of ten in the statements and six of ten in the notes,
 and names them right 19 times of 20 in the statements and 9 of 10 in the
 notes. A name is not a definition: hold <code>element</code> against the line where it
@@ -251,6 +263,17 @@ statement says: a total in it, "i alt", at the end of the year, or with no
 name under a rule, is the sum of the lines above it, and what an asset is
 worth is its cost less its depreciation, with its write-ups. <code>detail</code> names
 the note and the total that is not.</p></li>
+<li><p><strong>columns agree</strong>: a column worked out from the others is what they give.
+Internal accounts set the budget beside the year and the variance beside
+both, or the months or quarters beside the year: the variance is the one
+less the other, either way round, a per cent column is the variance over
+the one or the one over the other, and a total is the columns next to it.
+Such columns are found by their figures, in the statements and the notes,
+where three lines of four or more hold; no header has to say what they
+are. <code>detail</code> says what was found, or the lines where it does not hold.
+<code>NA</code> where no column follows from others, as in most published reports.
+A column worked out from others is <code>reconciled</code> where it holds on every
+line and they are reconciled, as a per cent column is that is never added.</p></li>
 </ul><p>Between them:</p><ul><li><p><strong>cash as in the balance sheet</strong>: the cash at the end of the cash flow is a
 line of the assets.</p></li>
 <li><p><strong>equity as in the balance sheet</strong>: the statement of changes in equity ends

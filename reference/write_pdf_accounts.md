@@ -44,6 +44,10 @@ The sheets:
 - **Checks**: every check of every report, with what was found where one
   says no.
 
+- **Panel**: one row per company and year, as
+  [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md),
+  the named figures beside each other.
+
 - **Income statement**, **Balance sheet**, **Cash flow** and **Equity**:
   one block per report, with the lines down and the columns as printed.
   Sums are in bold, and a block that does not add up has a red heading.
@@ -56,6 +60,11 @@ The sheets:
 
 - **Fixed assets**: the fixed asset note, as
   [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md).
+
+- **Data**: each fact once, as
+  [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md),
+  with a filter on every column; a verified figure is green, one that
+  the next year's report gives otherwise yellow.
 
 - **All figures**: `accounts` as it is, with a filter on every column.
 

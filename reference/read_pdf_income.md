@@ -66,10 +66,11 @@ A page that was a picture may have lost a minus in recognition. There,
 and only there, a figure is given the other sign where that makes a sum
 right to the krone and the sum is either called a total or right as
 printed in another column. So too where one digit, read as one that
-looks like it (3 for 8, 1 for 7), is the only one that makes a column
-add up. `corrected` marks those figures; their `value` is not as
-recognised. In a report that has its text, a sign is never changed this
-way: a wrong one is the report's own.
+looks like it (3 for 8, 1 for 7), or a single digit read for the dash
+that stands for nothing, is the only one that makes a column add up.
+`corrected` marks those figures; their `value` is not as recognised. In
+a report that has its text, a sign is never changed this way: a wrong
+one is the report's own.
 
 ## How far to trust it
 

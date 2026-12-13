@@ -73,6 +73,8 @@ up, yellow where this year adds up and an earlier column does not, red
 where it was found and does not add up, and grey where it was not found or not read.</p></li>
 <li><p><strong>Checks</strong>: every check of every report, with what was found where one
 says no.</p></li>
+<li><p><strong>Panel</strong>: one row per company and year, as <code><a href="pdf_panel.html">pdf_panel()</a></code>, the named
+figures beside each other.</p></li>
 <li><p><strong>Income statement</strong>, <strong>Balance sheet</strong>, <strong>Cash flow</strong> and <strong>Equity</strong>: one
 block per report, with the lines down and the columns as printed. Sums are
 in bold, and a block that does not add up has a red heading. The heading
@@ -81,6 +83,9 @@ turned because recognition lost it (<code>corrected</code>) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.</p></li>
 <li><p><strong>Notes</strong>: the notes to all of them, with the line each explains.</p></li>
 <li><p><strong>Fixed assets</strong>: the fixed asset note, as <code><a href="read_pdf_movements.html">read_pdf_movements()</a></code>.</p></li>
+<li><p><strong>Data</strong>: each fact once, as <code><a href="pdf_lines.html">pdf_lines()</a></code>, with a filter on every
+column; a verified figure is green, one that the next year's report gives
+otherwise yellow.</p></li>
 <li><p><strong>All figures</strong>: <code>accounts</code> as it is, with a filter on every column.</p></li>
 </ul></div>
     <div class="section level2">

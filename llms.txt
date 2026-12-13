@@ -624,6 +624,10 @@ wrong the year they changed.
 
 - [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
   : Printed accounts, put together and checked
+- [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
+  : Printed accounts as tidy data: each fact once, and how sure it is
+- [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
+  : Printed accounts as a panel: one row per company and year
 - [`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
   : Printed accounts as a workbook to read
 - [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)

@@ -156,6 +156,11 @@ a poor scan takes longer. A minus that recognition lost is put back
 where a sum shows it and so is a digit read as one that looks like it
 (see `corrected` in
 [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)).
+A dash that stands for nothing may be read as "-9" or "-1": where a
+column worked out from others shows it (see the check **columns
+agree**), a single digit among amounts is taken for one, and where a
+line across holds with one figure read as it may have been, and that
+figure alone, that is put right too.
 
 Internal accounts are often put together of both: pages printed from a
 program, and pages scanned or pasted in as a picture. Each page is taken
@@ -190,11 +195,20 @@ where a name is several elements there, as "Anden gæld" is short and
 long term debt, the total the line is under tells which, and the newest
 element is taken. The notes are not asked of the taxonomy: there its
 names were wrong as often as right. `element` is `NA` where neither
-knows. Held against public reports it learned nothing from, it names
-nine lines of ten in the statements and six of ten in the notes, and
-names them right 19 times of 20 in the statements and 9 of 10 in the
-notes. A name is not a definition: hold `element` against the line where
-it matters.
+knows.
+
+A name does not say whether a debt or a receivable is long or short
+term: "Gæld til pengeinstitutter" is printed under both. The total a
+line is under does, as "Langfristede gældsforpligtelser" or
+"Omsætningsaktiver", and so does a line's own name; a note is the term
+of the line it explains. The total is the one the line is added into,
+traced by the amounts, and not the first after it: long term debt of one
+line with no total of its own is no part of the short term debt below
+it. Held against public reports it learned nothing from, it names nine
+lines of ten in the statements and six of ten in the notes, and names
+them right 19 times of 20 in the statements and 9 of 10 in the notes. A
+name is not a definition: hold `element` against the line where it
+matters.
 
 ## The checks
 
@@ -230,6 +244,19 @@ not add up, the check says yes all the same and `detail` says which.
   with no name under a rule, is the sum of the lines above it, and what
   an asset is worth is its cost less its depreciation, with its
   write-ups. `detail` names the note and the total that is not.
+
+- **columns agree**: a column worked out from the others is what they
+  give. Internal accounts set the budget beside the year and the
+  variance beside both, or the months or quarters beside the year: the
+  variance is the one less the other, either way round, a per cent
+  column is the variance over the one or the one over the other, and a
+  total is the columns next to it. Such columns are found by their
+  figures, in the statements and the notes, where three lines of four or
+  more hold; no header has to say what they are. `detail` says what was
+  found, or the lines where it does not hold. `NA` where no column
+  follows from others, as in most published reports. A column worked out
+  from others is `reconciled` where it holds on every line and they are
+  reconciled, as a per cent column is that is never added.
 
 Between them:
 
