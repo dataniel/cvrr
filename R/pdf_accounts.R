@@ -358,8 +358,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   st <- a[a$part == "statement", ]
   ref <- unique(st[!is.na(st$note), c("label", "note")])
   if (nrow(ref)) {
-    tied <- ref$label %in% n$explains[n$reconciled & n$level == 1L]
-    read <- ref$label %in% n$explains
+    tied <- ref$label %in% .pdf_explained(n$explains[n$reconciled & n$level == 1L])
+    read <- ref$label %in% .pdf_explained(n$explains)
     if (any(read)) ok["notes add up"] <- all(tied[read])
     say <- function(i, what) if (any(i))
       paste0(what, paste0(ref$label[i], " (note ", ref$note[i], ")", collapse = "; "))
@@ -369,7 +369,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   gross <- which(grepl("^\\W*(brutto(fortjeneste|resultat|avance)|gross (profit|result|margin|loss))", tolower(s1$label)))[1]
   if (!is.na(gross)) {
     g <- s1[gross, ]
-    ok["gross profit is specified"] <- g$role == "sum" || g$label %in% n$explains[n$reconciled]
+    ok["gross profit is specified"] <- g$role == "sum" || g$label %in% .pdf_explained(n$explains[n$reconciled])
     if (!ok["gross profit is specified"]) detail["gross profit is specified"] <- "the report begins with it and has no note to it"
   }
   if (nrow(move)) {
@@ -450,3 +450,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   now <- f[!is.na(f$value) & (is.na(f$enddate) | as.Date(f$enddate) == r$period_end), ]
   list(now = if (nrow(now)) now, start = unique(stats::na.omit(as.Date(f$period_start))))
 }
+
+# The lines notes explain: one note may name several, with "; " between.
+.pdf_explained <- function(x) {
+  x <- as.character(x)
+  unique(unlist(strsplit(x[!is.na(x)], "; ", fixed = TRUE)))
+}
+

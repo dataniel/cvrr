@@ -400,3 +400,53 @@ test_that("a group of one line is a sum of it also where one year has nothing", 
   expect_equal(r$sum, c(FALSE, FALSE, TRUE, FALSE, TRUE))
   expect_setequal(r$parts[[5]][, 1], c(1, 3, 4))
 })
+
+# A note with a column for each class explains several lines, or their total.
+classes <- list(
+  c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+  c("5. Grunde og bygninger", "1.200.000", "1.300.000"),
+  c("5. Driftsmateriel", "300.000", "350.000"),
+  c("Materielle anlægsaktiver i alt", "1.500.000", "1.650.000"),
+  c("Likvide beholdninger", "500.000", "50.000"),
+  c("Omsætningsaktiver i alt", "500.000", "50.000"),
+  c("Aktiver i alt", "2.000.000", "1.700.000"))
+debt <- list(
+  c("Balance 31. december"), c("Passiver", "2023", "2022"),
+  c("Virksomhedskapital", "500.000", "500.000"),
+  c("Overført resultat", "800.000", "400.000"),
+  c("Egenkapital i alt", "1.300.000", "900.000"),
+  c("7. Langfristet gæld", "600.000", "700.000"),
+  c("7. Kortfristet del af langfristet gæld", "100.000", "100.000"),
+  c("Gældsforpligtelser i alt", "700.000", "800.000"),
+  c("Passiver i alt", "2.000.000", "1.700.000"))
+by_class <- list(
+  c("Noter"),
+  c("5. Materielle anlægsaktiver"),
+  c("", "Bygninger", "Driftsmateriel"),
+  c("Kostpris ultimo", "2.000.000", "600.000"),
+  c("Afskrivninger ultimo", "-800.000", "-300.000"),
+  c("Regnskabsmæssig værdi 31. december", "1.200.000", "300.000"),
+  c("7. Langfristet gæld"),
+  c("", "Gæld i alt", "Afdrag næste år"),
+  c("Realkreditinstitut", "700.000", "100.000"))
+
+test_that("a note to several lines is kept once and names them all", {
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, classes, debt, by_class)))
+  n <- a$accounts[a$accounts$part == "note", ]
+  expect_true(all(n$reconciled[n$note %in% c("5", "7")]))
+  expect_equal(unique(n$explains[n$note == "5"]), "Grunde og bygninger; Driftsmateriel")
+  # The debt less what falls due within the year is the long-term part.
+  expect_setequal(strsplit(unique(n$explains[n$note == "7"]), "; ")[[1]],
+                  c("Langfristet gæld", "Kortfristet del af langfristet gæld"))
+  expect_true(a$checks$ok[a$checks$check == "notes add up"])
+  # Each figure of the note once.
+  expect_equal(sum(n$note == "5" & n$label == "Kostpris ultimo"), 2)
+
+  # The total of the classes, where there is no column for it.
+  one <- classes[-4]
+  one[[3]] <- c("5. Materielle anlægsaktiver", "1.500.000", "1.650.000")
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, one, debt, by_class)))
+  n <- a$accounts[a$accounts$part == "note" & a$accounts$note == "5", ]
+  expect_true(all(n$reconciled))
+  expect_equal(unique(n$explains), "Materielle anlægsaktiver")
+})

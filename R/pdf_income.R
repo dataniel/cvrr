@@ -53,7 +53,8 @@
 #'   `period_end` and `report` as [read_pdf_reports()] finds them, `part` (`"statement"` or `"note"`), `level` (0 for the
 #'   statement, 1 for a note to it, 2 for a note to a line of that note), `note` (its number,
 #'   for a line of the statement the one it refers to), `heading` (of the note),
-#'   `explains` (the line the note belongs to), `line`
+#'   `explains` (the line the note belongs to; a note to several, such as fixed
+#'   assets with a column for each class, names them all with `"; "` between), `line`
 #'   (numbered down the statement or the note), `label`, `role` (`"line"` or
 #'   `"sum"`), `column` (from the left), `header` (the words over the column,
 #'   such as the year, budget, or group), `year` (the one in the header, `NA`
@@ -200,6 +201,23 @@ read_pdf_income <- function(path, cores = 1) {
     out <- rbind(out, .pdf_all_notes(s, unit, L, big, memo))
   }
   id <- paste(out$part, out$note, out$page, out$line, out$column, out$label, out$value)
+  # One note may explain several lines: fixed assets with a column for each
+  # class, debt with a column for what falls due within the year. It is kept
+  # once and names them all.
+  note <- out$part == "note"
+  if (any(note)) {
+    # It names the lines it adds up to, where there are any: one that does not
+    # is not explained by it.
+    k <- which(note)
+    ex <- tapply(k, id[k], function(j) {
+      e <- out$explains[j]
+      if (any(out$reconciled[j])) e <- e[out$reconciled[j]]
+      paste(unique(e[!is.na(e)]), collapse = "; ")
+    })
+    ok <- tapply(out$reconciled[note], id[note], any)
+    out$explains[note] <- ifelse(nzchar(ex[id[note]]), ex[id[note]], NA)
+    out$reconciled[note] <- ok[id[note]]
+  }
   out <- out[!duplicated(id), , drop = FALSE]
   rownames(out) <- NULL
   out
@@ -596,12 +614,14 @@ read_pdf_income <- function(path, cores = 1) {
 }
 
 # The words over the columns, and the years.
-.pdf_over <- function(L, first, at) {
+# A note with a heading has its words over the columns under it.
+.pdf_over <- function(L, first, at, top = NULL) {
   w <- L$w[L$w$line < L$line[first], , drop = FALSE]
   if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
   before <- L$line[seq_len(first - 1L)]
   stop <- which(L$has[seq_len(first - 1L)] & !grepl("^$", L$words[seq_len(first - 1L)]))
   low <- if (length(stop)) L$line[max(stop)] else -Inf
+  if (!is.null(top) && top >= 1) low <- max(low, L$line[top])
   w <- w[w$line > max(low, L$line[first] - 9) & w$line %in% before, , drop = FALSE]
   if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
   prose <- vapply(split(w, w$line), function(z)
@@ -650,7 +670,7 @@ read_pdf_income <- function(path, cores = 1) {
 }
 
 .pdf_units <- function(s, in_thousands, like = NULL) {
-  o <- .pdf_over(s$L, s$rows[1], s$at)
+  o <- .pdf_over(s$L, s$rows[1], s$at, s$top)
   each <- tolower(ifelse(is.na(o$header), "", o$header))
   big <- grepl(.PDF_THOUSANDS, each, perl = TRUE) | grepl("\\bt\\.? ?(dkk|kr)", each)
   plain <- !big & grepl("\\b(kr|dkk)\\b", each)
@@ -845,6 +865,7 @@ read_pdf_income <- function(path, cores = 1) {
   # table of the note is added up by itself.
   r <- .pdf_reduce(V, ifelse(nzchar(label), label, "i alt"))
   b <- list(V = V, label = label, sum = r$sum, at = m$at, page = z$L$page[i], rows = i, L = z$L,
+            top = if (!is.null(z$heading)) z$rows[1] - 1L,
             refs = m$note[some])
   b$unit <- .pdf_units(b, in_thousands, like)
   hit <- .pdf_same(V, b$unit$unit, s$V[j, ], unit$unit)
@@ -864,6 +885,18 @@ read_pdf_income <- function(path, cores = 1) {
       a[is.na(a)] <- 0
       room <- if (any(b$unit$unit == 1000) || unit$unit[1] == 1000) 1000 else 1
       hit <- hit | (ending & apply(abs(abs(a) - abs(want)) <= room, 1, any))
+      # Columns for classes, and not years: the line may be all of them where
+      # there is no column for the total, or the debt less what falls due
+      # within the year.
+      years <- unique(stats::na.omit(.pdf_year(b$unit$header)))
+      if (!any(hit & ending) && ncol(a) > 1 && length(years) <= 1) {
+        whole <- abs(abs(rowSums(a)) - abs(want)) <= room * ncol(a)
+        pair <- apply(a, 1, function(x) {
+          d <- outer(x, x, "-")
+          any(abs(abs(d[upper.tri(d)]) - abs(want)) <= room & x[row(d)[upper.tri(d)]] != 0 & x[col(d)[upper.tri(d)]] != 0)
+        })
+        hit <- hit | (ending & (whole | pair))
+      }
     }
   }
   b$ok <- any(hit & (r$sum | cumsum(!r$sum) <= 1 | ending |
