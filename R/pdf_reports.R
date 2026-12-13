@@ -225,7 +225,8 @@ read_pdf_reports <- function(path, cores = 1) {
   L <- lapply(seq_along(pages), function(p) .pdf_rows(pages[[p]], p))
   size <- vapply(L, function(l) {
     s <- if (!is.null(l)) .pdf_statement(l)
-    if (is.null(s)) 0L else if (s$ok) nrow(s$V) else 1L
+    # One that adds up in a column alone says too little to begin a report.
+    if (is.null(s)) 0L else if (s$ok) nrow(s$V) else if (any(s$cols)) 0L else 1L
   }, 1L)
   has <- which(size > 0)
   full <- size[has] >= 5

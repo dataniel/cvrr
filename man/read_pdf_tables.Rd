@@ -34,9 +34,11 @@ The figures come without element names, so a line is known by its words. For
 the fixed asset note \code{\link[=read_pdf_movements]{read_pdf_movements()}} does the reading for you, and
 checks it.
 
-A scanned report is a picture and has no words in it. Such a file is named
-in a warning and gives no rows. Text recognition is not attempted: a digit
-read wrong looks like any other digit.
+A scanned report is a picture and has no words in it. With the package
+tesseract its pages are recognised on this machine, as described under
+scanned reports in \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}; without it, such a file is named in
+a warning and gives no rows. A digit read wrong looks like any other digit,
+so a table read this way is to be checked by its sums before it is trusted.
 }
 \examples{
 \dontrun{

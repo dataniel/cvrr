@@ -113,7 +113,10 @@ test_that("a figure that breaks a sum is told of, wherever it stands", {
     wrong[[k]][2] <- sub("([0-9])0\\.000$", "\\17.000", wrong[[k]][2])
     if (identical(wrong, statement)) wrong[[k]][2] <- "-48.000"
     expect_warning(p <- read_pdf_income(report(front(), wrong, notes)), "does not add up")
-    expect_false(any(p$reconciled[p$part == "statement"]))
+    # This year's column is wrong; last year's adds up by itself.
+    s <- p[p$part == "statement", ]
+    expect_false(any(s$reconciled[s$column == 1]))
+    expect_true(all(s$reconciled[s$column == 2]))
   }
 })
 

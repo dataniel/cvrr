@@ -5,20 +5,23 @@
 # afterwards: a document with no income statement of its own is the notes to
 # one that has.
 
-# Read the parts asked for out of every file: "income", "movements", "tables".
-.pdf_read <- function(path, parts = character(), cores = 1, call = parent.frame()) {
+# Read the parts asked for out of every file: "income", "statements" (all of
+# them, the income statement among them), "movements", "tables".
+.pdf_read <- function(path, parts = character(), cores = 1, ocr = TRUE, call = parent.frame()) {
   force(call)
   cores <- .check_cores(cores, call)
   files <- .pdf_files(path, call)
   got <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_read_file,
-                       parts = parts, label = "Reading PDFs", cores = cores)
+                       parts = parts, ocr = ocr, label = "Reading PDFs", cores = cores)
   state <- vapply(got, `[[`, "", "state")
   if (any(state == "bad"))
     cli::cli_warn("{sum(state == 'bad')} file{?s} could not be read as PDF: {.file {basename(files[state == 'bad'])}}.")
   if (any(state == "scan"))
     cli::cli_warn(c(
       "{sum(state == 'scan')} file{?s} {?is/are} scanned and {?has/have} no text to read: {.file {basename(files[state == 'scan'])}}.",
-      "i" = "The figures are a picture. They are left out."))
+      "i" = if (ocr && !.pdf_can_ocr())
+        "Install the package {.pkg tesseract} to read them; nothing leaves the machine."
+      else "The figures are a picture that could not be read. They are left out."))
   got <- got[state == "ok"]
   stack <- function(k) do.call(rbind, lapply(got, `[[`, k))
   reports <- stack("reports")
@@ -29,12 +32,12 @@
   out$reports$holds[is.na(out$reports$holds)] <- "no statement"
 
   # Accounts in several documents are read again, as one.
-  if ("income" %in% parts) {
+  if (length(.pdf_kinds(parts))) {
     more <- unique(out$reports$id[out$reports$holds %in% "notes"])
     if (length(more)) {
       again <- .run_portions(
         rep(1L, length(more)), function(i) out$reports[out$reports$id == more[i], ],
-        .pdf_read_bundle, label = "Putting documents together", cores = cores)
+        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, label = "Putting documents together", cores = cores)
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
       gone <- paste(out$income$file, out$income$report) %in% paste(main$file, main$report)
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
@@ -71,12 +74,35 @@
 }
 
 # The words of each page with their places.
-.pdf_words <- function(f) .pdf_points(lapply(suppressMessages(pdftools::pdf_data(f)), as.data.frame))
+# NULL where the file is no PDF that can be read. Only that: a mistake further
+# on is to be seen, and not taken for a damaged file.
+#
+# A page with next to no words is a picture of one. With `ocr` and the package
+# tesseract it is recognised; attribute "ocr" says which pages were.
+.pdf_words <- function(f, ocr = FALSE) {
+  raw <- tryCatch(suppressMessages(pdftools::pdf_data(f)), error = function(e) NULL)
+  if (is.null(raw)) return(NULL)
+  raw <- lapply(raw, as.data.frame)
+  n <- vapply(raw, nrow, 1L)
+  # Where most pages have next to no words, they are all pictures, some with a
+  # stamp or a number added. Elsewhere a page of few words is a front page, and
+  # only one of none may be a page scanned in.
+  pic <- if (sum(n < 20) > length(n) / 2) which(n < 20) else which(n == 0)
+  if (ocr && length(pic) && .pdf_can_ocr()) {
+    raw[pic] <- .pdf_ocr_pages(f, pic)
+    raw <- .pdf_ocr_again(f, raw, pic)
+  } else pic <- integer()
+  out <- .pdf_points(raw)
+  for (k in pic) attr(out[[k]], "ocr") <- TRUE
+  attr(out, "ocr") <- pic
+  out
+}
 
 # All that is asked of one file. Runs in another process, so it takes only
 # what it is handed, and hands back no more than is needed.
-.pdf_read_file <- function(f, parts) {
-  pages <- tryCatch(.pdf_words(f), error = function(e) NULL)
+.pdf_read_file <- function(f, parts, ocr = FALSE) {
+  pages <- .pdf_words(f, ocr)
+  pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
   if (sum(vapply(pages, nrow, 1L)) < 20 * length(pages)) return(list(state = "scan"))
   s <- .pdf_sets(pages, f)
@@ -87,20 +113,28 @@
   s$owns <- NA
   says <- NULL
   out <- list(state = "ok")
+  kinds <- .pdf_kinds(parts)
+  read <- length(kinds) > 0
   for (k in seq_len(nrow(s))) {
     mine <- pages[s$first_page[k]:s$last_page[k]]
     place <- function(r) {
       if (is.null(r)) return(NULL)
       r$page <- r$page + s$first_page[k] - 1L
+      # A figure read off a picture says so.
+      r$ocr <- r$page %in% pic
       cbind(report = rep(s$report[k], nrow(r)), r, file = f, row.names = NULL)
     }
     L <- .pdf_all_rows(mine)
-    found <- .pdf_find_statements(L)
-    n <- if (length(found)) max(vapply(found, function(x) nrow(x$V), 1L)) else 0L
+    # Which document is the accounts is told by its statements, also where
+    # they are not asked for.
+    found <- .pdf_find_statements(L, if (read) kinds else "income")
+    # The income statement says best how full the accounts are.
+    inc <- found[vapply(found, function(x) x$kind == "income", NA)]
+    n <- if (length(inc)) max(vapply(inc, function(x) nrow(x$V), 1L)) else if (length(found)) 1L else 0L
     s$holds[k] <- if (n > 0) "statement" else NA
     s$lines[k] <- n
     says <- rbind(says, .pdf_says(mine, f))
-    if ("income" %in% parts) out$income <- rbind(out$income, place(.pdf_income(mine, L = L, found = found)))
+    if (read) out$income <- rbind(out$income, place(.pdf_income(mine, L = L, kinds = kinds, found = found)))
     if ("movements" %in% parts) {
       out$movements <- rbind(out$movements, place(.pdf_notes(mine)))
       s$owns[k] <- .pdf_fixed_assets(mine)
@@ -112,6 +146,7 @@
         if (is.null(cells)) NULL else cbind(page = p, cells)
       }))))
   }
+  s$ocr <- vapply(seq_len(nrow(s)), function(k) sum(pic >= s$first_page[k] & pic <= s$last_page[k]), 1L)
   out$reports <- cbind(s, says)
   out
 }
@@ -213,19 +248,28 @@
 .pdf_no_reports <- function() {
   r <- .pdf_sets(list(), "x")[0, ]
   cbind(r, file = character(), many = logical(), holds = character(), lines = integer(),
-        owns = logical(), id = integer())
+        owns = logical(), ocr = integer(), id = integer())
 }
 
 # Accounts in several documents: the one with the statement, and the pages of
 # the others after it.
-.pdf_read_bundle <- function(r) {
+.pdf_read_bundle <- function(r, kinds = "income", ocr = FALSE) {
   r <- r[order(!r$holds %in% "statement"), ]
-  each <- lapply(seq_len(nrow(r)), function(k) .pdf_words(r$file[k])[r$first_page[k]:r$last_page[k]])
+  # Only a document that had pictures in it is recognised again.
+  words <- lapply(seq_len(nrow(r)), function(k) .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0)))
+  pic <- lapply(words, attr, "ocr")
+  each <- lapply(seq_len(nrow(r)), function(k) words[[k]][r$first_page[k]:r$last_page[k]])
   doc <- rep(seq_along(each), lengths(each))
   page <- unlist(lapply(seq_along(each), function(k) seq_along(each[[k]]) + r$first_page[k] - 1L))
-  x <- .pdf_income(do.call(c, each), doc)
+  x <- .pdf_income(do.call(c, each), doc, kinds = kinds)
   if (is.null(x)) return(NULL)
   at <- x$page
   x$page <- page[at]
+  x$ocr <- vapply(seq_along(at), function(i) x$page[i] %in% pic[[doc[at[i]]]], NA)
   cbind(report = r$report[doc[at]], x, file = r$file[doc[at]], row.names = NULL)
+}
+
+# The statements a call asks for.
+.pdf_kinds <- function(parts) {
+  if ("statements" %in% parts) .PDF_ALL_KINDS else if ("income" %in% parts) "income" else character()
 }

@@ -218,3 +218,177 @@ test_that("several processes give the same", {
   expect_error(read_pdf_income(dir, cores = 0), "cores")
 })
 
+
+# The balance sheet on two pages, with a group of one line and a note to a line,
+# and a cash flow that ends in the cash of the balance sheet.
+assets <- list(
+  c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+  c("Driftsmateriel", "800.000", "900.000"),
+  c("4. Materielle anl\u00e6gsaktiver", "800.000", "900.000"),
+  c("Anl\u00e6gsaktiver i alt", "800.000", "900.000"),
+  c("R\u00e5varer", "300.000", "250.000"),
+  c("Varebeholdninger", "300.000", "250.000"),
+  c("Tilgodehavender fra salg", "400.000", "350.000"),
+  c("Likvide beholdninger", "500.000", "200.000"),
+  c("Oms\u00e6tningsaktiver i alt", "1.200.000", "800.000"),
+  c("Aktiver i alt", "2.000.000", "1.700.000"))
+liabilities <- list(
+  c("Balance 31. december"), c("Passiver", "2023", "2022"),
+  c("Virksomhedskapital", "500.000", "500.000"),
+  c("Overf\u00f8rt resultat", "900.000", "400.000"),
+  c("Egenkapital i alt", "1.400.000", "900.000"),
+  c("Bankg\u00e6ld", "200.000", "400.000"),
+  c("Leverand\u00f8rer", "400.000", "400.000"),
+  c("G\u00e6ldsforpligtelser i alt", "600.000", "800.000"),
+  c("Passiver i alt", "2.000.000", "1.700.000"))
+cashflow <- list(
+  c("Pengestr\u00f8msopg\u00f8relse"), c("", "2023", "2022"),
+  c("\u00c5rets resultat", "500.000", "300.000"),
+  c("Afskrivninger", "200.000", "200.000"),
+  c("\u00c6ndring i driftskapital", "-100.000", "-150.000"),
+  c("Pengestr\u00f8mme fra driftsaktivitet", "600.000", "350.000"),
+  c("K\u00f8b af driftsmateriel", "-100.000", "-50.000"),
+  c("Pengestr\u00f8mme fra investeringsaktivitet", "-100.000", "-50.000"),
+  c("Afdrag p\u00e5 bankg\u00e6ld", "-200.000", "-200.000"),
+  c("Pengestr\u00f8mme fra finansieringsaktivitet", "-200.000", "-200.000"),
+  c("\u00c6ndring i likvider", "300.000", "100.000"),
+  c("Likvider primo", "200.000", "100.000"),
+  c("Likvider ultimo", "500.000", "200.000"))
+fixed <- list(
+  c("Noter"), c("", "2023", "2022"),
+  c("4. Materielle anl\u00e6gsaktiver"),
+  c("Kostpris primo", "1.500.000", "1.450.000"),
+  c("Tilgang", "100.000", "50.000"),
+  c("Kostpris ultimo", "1.600.000", "1.500.000"),
+  c("Afskrivninger primo", "-600.000", "-400.000"),
+  c("\u00c5rets afskrivninger", "-200.000", "-200.000"),
+  c("Afskrivninger ultimo", "-800.000", "-600.000"),
+  c("Regnskabsm\u00e6ssig v\u00e6rdi 31. december", "800.000", "900.000"))
+
+test_that("the balance sheet and the cash flow are read and held together", {
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, assets, liabilities, cashflow, specs, more, fixed)))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
+  expect_setequal(unique(s$statement), c("income", "assets", "liabilities", "cash flow"))
+  expect_true(all(s$reconciled))
+  # A group of one line is a sum of it.
+  expect_equal(s$role[s$label == "Varebeholdninger"], "sum")
+  expect_equal(s$value[s$statement == "assets" & s$label == "Aktiver i alt"], 2000000)
+  expect_equal(s$value[s$statement == "cash flow" & s$label == "Likvider ultimo"], 500000)
+  expect_equal(unique(s$year[s$statement == "liabilities"]), 2023L)
+
+  # The note to a line of the balance sheet ends in its amount.
+  n <- a$accounts[a$accounts$part == "note" & a$accounts$statement == "assets" & a$accounts$column == 1, ]
+  expect_true(all(n$reconciled))
+  expect_true("Kostpris ultimo" %in% n$label)
+
+  ok <- stats::setNames(a$checks$ok, a$checks$check)
+  for (k in c("balance sheet adds up", "assets equal liabilities", "cash flow adds up",
+              "cash as in the balance sheet", "result carried over", "notes add up"))
+    expect_true(ok[[k]], label = k)
+  expect_true(is.na(ok[["equity as in the balance sheet"]]))
+  r <- a$reports
+  expect_true(r$verified)
+  expect_equal(c(r$income, r$balance, r$cash_flow, r$equity),
+               c("adds up", "adds up", "adds up", "not found"))
+})
+
+test_that("a balance sheet that does not balance is named", {
+  off <- liabilities
+  off[[9]] <- c("Passiver i alt", "2.100.000", "1.700.000")
+  off[[8]] <- c("G\u00e6ldsforpligtelser i alt", "700.000", "800.000")
+  off[[7]] <- c("Leverand\u00f8rer", "500.000", "400.000")
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, assets, off)))
+  ok <- stats::setNames(a$checks$ok, a$checks$check)
+  expect_false(ok[["assets equal liabilities"]])
+  expect_match(a$checks$detail[a$checks$check == "assets equal liabilities"], "2.000.000 in assets, 2.100.000", fixed = TRUE)
+  expect_false(a$reports$verified)
+})
+
+test_that("the statements can be written to a workbook to read", {
+  skip_if_not_installed("openxlsx2")
+  a <- suppressWarnings(read_pdf_accounts(report(front, statement, assets, liabilities, cashflow, specs)))
+  f <- file.path(withr::local_tempdir(), "regnskaber.xlsx")
+  expect_identical(write_pdf_accounts(a, f), f)
+  expect_setequal(openxlsx2::wb_get_sheet_names(openxlsx2::wb_load(f)),
+                  c("Overview", "Checks", "Income statement", "Balance sheet", "Cash flow",
+                    "Equity", "Notes", "Fixed assets", "All figures"))
+  o <- openxlsx2::read_xlsx(f, "Overview")
+  expect_equal(o$`Balance sheet`, "adds up")
+  b <- openxlsx2::read_xlsx(f, "Balance sheet", col_names = FALSE)
+  expect_true(any(grepl("assets \u2013 adds up", b[[1]])))
+  expect_error(write_pdf_accounts(a, f, overwrite = FALSE), "there already")
+  expect_error(write_pdf_accounts(list(), f), "read_pdf_accounts")
+})
+
+test_that("a report that is a picture is read by text recognition", {
+  skip_on_cran()
+  skip_if_not(.pdf_can_ocr())
+  skip_if_not_installed("png")
+  # The accounts printed, and then made a picture of: no words left in it.
+  text <- report(front, statement, assets, liabilities)
+  dir <- withr::local_tempdir()
+  png <- pdftools::pdf_convert(text, "png", dpi = 200, verbose = FALSE,
+                               filenames = file.path(dir, sprintf("p%d.png", 1:4)))
+  pic <- file.path(dir, "scannet.pdf")
+  grDevices::pdf(pic, width = 595 / 72, height = 842 / 72)
+  for (p in png) {
+    graphics::par(mar = c(0, 0, 0, 0))
+    graphics::plot.new()
+    graphics::rasterImage(png::readPNG(p), 0, 0, 1, 1)
+  }
+  grDevices::dev.off()
+  expect_equal(sum(vapply(pdftools::pdf_data(pic), nrow, 1L)), 0)
+
+  a <- suppressWarnings(read_pdf_accounts(pic))
+  expect_equal(a$reports$ocr_pages, 4L)
+  expect_true(all(a$accounts$ocr))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
+  # Recognition may read the first letter as A; the result is the last line all the same.
+  inc <- s[s$statement == "income", ]
+  expect_equal(inc$value[which.max(inc$line)], 500000)
+  expect_equal(s$value[s$statement == "assets" & grepl("^Aktiver i alt", s$label)], 2000000)
+  expect_true(a$checks$ok[a$checks$check == "assets equal liabilities"])
+
+  # Without it, the file is named as one that could not be read.
+  expect_warning(read_pdf_accounts(pic, ocr = FALSE), "scanned")
+})
+
+test_that("a misprint in last year's column leaves this year reconciled", {
+  off <- statement
+  off[[4]] <- c("2. Vareforbrug", "-2.100.000", "-1.990.000")
+  a <- suppressWarnings(read_pdf_accounts(report(front, off, specs)))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$statement == "income", ]
+  expect_true(all(s$reconciled[s$column == 1]))
+  expect_false(any(s$reconciled[s$column == 2]))
+  expect_equal(a$reports$income, "adds up this year")
+  ch <- a$checks[a$checks$check == "income statement adds up", ]
+  expect_true(ch$ok)
+  expect_match(ch$detail, "earlier column")
+  # A sign as printed is the report's own, and is left as it is.
+  expect_false(any(a$accounts$corrected))
+})
+
+test_that("a minus lost in recognition is put back where a sum says so", {
+  V <- cbind(c(5000, -2100, 2900, -1400, 1500), c(4500, -1900, 2600, -1300, 1300))
+  label <- c("Nettoomsaetning", "Vareforbrug", "Bruttofortjeneste", "Personaleomkostninger", "Aarets resultat")
+  # The minus of the costs this year is lost: 1400 for -1400.
+  V[4, 1] <- 1400
+  r <- .pdf_reduce(V, label, ocr = TRUE)
+  expect_true(r$flip[4, 1])
+  expect_equal(sum(r$flip), 1)
+  expect_true(r$sum[5])
+  # On a page with its text, the sign stays, and the line is no sum.
+  r <- .pdf_reduce(V, label, ocr = FALSE)
+  expect_false(any(r$flip))
+  # Nor where nothing else vouches for it: one column, and no total called so.
+  r <- .pdf_reduce(V[, 1, drop = FALSE], c(label[1:4], "Andet"), ocr = TRUE)
+  expect_false(any(r$flip))
+})
+
+test_that("a group of one line is a sum of it also where one year has nothing", {
+  V <- cbind(c(1458855, 0, 0, 700038, 2158893), c(2405850, 15160, 15160, 1224326, 3645336))
+  label <- c("Egenkapital", "Udskudt skat", "Hensatte forpligtelser", "Kortfristet gæld", "Passiver i alt")
+  r <- .pdf_reduce(V, label)
+  expect_equal(r$sum, c(FALSE, FALSE, TRUE, FALSE, TRUE))
+  expect_setequal(r$parts[[5]][, 1], c(1, 3, 4))
+})

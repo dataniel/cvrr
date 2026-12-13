@@ -23,7 +23,9 @@ for a line of the statement the one it refers to), \code{heading} (of the note),
 such as the year, budget, or group), \code{year} (the one in the header, \code{NA}
 for a budget), \code{value} (in kroner, or the
 currency of the report, also where it is in thousands), \code{turned} (was the
-sign changed, see below?), \code{unit}, \code{reconciled}, \code{page} and \code{file}.
+sign changed, see below?), \code{unit}, \code{reconciled}, \code{corrected} (was the sign
+that recognition gave changed? See below), \code{ocr} (was the page a picture?),
+\code{page} and \code{file}.
 }
 \description{
 Reads the income statement out of a PDF line by line, with every column it
@@ -47,13 +49,22 @@ a statement that prints its costs without a minus gets one: every sum is then
 the plain sum of its lines, and a cost is below zero everywhere. \code{turned}
 marks the figures whose sign is not the printed one. It takes a sum to know
 which way to turn, so where \code{reconciled} is \code{FALSE} the signs are as printed.
+
+A page that was a picture may have lost a minus in recognition. There, and
+only there, a figure is given the other sign where that makes a sum right to
+the krone and the sum is either called a total or right as printed in another
+column. \code{corrected} marks those figures; their \code{value} is not as recognised.
+In a report that has its text, a sign is never changed this way: a wrong one
+is the report's own.
 }
 
 \section{How far to trust it}{
 
-Amounts are given as printed and nothing is put in their place. \code{reconciled}
-says if they vouch for each other. For the statement: do the lines add up to
-the result for the year? For a note: is the amount of its line in the
+Amounts are given as printed and nothing is put in their place, but for the
+signs above. \code{reconciled} says if they vouch for each other. For the
+statement: do the lines add up to the result for the year? That is told
+column by column, so that a figure misread in last year's column leaves this
+year's reconciled. For a note: is the amount of its line in the
 statement in it, as the sum of the lines above or under the same name? A note
 that says something else than how the amount is made up, such as the number
 of employees alone, is \code{FALSE} without being wrong. Reports with no statement that

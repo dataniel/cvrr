@@ -4,7 +4,7 @@
 \alias{read_pdf_accounts}
 \title{Printed accounts, put together and checked}
 \usage{
-read_pdf_accounts(path, xbrl = NULL, cores = 1)
+read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them.}
@@ -14,27 +14,55 @@ or \code{\link[=read_xbrl]{read_xbrl()}} returned, or a folder of XBRL files. \c
 
 \item{cores}{How many R processes to share the files between. \code{1}, the
 default, uses only this session. See the section on many reports.}
+
+\item{ocr}{Read pages that are a picture with text recognition? Needs the
+package tesseract. See the section on scanned reports.}
 }
 \value{
 A list of tibbles:
 \describe{
 \item{\code{reports}}{one row per report, as \code{\link[=read_pdf_reports]{read_pdf_reports()}}, with the
-\code{documents} it was read from,
-\code{verified} and the checks that said no in \code{failed}}
-\item{\code{accounts}}{the statement and the notes, as \code{\link[=read_pdf_income]{read_pdf_income()}}, with
-\code{as_filed}: is the amount in the filing for the same year?}
+\code{documents} it was read from, \code{verified}, the checks that said no in
+\code{failed}, how many of those that count said yes in \code{passed}, and for
+\code{income}, \code{balance}, \code{cash_flow} and \code{equity} whether it was found and
+adds up: \code{"adds up"}, \code{"adds up this year"} (an earlier column does not),
+\code{"does not add up"} or \code{"not found"}. \code{notes} is the
+number of notes read, \code{figures} the number of figures, \code{ocr_pages} the
+number of pages read by text recognition.}
+\item{\code{accounts}}{every statement and its notes, as \code{\link[=read_pdf_income]{read_pdf_income()}},
+with \code{statement} (\code{"income"}, \code{"assets"}, \code{"liabilities"}, \code{"cash flow"}
+or \code{"equity"}; for a note, the statement its line is in) and \code{as_filed}:
+is the amount in the filing for the same year?}
 \item{\code{movements}}{the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}}
 \item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail}}
 }
-The list can be given to \code{writexl::write_xlsx()} as it is, for one sheet each.
 }
 \description{
-The whole route in one call: whose reports they are, the income statement
-with its notes, the movements in fixed assets, and a check of each figure
-that has something to be checked against. Made for reports that are not in
-the register, such as a company's internal accounts with specifications of
-revenue and costs. Nothing leaves the machine.
+The whole route in one call: whose reports they are, the income statement,
+the balance sheet, the cash flow and the statement of changes in equity, each
+with its notes, the movements in fixed assets, and a check of each figure that
+has something to be checked against. Made for reports that are not in the
+register, such as a company's internal accounts with specifications of revenue
+and costs. Nothing leaves the machine. \code{\link[=write_pdf_accounts]{write_pdf_accounts()}} sets it all out
+in a workbook to read.
 }
+\section{The statements}{
+
+Each is found the same way: it adds up, line by line, to its last line. What
+tells them apart is the title on the page and what that line is called: the
+result for the year, assets and liabilities in total, cash at the end of the
+year, equity at the end of the year. No other line has to have a name known
+beforehand. The balance sheet is two statements, \code{"assets"} and
+\code{"liabilities"}, also where both are on one page. All but the income
+statement need a title on their page, as "Balance", "Passiver",
+"Pengestrømsopgørelse" or "Egenkapital", for a table that adds up to a
+balance at the end of the year is found in many notes.
+
+A note to the income statement adds up to its line. A note to the others may
+instead end in it, as the fixed asset note ends in the carrying amount after
+the movements of the year, and that counts as well.
+}
+
 \section{Accounts in several documents}{
 
 Put the documents in one folder. The income statement may be in one of them
@@ -63,48 +91,96 @@ that many R processes, which needs the package mirai; the result is the same.
 It takes some seconds to start them, so it pays from some twenty files on.
 }
 
-\section{The checks}{
+\section{Scanned reports}{
 
-\itemize{
-\item \strong{statement adds up}: the lines come to the result for the year.
-\item \strong{notes add up}: the notes the statement refers to come to the amounts of
-their lines. \code{detail} names those that do not, and those where no figures
-were found, which may be notes in words.
-\item \strong{assets in the balance sheet}: the carrying amount of each class in the
-fixed asset note is on another page of the report as well.
-\item \strong{result as filed}, \strong{gross profit as filed} and \strong{period as filed}: the
-same as in the XBRL filing for that company and year. Asked only where
-\code{xbrl} has it.
+A scanned report, or one printed to PDF as an image, is a picture with no
+words in it. With the package tesseract installed, with Danish, such pages
+are recognised, on this machine, and read as any other. It takes a few
+seconds a page, and only those pages are recognised. A digit read wrong
+looks like any other, so a figure from such a page is no more to be trusted
+than the checks make it: what does not add up is not verified. \code{ocr} in
+\code{accounts} marks those figures, and \code{ocr_pages} in \code{reports} counts the pages.
+
+A page with a statement on it that does not add up is recognised again, in
+up to four other ways: closer, as one column, in black and white, and as the
+page lays itself out. The reading where most adds up is kept, so a poor scan
+takes longer. A minus that recognition lost is put back where a sum shows it
+(see \code{corrected} in \code{\link[=read_pdf_income]{read_pdf_income()}}).
+Install it with \code{install.packages("tesseract")} and then
+\code{tesseract::tesseract_download("dan")}.
 }
 
-Two more tell what to look into, and do not count against a report:
+\section{The checks}{
+
+Within the statements:
 \itemize{
+\item \strong{income statement adds up}: the lines come to the result for the year.
+\item \strong{balance sheet adds up}: assets and liabilities each come to their total.
+\item \strong{assets equal liabilities}: the two totals are one amount.
+\item \strong{cash flow adds up}: down to the cash at the end of the year.
+}
+
+These three are told by this year's column. Where an earlier column does not
+add up, the check says yes all the same and \code{detail} says which.
+\itemize{
+\item \strong{notes add up}: the notes the statements refer to come to the amounts of
+their lines, or end in them. \code{detail} names those that do not, and those
+where no figures were found, which may be notes in words.
+}
+
+Between them:
+\itemize{
+\item \strong{cash as in the balance sheet}: the cash at the end of the cash flow is a
+line of the assets.
+\item \strong{equity as in the balance sheet}: the statement of changes in equity ends
+in the equity of the balance sheet.
+\item \strong{assets in the balance sheet}: the carrying amount of each class in the
+fixed asset note is on another page of the report as well.
+}
+
+Against the filing, asked only where \code{xbrl} has it:
+\itemize{
+\item \strong{result as filed}, \strong{gross profit as filed}, \strong{assets as filed} and
+\strong{period as filed}: the same as in the XBRL filing for that company and
+year.
+}
+
+Three more tell what to look into, and do not count against a report:
+\itemize{
+\item \strong{result carried over}: the result for the year is in the cash flow or
+the statement of changes in equity. Where it is split between reserves
+there, it is not found as one amount.
 \item \strong{gross profit is specified}: is there anything to show what gross profit
 is made up of, in the statement or in a note? Published accounts may leave
 that out; it is what internal ones are for.
 \item \strong{depreciation agrees}: the year's charge in the fixed asset note is the
-one in the statement or its notes. It is not where gains and losses on sales
-are in the same line.
+one in the income statement, the cash flow or their notes. It is not where
+gains and losses on sales are in the same line.
 }
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its
-statement adds up and none of the first six says no; look at the others by hand.
+income statement adds up and no check that counts says no; look at the
+others by hand.
 }
 
 \examples{
 \dontrun{
 filed <- read_reports("materiale/xbrl")
 a <- read_pdf_accounts("internt", xbrl = filed)
-a$reports[!a$reports$verified, c("cvr", "period_end", "failed")]
+a$reports[c("cvr", "period_end", "verified", "income", "balance", "cash_flow")]
 
 # From revenue to gross profit, with the notes to each line
-x <- a$accounts[a$accounts$role == "line" & a$accounts$column == 1, ]
+x <- a$accounts[a$accounts$statement == "income" & a$accounts$column == 1, ]
 x[c("cvr", "year", "explains", "label", "value", "as_filed")]
 
-writexl::write_xlsx(a, "regnskaber.xlsx")
+# The balance sheet, both sides
+a$accounts[a$accounts$statement \%in\% c("assets", "liabilities") &
+             a$accounts$part == "statement", c("statement", "label", "year", "value")]
+
+write_pdf_accounts(a, "regnskaber.xlsx")
 }
 }
 \seealso{
-\code{\link[=read_reports]{read_reports()}} for the same from XBRL; \code{\link[=read_pdf_tables]{read_pdf_tables()}} for
-what is in neither part.
+\code{\link[=write_pdf_accounts]{write_pdf_accounts()}} to read it in a workbook; \code{\link[=read_reports]{read_reports()}}
+for the same from XBRL; \code{\link[=read_pdf_tables]{read_pdf_tables()}} for what is in none of the parts.
 }

@@ -16,9 +16,11 @@
 #' the fixed asset note [read_pdf_movements()] does the reading for you, and
 #' checks it.
 #'
-#' A scanned report is a picture and has no words in it. Such a file is named
-#' in a warning and gives no rows. Text recognition is not attempted: a digit
-#' read wrong looks like any other digit.
+#' A scanned report is a picture and has no words in it. With the package
+#' tesseract its pages are recognised on this machine, as described under
+#' scanned reports in [read_pdf_accounts()]; without it, such a file is named in
+#' a warning and gives no rows. A digit read wrong looks like any other digit,
+#' so a table read this way is to be checked by its sums before it is trusted.
 #'
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
@@ -172,7 +174,9 @@ read_pdf_tables <- function(path, cores = 1) {
         nchar(w$text[i][k[1]]) <= 3) fig[k[1]] <- FALSE
     # The words may have run past the figures: a unit, a margin note.
     if (last && !length(which(fig))) {
-      raw <- grepl("\\.[0-9]{3}(,[0-9]{1,2})?\\)?$", w$text[i]) & w$figure[i]
+      # Not "1.000 DKK" over a column: that is a unit.
+      unit <- grepl("^(t\\.? ?)?(kr|dkk)\\.?$", tolower(c(w$text[i][-1], "")))
+      raw <- grepl("\\.[0-9]{3}(,[0-9]{1,2})?\\)?$", w$text[i]) & w$figure[i] & !unit
       word <- !w$figure[i] & grepl("[[:alpha:]]", w$text[i])
       if (sum(raw) >= 1 && any(word) &&
           min(which(raw)) > min(which(word)) &&

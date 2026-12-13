@@ -71,20 +71,21 @@ t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
 
 For accounts that were never filed, such as internal ones with specifications
 of revenue and costs, `read_pdf_accounts()` does it all: whose they are, the
-income statement with its notes and the notes to those, the movements in fixed
-assets, and a check of each part, also against the XBRL filing for the same
-company and year. Nothing leaves the machine:
+income statement, the balance sheet, the cash flow and the statement of changes
+in equity with their notes and the notes to those, the movements in fixed assets,
+and checks within each statement, between them, and against the XBRL filing for
+the same company and year. Nothing leaves the machine:
 
 ```{r}
 filed <- read_reports("materiale")
 a <- read_pdf_accounts("internt", xbrl = filed)   # cores = 8 for many
 
-a$reports                                   # whose, and is it verified?
+a$reports                                   # whose, what was found, verified?
 a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
-a$accounts                                  # the statement and its notes
+a$accounts                                  # every statement and its notes
 a$movements                                 # the fixed asset note
 
-writexl::write_xlsx(a, "regnskaber.xlsx")   # a sheet for each
+write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 ```
 
 The income statement and its notes may be in separate documents. Put them in

@@ -46,7 +46,10 @@ Suggests:
     pkgdown,
     dplyr,
     mirai,
-    pdftools
+    pdftools,
+    openxlsx2,
+    tesseract,
+    png
 Config/Needs/website: pkgdown
 Config/testthat/edition: 3
 VignetteBuilder: knitr

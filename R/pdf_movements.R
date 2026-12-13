@@ -139,7 +139,7 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
 }
 
 .pdf_class <- function(text) {
-  t <- tolower(gsub("\\bt?\\.? ?kr\\.?|\\btdkk\\b|\\bdkk\\b|\\btkr\\b", " ", text, ignore.case = TRUE))
+  t <- tolower(gsub("\\bt?\\.? ?kr\\.?|\\bt\\.? ?dkk\\b|\\bdkk\\b|\\btkr\\b", " ", text, ignore.case = TRUE))
   t <- gsub("- +", "", t)
   hit <- which(vapply(.PDF_CLASSES, .says, NA, text = trimws(t)))
   if (length(hit)) names(.PDF_CLASSES)[hit[1]] else NA_character_
@@ -204,7 +204,7 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
 }
 
 # Not "DKK TDKK", which is this year in kroner and last year in thousands.
-.PDF_THOUSANDS <- "(?<!dkk )(?<!kr )(?<!kr\\. )(\\bt\\.? ?kr|\\btdkk|1\\.?000 ?(kr|dkk)|(kr|dkk)\\.? ?1\\.?000)|hele tusind|dkk ?['\u2019]000|dkk thousand|in thousands"
+.PDF_THOUSANDS <- "(?<!dkk )(?<!kr )(?<!kr\\. )(\\bt\\.? ?(kr|dkk)|1\\.?000 ?(kr|dkk)|(kr|dkk)\\.? ?1\\.?000)|hele tusind|dkk ?['\u2019]000|dkk thousand|in thousands"
 
 # A report in thousands says so over its statements, and not always over each
 # note. What counts is a short line with the unit in it, as over a column; a
