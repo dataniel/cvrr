@@ -501,6 +501,18 @@
 <td>The same as a workbook to read: an overview of what was found and verified, each statement set out as printed, and every figure</td>
 </tr>
 <tr>
+<td><code><a href="reference/pdf_income_detail.html">pdf_income_detail()</a></code></td>
+<td>The income statement as far down as its notes go, each line replaced by its note where the note adds up to it, so the details come to the result for the year; with a status of what passed and failed for each report</td>
+</tr>
+<tr>
+<td><code><a href="reference/pdf_lines.html">pdf_lines()</a></code></td>
+<td>Every fact once, tidy: scenario (actual, budget, variance), member, period, the note each line belongs to, and whether it is verified</td>
+</tr>
+<tr>
+<td><code><a href="reference/pdf_panel.html">pdf_panel()</a></code></td>
+<td>One row per company and year from printed accounts, with the variables of <code><a href="reference/xbrl_panel.html">xbrl_panel()</a></code>, so the two bind together</td>
+</tr>
+<tr>
 <td><code><a href="reference/read_pdf_income.html">read_pdf_income()</a></code></td>
 <td>The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement</td>
 </tr>
