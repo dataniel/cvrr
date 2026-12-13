@@ -163,7 +163,11 @@
 #' @return A tibble of class `cvrr_pdf_lines`, one row per fact: the key
 #'   (`cvr`, `name`, `period_start`, `period_end`), `basis`, `scenario`,
 #'   `statement` (`"income"`, `"assets"`, `"liabilities"`, `"cash flow"`,
-#'   `"equity"`), `part`, `note`, `element`, `label`, `member`, `value`, and
+#'   `"equity"`), `part` (`"statement"` or `"note"`), `level` (0 for the
+#'   statement, 1 for a note to it, 2 for a note to a line of that note),
+#'   `note`, `heading` (of the note), `explains` (the line of the statement or
+#'   note a note belongs to), `line` (its place in its table), `role`
+#'   (`"line"` or `"sum"`), `element`, `label`, `member`, `value`, and
 #'   the trust: `verified`, `reconciled`, `confirmed`, `as_filed`, `corrected`,
 #'   `ocr`, `sources`, `conflict`; then where it is from: `report_end` (the
 #'   period end of the report it was read in), `page` and `file`.
@@ -276,12 +280,13 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
   a$verified <- (a$reconciled %in% TRUE | a$confirmed | a$as_filed %in% TRUE) & !a$as_filed %in% FALSE
 
   out <- a[c("cvr", "name", "period_start", "period_end", "basis", "scenario", "statement",
-             "part", "note", "element", "label", "member", "value", "verified", "reconciled",
+             "part", "level", "note", "heading", "explains", "line", "role", "element", "label",
+             "member", "value", "verified", "reconciled",
              "confirmed", "as_filed", "corrected", "ocr", "sources", "conflict", "report_end",
              "page", "file")]
   out <- out[order(out$cvr, out$name, out$basis, out$scenario, out$period_end,
                    match(out$statement, c("income", "assets", "liabilities", "cash flow", "equity")),
-                   out$part != "statement", a$line), , drop = FALSE]
+                   out$part != "statement", out$level, out$note, out$heading, out$line), , drop = FALSE]
   rownames(out) <- NULL
   out <- tibble::as_tibble(out)
   class(out) <- c("cvrr_pdf_lines", class(out))
@@ -291,7 +296,8 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance")) {
 .pdf_lines_skeleton <- function() {
   out <- tibble::tibble(cvr = character(), name = character(), period_start = as.Date(character()),
                         period_end = as.Date(character()), basis = character(), scenario = character(),
-                        statement = character(), part = character(), note = character(),
+                        statement = character(), part = character(), level = integer(), note = character(),
+                        heading = character(), explains = character(), line = integer(), role = character(),
                         element = character(), label = character(), member = character(),
                         value = numeric(), verified = logical(), reconciled = logical(),
                         confirmed = logical(), as_filed = logical(), corrected = logical(),

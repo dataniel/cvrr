@@ -281,6 +281,8 @@ write_pdf_accounts(a, "regnskaber.xlsx")
 }
 }
 \seealso{
+\code{\link[=pdf_lines]{pdf_lines()}} for tidy data, each fact once, and \code{\link[=pdf_panel]{pdf_panel()}} for
+one row per company and year as \code{\link[=xbrl_panel]{xbrl_panel()}};
 \code{\link[=write_pdf_accounts]{write_pdf_accounts()}} to read it in a workbook; \code{\link[=read_reports]{read_reports()}}
 for the same from XBRL; \code{\link[=read_pdf_tables]{read_pdf_tables()}} for what is in none of the parts.
 }

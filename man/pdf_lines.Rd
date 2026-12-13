@@ -16,7 +16,11 @@ no amounts and are left out unless asked for.}
 A tibble of class \code{cvrr_pdf_lines}, one row per fact: the key
 (\code{cvr}, \code{name}, \code{period_start}, \code{period_end}), \code{basis}, \code{scenario},
 \code{statement} (\code{"income"}, \code{"assets"}, \code{"liabilities"}, \code{"cash flow"},
-\code{"equity"}), \code{part}, \code{note}, \code{element}, \code{label}, \code{member}, \code{value}, and
+\code{"equity"}), \code{part} (\code{"statement"} or \code{"note"}), \code{level} (0 for the
+statement, 1 for a note to it, 2 for a note to a line of that note),
+\code{note}, \code{heading} (of the note), \code{explains} (the line of the statement or
+note a note belongs to), \code{line} (its place in its table), \code{role}
+(\code{"line"} or \code{"sum"}), \code{element}, \code{label}, \code{member}, \code{value}, and
 the trust: \code{verified}, \code{reconciled}, \code{confirmed}, \code{as_filed}, \code{corrected},
 \code{ocr}, \code{sources}, \code{conflict}; then where it is from: \code{report_end} (the
 period end of the report it was read in), \code{page} and \code{file}.
