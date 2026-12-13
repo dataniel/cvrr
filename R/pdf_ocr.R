@@ -51,31 +51,23 @@
 # finds it, 4 one column),
 # and `ink` makes the picture black and white first, for a grey scan.
 .pdf_ocr_pages <- function(f, p, dpi = 300, psm = 6, ink = FALSE) {
-  # Its complaints of lines too thin to read go nowhere.
-  quiet <- if (.Platform$OS.type == "windows") "NUL" else "/dev/null"
-  engine <- tesseract::tesseract(.pdf_ocr_language(), options = list(
-    debug_file = quiet, tessedit_pageseg_mode = as.character(psm)))
-  dir <- tempfile("cvrr-ocr-")
-  dir.create(dir)
-  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   cache <- .pdf_ocr_cache()
-  version <- gsub("[^A-Za-z0-9]+", "_", paste(utils::packageVersion("tesseract"), .pdf_ocr_language()))
-  lapply(p, function(k) {
-    key <- if (!is.null(cache)) file.path(cache, paste0(
-      .pdf_file_hash(f), "-", k, "-", dpi, "-", psm, "-", ink, "-", version, ".rds"))
-    d <- if (!is.null(key) && file.exists(key)) tryCatch(readRDS(key), error = function(e) NULL)
-    if (is.null(d)) {
-      png <- file.path(dir, paste0("page-", k, ".png"))
-      # The file name is taken for a pattern, and it says so.
-      suppressWarnings(suppressMessages(pdftools::pdf_convert(f, "png", pages = k, dpi = dpi, filenames = png, verbose = FALSE)))
-      if (ink && requireNamespace("png", quietly = TRUE)) .pdf_ocr_ink(png)
-      d <- tesseract::ocr_data(png, engine = engine)
-      unlink(png)
-      if (!is.null(key)) {
-        dir.create(cache, showWarnings = FALSE, recursive = TRUE)
-        try(saveRDS(d, key), silent = TRUE)
-      }
+  lang <- .pdf_ocr_language()
+  version <- gsub("[^A-Za-z0-9]+", "_", paste("grey", utils::packageVersion("tesseract"), lang))
+  keys <- if (!is.null(cache)) file.path(cache, paste0(
+    .pdf_file_hash(f), "-", p, "-", dpi, "-", psm, "-", ink, "-", version, ".rds"))
+  got <- lapply(keys, function(k) if (file.exists(k)) tryCatch(readRDS(k), error = function(e) NULL))
+  if (!length(got)) got <- vector("list", length(p))
+  todo <- which(vapply(got, is.null, NA))
+  if (length(todo)) {
+    new <- .pdf_ocr_run(f, p[todo], dpi, psm, ink, lang)
+    got[todo] <- new
+    if (!is.null(cache)) {
+      dir.create(cache, showWarnings = FALSE, recursive = TRUE)
+      for (i in seq_along(todo)) try(saveRDS(new[[i]], keys[todo[i]]), silent = TRUE)
     }
+  }
+  lapply(got, function(d) {
     if (!nrow(d)) return(data.frame(width = numeric(), height = numeric(), x = numeric(),
                                     y = numeric(), space = logical(), text = character()))
     b <- matrix(as.numeric(unlist(strsplit(d$bbox, ","))), ncol = 4, byrow = TRUE) * 72 / dpi
@@ -135,14 +127,76 @@
   text
 }
 
+# Recognition of pages k of file f, as tesseract gives it. The pages are
+# shared between processes where this session reads one file alone and has
+# cores to spare (see .pdf_read); otherwise they are recognised here, one
+# after the other.
+.pdf_ocr_run <- function(f, k, dpi, psm, ink, lang) {
+  n <- min(getOption("cvrr.ocr_cores", 1L), length(k))
+  if (n <= 1L || !requireNamespace("mirai", quietly = TRUE))
+    return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang))
+  if (!isTRUE(.pdf_ocr_pool$up)) {
+    mirai::daemons(getOption("cvrr.ocr_cores"), .compute = "cvrr-ocr")
+    mirai::everywhere(quote({ .libPaths(lib); loadNamespace("cvrr") }),
+                      lib = .libPaths(), .compute = "cvrr-ocr")
+    .pdf_ocr_pool$up <- TRUE
+  }
+  # Every other page to each, so that a run of pages of prose and one of tables
+  # are shared alike.
+  part <- split(seq_along(k), seq_along(k) %% n)
+  jobs <- lapply(part, function(i) mirai::mirai(
+    run(f, k, dpi, psm, ink, lang),
+    run = .pdf_ocr_recognise, f = f, k = k[i], dpi = dpi, psm = psm, ink = ink, lang = lang, .compute = "cvrr-ocr"))
+  out <- vector("list", length(k))
+  for (j in seq_along(part)) {
+    r <- mirai::call_mirai(jobs[[j]])$data
+    if (mirai::is_error_value(r)) return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang))
+    out[part[[j]]] <- r
+  }
+  out
+}
+
+# The processes that recognise pages, while a file is read: started when the
+# first page is to be recognised, and closed by .pdf_read.
+.pdf_ocr_pool <- new.env(parent = emptyenv())
+.pdf_ocr_close <- function() {
+  if (isTRUE(.pdf_ocr_pool$up)) mirai::daemons(0, .compute = "cvrr-ocr")
+  .pdf_ocr_pool$up <- FALSE
+}
+
+# The page is drawn as grey, one byte a dot, in a file of the plainest kind
+# (PGM): packing it as a PNG took longer than recognising it.
+.pdf_ocr_recognise <- function(f, k, dpi, psm, ink, lang) {
+  # Its complaints of lines too thin to read go nowhere.
+  quiet <- if (.Platform$OS.type == "windows") "NUL" else "/dev/null"
+  engine <- tesseract::tesseract(lang, options = list(
+    debug_file = quiet, tessedit_pageseg_mode = as.character(psm)))
+  file <- tempfile("cvrr-ocr-", fileext = ".pgm")
+  on.exit(unlink(file), add = TRUE)
+  lapply(k, function(p) {
+    b <- suppressWarnings(suppressMessages(
+      pdftools::pdf_render_page(f, page = p, dpi = dpi, numeric = FALSE)))
+    # Green is as good a grey as any: a scan is grey to begin with.
+    g <- as.vector(b[if (dim(b)[1] >= 3) 2L else 1L, , ])
+    if (ink) g <- .pdf_ocr_ink(g)
+    con <- file(file, "wb")
+    writeBin(charToRaw(sprintf("P5\n%d %d\n255\n", dim(b)[2], dim(b)[3])), con)
+    writeBin(g, con)
+    close(con)
+    tesseract::ocr_data(file, engine = engine)
+  })
+}
+
 # Grey to black and white, at the middle between paper and print: a pale scan
 # has print that is grey, and specks that are paler still.
-.pdf_ocr_ink <- function(file) {
-  m <- png::readPNG(file)
-  g <- if (length(dim(m)) == 3) (m[, , 1] + m[, , 2] + m[, , 3]) / 3 else m
-  paper <- stats::quantile(g, 0.9)
-  dark <- stats::quantile(g, 0.01)
-  png::writePNG((g > (paper + dark) / 2) * 1, file)
+.pdf_ocr_ink <- function(g) {
+  v <- as.integer(g)
+  share <- cumsum(tabulate(v + 1L, 256L)) / length(v)
+  paper <- which(share >= 0.9)[1] - 1L
+  dark <- which(share >= 0.01)[1] - 1L
+  out <- rep(as.raw(0L), length(v))
+  out[v > (paper + dark) / 2] <- as.raw(255L)
+  out
 }
 
 # Another way to read a page, while one does not add up: closer, as one block,

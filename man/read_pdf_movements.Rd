@@ -14,7 +14,8 @@ with \code{type = "pdf"}.}
 default. With \code{FALSE} the others come too, to see what was read.}
 
 \item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. See the section on many reports.}
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.}
 }
 \value{
 A tibble in the shape of \code{\link[=xbrl_movements]{xbrl_movements()}}, one row per line of the

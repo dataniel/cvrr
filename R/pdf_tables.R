@@ -167,7 +167,16 @@ read_pdf_tables <- function(path, cores = 1) {
   w$figure <- grepl(.PDF_FIGURE, w$text) | w$text %in% c("-", "\u2212", "\u2013")
   for (i in split(seq_len(nrow(w)), w$line)) {
     fig <- w$figure[i]
-    last <- if (any(!fig)) max(which(!fig)) else 0L
+    # A mark in the margin, a speck that recognition took for "R" or "nm", is
+    # not a word the figures stand before.
+    word <- !fig
+    for (e in rev(seq_along(i))) {
+      if (!word[e] || e == 1L || nchar(w$text[i][e]) > 3 || !fig[e - 1L] ||
+          w$x[i][e] - w$right[i][e - 1L] < 20 ||
+          grepl("^(t\\.?)?(kr|dkk|eur|usd|mio|pct)\\.?$|%", tolower(w$text[i][e]))) break
+      word[e] <- FALSE
+    }
+    last <- if (any(word)) max(which(word)) else 0L
     if (last) fig[seq_len(last)] <- FALSE
     # What is left after the last word; the first may still belong to it.
     k <- which(fig)

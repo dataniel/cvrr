@@ -10,7 +10,8 @@ read_pdf_reports(path, cores = 1)
 \item{path}{PDF files, or a folder of them.}
 
 \item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. See the section on many reports.}
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.}
 }
 \value{
 A tibble with one row per report and document: \code{id} (the same for

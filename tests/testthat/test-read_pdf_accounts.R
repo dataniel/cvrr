@@ -545,3 +545,33 @@ test_that("a line said again over cash at the end of the year is counted once", 
   expect_true(all(.pdf_holds(V, r)))
   expect_equal(sort(r$parts[[7]][, 1]), c(4L, 5L))
 })
+
+test_that("a scan's note column, a speck in the margin and a line of nothing are read past", {
+  line <- function(y, label, cells) {
+    lw <- strsplit(label, " ")[[1]]
+    x <- 89 + c(0, cumsum(nchar(lw) * 4.5 + 3))[seq_along(lw)]
+    words <- data.frame(width = nchar(lw) * 4.5, height = 6, x = x, y = y, space = TRUE, text = lw)
+    if (!nrow(cells)) return(words)
+    rbind(words,
+          data.frame(width = nchar(cells$text) * 4.5, height = 6, x = cells$right - nchar(cells$text) * 4.5,
+                     y = y, space = TRUE, text = cells$text))
+  }
+  cell <- function(...) { t <- c(...); data.frame(text = t, right = c(337, 418, 492)[seq_along(t) + 3 - length(t)]) }
+  w <- rbind(
+    line(150, "Resultatopgørelse", data.frame(text = character(), right = numeric())),
+    line(170, "Note", data.frame(text = c("2023", "2022"), right = c(418, 492))),
+    line(190, "Bruttofortjeneste", cell("1", "98.105", "92.611")),
+    line(200, "Personaleomkostninger", cell("2", "0", "0")),
+    line(210, "Indtjeningsbidrag", cell("98.105", "92.611")),
+    line(220, "Afskrivninger", cell("5,6", "-2.131", "-3.984")),
+    line(230, "Resultat før skat", cell("95.974", "88.627")),
+    line(240, "Skat af årets resultat", cell("7", "-486", "1.119")),
+    line(250, "Årets resultat", cell("95.488", "89.746")))
+  # A speck far out in the margin, read as a letter.
+  w <- rbind(w, data.frame(width = 4.8, height = 10, x = 546, y = 239, space = TRUE, text = "R"))
+  L <- .pdf_ocr_rows(list(w), 1)
+  s <- .pdf_statement(L, "income")
+  expect_true(s$ok)
+  expect_equal(s$note[s$label == "Afskrivninger"], "5,6")
+  expect_equal(unname(s$V[s$label == "Skat af årets resultat", ]), c(-486, 1119))
+})

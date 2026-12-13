@@ -318,10 +318,14 @@ read_pdf_income <- function(path, cores = 1) {
   v[is.na(v)] <- 0
   V <- matrix(NA_real_, length(i), length(col$at))
   V[cbind(match(cells$line, L$line[i]), col$column)] <- v
+  # A column of notes has small whole numbers, and some line may point to two
+  # of them, "5,6": that is not five and a bit.
+  many <- grepl("^[0-9]{1,2}(,[0-9]{1,2})+$", cells$text)
   small <- vapply(seq_along(col$at), function(k) {
     z <- v[col$column == k]
     t <- cells$text[col$column == k]
-    all(z > 0 & z <= 60 & z == round(z)) && !any(grepl("[.,()-]", t))
+    m <- many[col$column == k]
+    !all(m) && all(m | (z > 0 & z <= 60 & z == round(z) & !grepl("[.,()-]", t)))
   }, NA)
   note <- L$number[i]
   # Notes stand left of the amounts.
@@ -329,7 +333,8 @@ read_pdf_income <- function(path, cores = 1) {
   if (length(lead) && length(lead) < ncol(V)) {
     for (k in lead) {
       z <- which(!is.na(V[, k]))
-      note[z] <- ifelse(is.na(note[z]), as.character(V[z, k]), note[z])
+      said <- cells$text[col$column == k][match(L$line[i][z], cells$line[col$column == k])]
+      note[z] <- ifelse(is.na(note[z]), said, note[z])
     }
     V <- V[, -lead, drop = FALSE]
     col$at <- col$at[-lead]
@@ -409,10 +414,12 @@ read_pdf_income <- function(path, cores = 1) {
       # A line like the one above it is a sum if it is called one, or if it is
       # that line to the krone in every column: stock that is all raw materials,
       # provisions that are all deferred tax, a group of one in the balance
-      # sheet. A column of nothing on both is like. So is the line a statement
-      # ends in, as cash at the end of a first year, which is its change alone.
-      twin <- m == 1L && all(z[1, ] == v) &&
-        (sum(v != 0) >= 2 || (sum(v != 0) == 1 && (!out$sum[pile[length(pile)]] || ends[i])))
+      # sheet. A column of nothing on both is like, and so are lines of nothing
+      # between them, as staff costs of none between the gross profit and the
+      # contribution. So is the line a statement ends in, as cash at the end of a
+      # first year, which is its change alone.
+      twin <- live[1] && sum(live) == 1L && all(z[1, ] == v) &&
+        (sum(v != 0) >= 2 || (sum(v != 0) == 1 && (!out$sum[pile[length(pile) - m + 1L]] || ends[i])))
       if (sum(live) < 1 || (sum(live) == 1 && !named[i] && !twin)) next
       if (zero && (sum(live) < 2 || !identical(r, exact))) next
       s <- .pdf_adds(z[live, , drop = FALSE], v, r, named[i])

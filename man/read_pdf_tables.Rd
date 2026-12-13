@@ -11,7 +11,8 @@ read_pdf_tables(path, cores = 1)
 with \code{type = "pdf"}.}
 
 \item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. See the section on many reports.}
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.}
 }
 \value{
 A tibble with one row per figure: \code{id}, \code{cvr}, \code{period_end} and \code{report}

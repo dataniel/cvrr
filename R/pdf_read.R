@@ -19,6 +19,11 @@
   if (is.null(cache)) cache <- FALSE
   cores <- .check_cores(cores, call)
   files <- .pdf_files(path, call)
+  # One file alone: its pages are shared between the processes instead.
+  if (ocr && cores > 1L && length(files) == 1L) {
+    old <- options(cvrr.ocr_cores = cores)
+    on.exit({ options(old); .pdf_ocr_close() }, add = TRUE)
+  }
   got <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_read_file,
                        parts = parts, ocr = ocr, focus = focus, cache = cache,
                        label = "Reading PDFs", cores = cores)

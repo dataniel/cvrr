@@ -13,7 +13,8 @@ read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE)
 or \code{\link[=read_xbrl]{read_xbrl()}} returned, or a folder of XBRL files. \code{NULL} for none.}
 
 \item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. See the section on many reports.}
+default, uses only this session. A single scanned file has its pages
+shared between them instead. See the section on many reports.}
 
 \item{ocr}{Read pages that are a picture with text recognition? Needs the
 package tesseract. See the section on scanned reports.}
@@ -92,16 +93,18 @@ returned, so take one \code{file} at a time when adding up notes.
 
 \section{Many reports}{
 
-A report takes about a second. With \code{cores} the files are shared out between
+A report takes a second or two. With \code{cores} the files are shared out between
 that many R processes, which needs the package mirai; the result is the same.
 It takes some seconds to start them, so it pays from some twenty files on.
+A single scanned file is the exception: its pages are shared out instead,
+which pays at once, as a page takes a second or two to recognise.
 }
 
 \section{Scanned reports}{
 
 A scanned report, or one printed to PDF as an image, is a picture with no
 words in it. With the package tesseract installed, with Danish, such pages
-are recognised, on this machine. It takes a few seconds a page, and only
+are recognised, on this machine. It takes a second or two a page, and only
 those pages are recognised.
 
 By default a scanned report is read for its income statement and its notes.
