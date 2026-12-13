@@ -15,13 +15,15 @@ read_pdf_income(path, cores = 1)
 
 - path:
 
-  PDF files, or a folder of them.
+  PDF files, or folders of them. Accounts in several documents, as the
+  statements in one and the notes in another, go in one folder for each
+  company, with the year in the file name where the document does not
+  say.
 
 - cores:
 
-  How many R processes to share the files between. `1`, the default,
-  uses only this session. A single scanned file has its pages shared
-  between them instead. See the section on many reports.
+  Processes to read with. A single file has its pages shared between
+  them.
 
 ## Value
 

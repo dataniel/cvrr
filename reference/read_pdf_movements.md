@@ -30,9 +30,8 @@ read_pdf_movements(path, reconciled_only = TRUE, cores = 1)
 
 - cores:
 
-  How many R processes to share the files between. `1`, the default,
-  uses only this session. A single scanned file has its pages shared
-  between them instead. See the section on many reports.
+  Processes to read with. A single file has its pages shared between
+  them.
 
 ## Value
 

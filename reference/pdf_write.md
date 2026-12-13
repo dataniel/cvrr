@@ -1,7 +1,7 @@
 # Printed accounts as a workbook to read
 
 Writes what
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
 returned to an Excel workbook made for looking it over: what was found
 and what was verified first, then each statement as it was printed, then
 every figure for analysis.
@@ -9,7 +9,7 @@ every figure for analysis.
 ## Usage
 
 ``` r
-write_pdf_accounts(x, file, overwrite = TRUE)
+pdf_write(x, file, overwrite = TRUE)
 ```
 
 ## Arguments
@@ -17,7 +17,7 @@ write_pdf_accounts(x, file, overwrite = TRUE)
 - x:
 
   What
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
 
 - file:
@@ -70,13 +70,13 @@ The sheets:
 
 ## See also
 
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-a <- read_pdf_accounts("internt", xbrl = read_reports("materiale/xbrl"))
-write_pdf_accounts(a, "regnskaber.xlsx")
+a <- pdf_verify(pdf_text("internt"), xbrl = read_reports("materiale/xbrl"))
+pdf_write(a, "regnskaber.xlsx")
 } # }
 ```

@@ -103,24 +103,15 @@
 
 ## Read the printed report
 
-- [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
-  : Printed accounts, put together and checked
-- [`pdf_detail()`](https://dataniel.github.io/cvrr/reference/pdf_detail.md)
-  : A statement in full detail, and what passed
-- [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md)
-  : How fixed assets and equity moved over the year, and what passed
-- [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
-  : Printed accounts as tidy data: each fact once, and how sure it is
-- [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
-  : Printed accounts as a panel: one row per company and year
-- [`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
+- [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+  : The text of PDFs, scanned pages recognised
+- [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
+  : The statements in PDFs, found and checked
+- [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+  : The income statement, balance sheet, cash flow, fixed assets or
+  equity, tidy and verified
+- [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
   : Printed accounts as a workbook to read
-- [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)
-  : The income statement of a printed report, and its notes
-- [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md)
-  : The fixed asset note of a printed report
-- [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)
-  : The reports in a PDF: whose, and for which period
 - [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
   : The tables of a printed report
 

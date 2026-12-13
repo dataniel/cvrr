@@ -20,7 +20,7 @@ assets, is no breakdown of it: that is in
 ``` r
 pdf_detail(
   x,
-  statement = c("income", "balance"),
+  statement = c("income", "balance", "cash_flow"),
   scenario = "actual",
   comparative = FALSE
 )
@@ -31,7 +31,7 @@ pdf_detail(
 - x:
 
   What
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
 
 - statement:
@@ -62,7 +62,7 @@ A list of two tibbles:
   one whose statement adds up), `differ` (do those copies give other
   figures, as a draft and the final report? Which is the last cannot be
   told from them; a warning names them), `verified` and `failed` as in
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md),
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md),
   `printed` (does the statement add up as printed: `"adds up"`,
   `"does not add up"`, `"not found"`...), `notes` (do the notes come to
   their lines: `"add up"`, `"do not add up"` or `"none"`), `details`
@@ -105,14 +105,14 @@ for how fixed assets and equity moved over the year,
 for every fact,
 [`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
 for named variables,
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
 for what is read.
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-a <- read_pdf_accounts("internt")
+a <- pdf_verify(pdf_text("internt"))
 d <- pdf_detail(a)
 d$status
 

@@ -60,7 +60,7 @@ company's internal accounts stand beside its filings and other companies'.</p>
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>What <code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code> returned.</p></dd>
+<dd><p>What <code><a href="pdf_verify.html">pdf_verify()</a></code> returned.</p></dd>
 
 
 <dt id="arg-basis">basis<a class="anchor" aria-label="anchor" href="#arg-basis"></a></dt>
@@ -105,7 +105,7 @@ variables that are, and <code>figures</code> those that are there.</p>
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_pdf_accounts.html">read_pdf_accounts</a></span><span class="op">(</span><span class="st">"internt"</span>, xbrl <span class="op">=</span> <span class="fu"><a href="read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="pdf_verify.html">pdf_verify</a></span><span class="op">(</span><span class="fu"><a href="pdf_text.html">pdf_text</a></span><span class="op">(</span><span class="st">"internt"</span><span class="op">)</span>, xbrl <span class="op">=</span> <span class="fu"><a href="read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu">pdf_panel</span><span class="op">(</span><span class="va">a</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">p</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"name"</span>, <span class="st">"period_end"</span>, <span class="st">"scenario"</span>, <span class="st">"revenue"</span>, <span class="st">"gross_profit"</span>, <span class="st">"profit"</span>, <span class="st">"equity"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-in"><span></span></span>

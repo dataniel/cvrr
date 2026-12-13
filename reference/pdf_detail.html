@@ -72,7 +72,7 @@ breakdown of it: that is in <code><a href="pdf_movements.html">pdf_movements()</
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_detail</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
-<span>  statement <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"income"</span>, <span class="st">"balance"</span><span class="op">)</span>,</span>
+<span>  statement <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"income"</span>, <span class="st">"balance"</span>, <span class="st">"cash_flow"</span><span class="op">)</span>,</span>
 <span>  scenario <span class="op">=</span> <span class="st">"actual"</span>,</span>
 <span>  comparative <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -83,7 +83,7 @@ breakdown of it: that is in <code><a href="pdf_movements.html">pdf_movements()</
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>What <code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code> returned.</p></dd>
+<dd><p>What <code><a href="pdf_verify.html">pdf_verify()</a></code> returned.</p></dd>
 
 
 <dt id="arg-statement">statement<a class="anchor" aria-label="anchor" href="#arg-statement"></a></dt>
@@ -111,7 +111,7 @@ as a draft and the signed copy, is set out once, from the best: the
 verified, then the one whose statement adds up), <code>differ</code> (do those
 copies give other figures, as a draft and the final report? Which is
 the last cannot be told from them; a warning names them), <code>verified</code> and
-<code>failed</code> as in <code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code>, <code>printed</code> (does the statement add
+<code>failed</code> as in <code><a href="pdf_verify.html">pdf_verify()</a></code>, <code>printed</code> (does the statement add
 up as printed: <code>"adds up"</code>, <code>"does not add up"</code>, <code>"not found"</code>...),
 <code>notes</code> (do the notes come to their lines: <code>"add up"</code>, <code>"do not add up"</code> or <code>"none"</code>), <code>details</code> (the rows in <code>lines</code> but the totals),
 <code>expanded</code> (statement lines replaced by their notes), <code>kept</code> (statement
@@ -151,13 +151,13 @@ another company's without knowing how either report was set out.</p>
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="pdf_movements.html">pdf_movements()</a></code> for how fixed assets and equity moved over the
 year, <code><a href="pdf_lines.html">pdf_lines()</a></code> for every fact, <code><a href="pdf_panel.html">pdf_panel()</a></code> for named variables,
-<code><a href="read_pdf_accounts.html">read_pdf_accounts()</a></code> for what is read.</p></div>
+<code><a href="pdf_verify.html">pdf_verify()</a></code> for what is read.</p></div>
     </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_pdf_accounts.html">read_pdf_accounts</a></span><span class="op">(</span><span class="st">"internt"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="pdf_verify.html">pdf_verify</a></span><span class="op">(</span><span class="fu"><a href="pdf_text.html">pdf_text</a></span><span class="op">(</span><span class="st">"internt"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">pdf_detail</span><span class="op">(</span><span class="va">a</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">d</span><span class="op">$</span><span class="va">status</span></span></span>
 <span class="r-in"><span></span></span>

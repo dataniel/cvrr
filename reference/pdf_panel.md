@@ -20,7 +20,7 @@ pdf_panel(x, basis = "parent", scenario = c("actual", "budget", "variance"))
 - x:
 
   What
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
 
 - basis:
@@ -74,7 +74,7 @@ for the filings.
 
 ``` r
 if (FALSE) { # \dontrun{
-a <- read_pdf_accounts("internt", xbrl = read_reports("materiale/xbrl"))
+a <- pdf_verify(pdf_text("internt"), xbrl = read_reports("materiale/xbrl"))
 p <- pdf_panel(a)
 p[c("name", "period_end", "scenario", "revenue", "gross_profit", "profit", "equity")]
 

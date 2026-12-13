@@ -1,26 +1,34 @@
-# Printed accounts, put together and checked
+# The statements in PDFs, found and checked
 
-The whole route in one call: whose reports they are, the income
+The second of three steps:
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+reads the PDFs, `pdf_verify()` finds whose reports they are, the income
 statement, the balance sheet, the cash flow and the statement of changes
-in equity, each with its notes, the movements in fixed assets, and a
-check of each figure that has something to be checked against. Made for
-reports that are not in the register, such as a company's internal
-accounts with specifications of revenue and costs. Nothing leaves the
-machine.
-[`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
+in equity, each with its notes, and the movements in fixed assets, and
+checks each figure that has something to be checked against;
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+takes out what is wanted, tidy and verified. Printed, it says for each
+report what passed and what failed.
+
+Made for reports that are not in the register, such as a company's
+internal accounts with specifications of revenue and costs. Nothing
+leaves the machine.
+[`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
 sets it all out in a workbook to read.
 
 ## Usage
 
 ``` r
-read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE)
+pdf_verify(x, xbrl = NULL, cores = 1)
 ```
 
 ## Arguments
 
-- path:
+- x:
 
-  PDF files, or a folder of them.
+  What
+  [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+  returned; or PDF files or folders, to be read first.
 
 - xbrl:
 
@@ -32,23 +40,12 @@ read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE)
 
 - cores:
 
-  How many R processes to share the files between. `1`, the default,
-  uses only this session. A single scanned file has its pages shared
-  between them instead. See the section on many reports.
-
-- ocr:
-
-  Read pages that are a picture with text recognition? Needs the package
-  tesseract. See the section on scanned reports.
-
-- all:
-
-  Of a scanned report, read every statement, and not only the income
-  statement and its notes? It takes longer.
+  How many R processes to share the reports between. `1`, the default,
+  uses only this session. See the section on many reports.
 
 ## Value
 
-A list of tibbles:
+An object of class `cvrr_pdf_accounts`, a list of tibbles:
 
 - `reports`:
 
@@ -58,10 +55,9 @@ A list of tibbles:
   said no in `failed`, how many of those that count said yes in
   `passed`, and for `income`, `balance`, `cash_flow` and `equity`
   whether it was found and adds up: `"adds up"`, `"adds up this year"`
-  (an earlier column does not), `"does not add up"`, `"not found"`, or
-  `"not read"` (a scanned report read without `all`). `notes` is the
-  number of notes read, `figures` the number of figures, `ocr_pages` the
-  number of pages read by text recognition.
+  (an earlier column does not), `"does not add up"` or `"not found"`.
+  `notes` is the number of notes read, `figures` the number of figures,
+  `ocr_pages` the number of pages read by text recognition.
 
 - `accounts`:
 
@@ -136,18 +132,13 @@ no words in it. With the package tesseract installed, with Danish, such
 pages are recognised, on this machine. It takes a second or two a page,
 and only those pages are recognised.
 
-By default a scanned report is read for its income statement and its
-notes. All pages are first recognised coarsely, which is quick and
-enough to find the income statement; that page, the pages of figures
-after it but for the other statements, and the front page are then
-recognised well. The balance sheet, cash flow and equity of such a
-report are `"not read"` in `reports`. With `all = TRUE` every page is
-recognised well and every statement read, as in a report that has its
-text. A report with its text is read in full either way. A digit read
-wrong looks like any other, so a figure from such a page is no more to
-be trusted than the checks make it: what does not add up is not
-verified. `ocr` in `accounts` marks those figures, and `ocr_pages` in
-`reports` counts the pages.
+That is done by
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md),
+for every page, once: keep what it gives, and the recognition need not
+be done again. A digit read wrong looks like any other, so a figure from
+such a page is no more to be trusted than the checks make it: what does
+not add up is not verified. `ocr` in `accounts` marks those figures, and
+`ocr_pages` in `reports` counts the pages.
 
 A page with a statement on it that does not add up is recognised again,
 in up to four other ways: closer, as one column, in black and white, and
@@ -167,8 +158,7 @@ program, and pages scanned or pasted in as a picture. Each page is taken
 as it is. A page whose words are only a heading, a stamp or a signature
 over a table that is a picture is recognised too, and what is printed as
 text on it is kept as it is; so is a page whose text is no text, a font
-without its letters. Only a report that is mostly pictures is read for
-its income statement alone without `all`.
+without its letters.
 
 What was recognised is kept for the session, so that reading the same
 file again is quick. It is kept in the session's temporary folder and
@@ -303,34 +293,26 @@ the others by hand.
 
 ## See also
 
-[`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md)
-for tidy data, each fact once, and
-[`pdf_panel()`](https://dataniel.github.io/cvrr/reference/pdf_panel.md)
-for one row per company and year as
-[`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md);
-[`write_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/write_pdf_accounts.md)
-to read it in a workbook;
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md),
+the step before;
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md),
+the step after;
+[`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
+to read it all in a workbook;
 [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
 for the same from XBRL;
 [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
-for what is in none of the parts.
+for what is in none of the statements.
 
 ## Examples
 
 ``` r
 if (FALSE) { # \dontrun{
-filed <- read_reports("materiale/xbrl")
-a <- read_pdf_accounts("internt", xbrl = filed)
-a$reports[c("cvr", "period_end", "verified", "income", "balance", "cash_flow")]
-
-# From revenue to gross profit, with the notes to each line
-x <- a$accounts[a$accounts$statement == "income" & a$accounts$column == 1, ]
-x[c("cvr", "year", "explains", "label", "value", "as_filed")]
-
-# The balance sheet, both sides
-a$accounts[a$accounts$statement %in% c("assets", "liabilities") &
-             a$accounts$part == "statement", c("statement", "label", "year", "value")]
-
-write_pdf_accounts(a, "regnskaber.xlsx")
+t <- pdf_text("internt")
+a <- pdf_verify(t, xbrl = read_reports("materiale/xbrl"))
+a                                    # what passed and what failed
+a$checks[a$checks$ok %in% FALSE, ]   # why
+pdf_extract(a, "income")
+pdf_write(a, "regnskaber.xlsx")
 } # }
 ```

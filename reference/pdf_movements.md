@@ -27,7 +27,7 @@ pdf_movements(x)
 - x:
 
   What
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
 
 ## Value
@@ -71,7 +71,7 @@ for the fixed asset notes alone.
 
 ``` r
 if (FALSE) { # \dontrun{
-a <- read_pdf_accounts("internt", all = TRUE)
+a <- pdf_verify(pdf_text("internt"))
 m <- pdf_movements(a)
 m$status
 

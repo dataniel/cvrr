@@ -1,7 +1,7 @@
 # Printed accounts as tidy data: each fact once, and how sure it is
 
 Takes what
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
 returned and makes data of it: one row per fact, with what it is, for
 which period, and whether it is verified. A figure printed in several
 places is one row, from the best of them, and standing in two places
@@ -18,7 +18,7 @@ pdf_lines(x, scenario = c("actual", "budget", "variance"), .places = FALSE)
 - x:
 
   What
-  [`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
 
 - scenario:
@@ -93,7 +93,7 @@ same in kroner are one amount where they differ by the rounding.
 
 It vouches for the amount, not for the name: `element` is told by the
 line's words (see
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md)).
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)).
 Held against the filings of 341 public reports, 94 to 96 of 100 verified
 amounts in the statements are in the filing for that company and date,
 the rest mostly subtotals the filing does not tag, against 65 to 73 of
@@ -111,7 +111,7 @@ gives for the filings.
 
 ``` r
 if (FALSE) { # \dontrun{
-a <- read_pdf_accounts("internt")
+a <- pdf_verify(pdf_text("internt"))
 l <- pdf_lines(a)
 # Staff costs, actual and budget, over the years
 l[l$element %in% "EmployeeBenefitsExpense", c("period_end", "scenario", "value", "verified")]

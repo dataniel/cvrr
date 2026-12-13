@@ -34,10 +34,13 @@
 <url><loc>https://dataniel.github.io/cvrr/reference/find_signs.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/index.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_detail.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/pdf_extract.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_lines.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_movements.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_panel.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_accounts.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/pdf_text.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/pdf_verify.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/pdf_write.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_income.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_movements.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_reports.html</loc></url>
@@ -45,7 +48,6 @@
 <url><loc>https://dataniel.github.io/cvrr/reference/read_reports.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_taxonomy.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_xbrl.html</loc></url>
-<url><loc>https://dataniel.github.io/cvrr/reference/write_pdf_accounts.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/xbrl_accounts.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/xbrl_company.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/xbrl_fill.html</loc></url>

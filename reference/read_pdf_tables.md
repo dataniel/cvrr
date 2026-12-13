@@ -21,9 +21,8 @@ read_pdf_tables(path, cores = 1)
 
 - cores:
 
-  How many R processes to share the files between. `1`, the default,
-  uses only this session. A single scanned file has its pages shared
-  between them instead. See the section on many reports.
+  Processes to read with. A single file has its pages shared between
+  them.
 
 ## Value
 
@@ -50,7 +49,7 @@ does the reading for you, and checks it.
 A scanned report is a picture and has no words in it. With the package
 tesseract its pages are recognised on this machine, as described under
 scanned reports in
-[`read_pdf_accounts()`](https://dataniel.github.io/cvrr/reference/read_pdf_accounts.md);
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md);
 without it, such a file is named in a warning and gives no rows. A digit
 read wrong looks like any other digit, so a table read this way is to be
 checked by its sums before it is trusted.
