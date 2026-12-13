@@ -928,10 +928,15 @@ read_pdf_income <- function(path, cores = 1) {
   label <- z$L$label[i]
   # The numbers of people under the staff costs are not part of the sum; each
   # table of the note is added up by itself.
-  r <- .pdf_reduce(V, ifelse(nzchar(label), label, "i alt"))
+  # "Of which within a year" just above a total with no name is taken off:
+  # the debt, less what falls due within the year, is the rest.
+  named_as <- ifelse(nzchar(label), label, "i alt")
+  off <- grepl("^\\W*(heraf|hvoraf|of which)\\b", tolower(named_as)) & c(!nzchar(label)[-1], FALSE)
+  named_as[off] <- sub("^\\W*(heraf|hvoraf|of which)\\s*", "", named_as[off], ignore.case = TRUE)
+  r <- .pdf_reduce(V, named_as)
   b <- list(V = V, label = label, sum = r$sum, at = m$at, page = z$L$page[i], rows = i, L = z$L,
             top = if (!is.null(z$heading)) z$rows[1] - 1L,
-            refs = m$note[some])
+            refs = m$note[some], off = off)
   b$unit <- .pdf_units(b, in_thousands, like)
   hit <- .pdf_same(V, b$unit$unit, s$V[j, ], unit$unit)
   # The amount is in the note: as the sum of the lines above, as the first of
@@ -949,11 +954,11 @@ read_pdf_income <- function(path, cores = 1) {
       a <- sweep(V, 2, b$unit$unit, "*")
       a[is.na(a)] <- 0
       room <- if (any(b$unit$unit == 1000) || unit$unit[1] == 1000) 1000 else 1
+      years <- unique(stats::na.omit(.pdf_year(b$unit$header)))
       hit <- hit | (ending & apply(abs(abs(a) - abs(want)) <= room, 1, any))
       # Columns for classes, and not years: the line may be all of them where
       # there is no column for the total, or the debt less what falls due
       # within the year.
-      years <- unique(stats::na.omit(.pdf_year(b$unit$header)))
       if (!any(hit & ending) && ncol(a) > 1 && length(years) <= 1) {
         whole <- abs(abs(rowSums(a)) - abs(want)) <= room * ncol(a)
         pair <- apply(a, 1, function(x) {
@@ -962,9 +967,33 @@ read_pdf_income <- function(path, cores = 1) {
         })
         hit <- hit | (ending & (whole | pair))
       }
+      # Debt this year, what of it falls due within the year, after five
+      # years, and debt last year: the long-term part is the first less the
+      # second, though the columns are not all classes.
+      if (!any(hit & ending) && ncol(a) > 2) {
+        less <- apply(a, 1, function(x) any(x[1] != 0 & x[-1] != 0 &
+                                               abs(abs(x[1] - x[-1]) - abs(want)) <= room))
+        hit <- hit | (ending & less)
+      }
+      # The classes in two tables, one under the other: the line is what they
+      # are all worth at the end of the year.
+      worth <- grepl("regnskabsm.ssig|bogf.rt|carrying", tolower(label))
+      if (!any(hit & ending) && sum(worth) >= 2 && length(years) <= 1 &&
+          abs(sum(abs(a[worth, , drop = FALSE])) - abs(want)) <= room * sum(a[worth, ] != 0))
+        hit <- hit | worth
     }
   }
-  b$ok <- any(hit & (r$sum | cumsum(!r$sum) <= 1 | ending |
+  # A total under a rule often has no name, and the last line of a note is
+  # where it ends. Where a line above has lost last year's figure, the columns
+  # do not all add up; this year's must.
+  foot <- !grepl("[[:alpha:]]{3}", label) | seq_along(label) == length(label)
+  # A line of the note by name with the line's amounts of both years, as what
+  # of the debt falls due within the year: that is the line.
+  named <- !foot & (sum(s$V[j, ] != 0, na.rm = TRUE) >= 2 |
+    grepl("0 ?- ?1 \u00e5r|inden for (1|et|12)|kortfrist|n\u00e6ste \u00e5r|within (one|1) year", tolower(label)))
+  if (any(hit & foot & !r$sum))
+    foot <- foot & .pdf_reduce(V[, 1, drop = FALSE], named_as)$sum
+  b$ok <- any(hit & (r$sum | cumsum(!r$sum) <= 1 | ending | foot | named |
                        vapply(label, .alike, NA, b = s$label[j])))
   b$unit$header <- .pdf_like_statement(b, unit$header)
   if (b$ok) .pdf_turn_note(b, r, hit, s$V[j, ]) else { b$turned <- FALSE; b }
@@ -982,7 +1011,8 @@ read_pdf_income <- function(path, cores = 1) {
   # The note may have the parent's columns only; the sign is the same.
   w <- v[!is.na(v) & v != 0]
   same <- if (k <= length(v) && !is.na(v[k]) && v[k] != 0) v[k] else w[1]
-  if (sign(b$V[i, k]) != sign(same)) turn <- -turn
+  # What is taken off has its minus whatever the line it is.
+  if (sign(b$V[i, k]) != sign(same) && !isTRUE(b$off[i])) turn <- -turn
   b$turned <- turn < 0
   b$V <- b$V * turn
   b

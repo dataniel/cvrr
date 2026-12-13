@@ -575,3 +575,96 @@ test_that("a scan's note column, a speck in the margin and a line of nothing are
   expect_equal(s$note[s$label == "Afskrivninger"], "5,6")
   expect_equal(unname(s$V[s$label == "Skat af årets resultat", ]), c(-486, 1119))
 })
+
+test_that("a note ties by a total with no name, by debt less what falls due, and by classes in two tables", {
+  income <- list(
+    c("Resultatopgørelse"), c("Note", "2023", "2022"),
+    c("Nettoomsætning", "3.000.000", "2.800.000"),
+    c("2. Personaleomkostninger", "-1.000.000", "-900.000"),
+    c("Afskrivninger", "-500.000", "-500.000"),
+    c("4. Andre driftsomkostninger", "0", "0"),
+    c("Årets resultat", "1.500.000", "1.400.000"))
+  assets <- list(
+    c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+    c("3. Materielle anlægsaktiver", "4.000.000", "4.500.000"),
+    c("Likvide beholdninger", "1.000.000", "400.000"),
+    c("Aktiver i alt", "5.000.000", "4.900.000"))
+  debt <- list(
+    c("Balance 31. december"), c("Passiver", "2023", "2022"),
+    c("Virksomhedskapital", "500.000", "500.000"),
+    c("Overført resultat", "2.300.000", "2.000.000"),
+    c("Egenkapital i alt", "2.800.000", "2.500.000"),
+    c("5. Langfristet gæld", "1.800.000", "2.000.000"),
+    c("Kortfristet gæld", "400.000", "400.000"),
+    c("Gældsforpligtelser i alt", "2.200.000", "2.400.000"),
+    c("Passiver i alt", "5.000.000", "4.900.000"))
+  notes <- list(
+    c("Noter"),
+    c("2. Personaleomkostninger"), c("", "2023", "2022"),
+    # Last year's wages are not printed; the total under the rule is.
+    c("Lønninger", "950.000", ""),
+    c("Pension", "50.000", "60.000"),
+    c("", "1.000.000", "900.000"),
+    c("3. Materielle anlægsaktiver"), c("", "Grunde", "Maskiner"),
+    c("Kostpris ultimo", "3.000.000", "1.000.000"),
+    c("Regnskabsmæssig værdi 31. december", "2.500.000", "800.000"),
+    c("", "Inventar", "Leasing"),
+    c("Kostpris ultimo", "600.000", "400.000"),
+    c("Regnskabsmæssig værdi 31. december", "500.000", "200.000"),
+    c("4. Andre driftsomkostninger"),
+    c("Tab ved salg af truck", "0", "20.000"),
+    c("5. Langfristet gæld"),
+    c("", "31/12 2023", "Inden for 1 år", "Efter 5 år", "31/12 2022"),
+    c("Realkreditinstitut", "2.200.000", "400.000", "1.000.000", "2.400.000"))
+  a <- suppressWarnings(read_pdf_accounts(report(front, income, assets, debt, notes,
+                                                 edges = c(300, 380, 460, 540))))
+  n <- a$accounts[a$accounts$part == "note", ]
+  for (k in c("2", "3", "5")) expect_true(any(n$reconciled[n$note == k]), label = paste("note", k))
+  expect_true(a$checks$ok[a$checks$check == "notes add up"])
+  # A line of nothing has nothing to tie.
+  expect_false(isTRUE(grepl("driftsomkostninger", a$checks$detail[a$checks$check == "notes add up"])))
+})
+
+test_that("what falls due within a year is taken off, and a note on a part of a line is named so", {
+  income <- list(
+    c("Resultatopgørelse"), c("Note", "2023", "2022"),
+    c("Nettoomsætning", "5.000.000", "4.000.000"),
+    c("3. Administrationsomkostninger", "-2.000.000", "-1.800.000"),
+    c("Årets resultat", "3.000.000", "2.200.000"))
+  assets <- list(
+    c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+    c("Tilgodehavender", "400.000", "500.000"),
+    c("Likvide beholdninger", "3.000.000", "2.500.000"),
+    c("Oms\u00e6tningsaktiver i alt", "3.400.000", "3.000.000"),
+    c("Aktiver i alt", "3.400.000", "3.000.000"))
+  debt <- list(
+    c("Balance 31. december"), c("Passiver", "2023", "2022"),
+    c("Virksomhedskapital", "500.000", "500.000"),
+    c("Overf\u00f8rt resultat", "1.500.000", "500.000"),
+    c("Egenkapital i alt", "2.000.000", "1.000.000"),
+    c("6. Leasinggæld", "900.000", "1.500.000"),
+    c("6. Kortfristet del af leasinggæld", "500.000", "500.000"),
+    c("Gældsforpligtelser i alt", "1.400.000", "2.000.000"),
+    c("Passiver i alt", "3.400.000", "3.000.000"))
+  notes <- list(
+    c("Noter"),
+    c("3. Personaleomkostninger"), c("", "2023", "2022"),
+    c("Lønninger", "1.000.000", "900.000"),
+    c("Pension", "100.000", "100.000"),
+    c("", "1.100.000", "1.000.000"),
+    c("Administrationsomkostninger", "800.000", "700.000"),
+    c("Produktionsomkostninger", "300.000", "300.000"),
+    c("", "1.100.000", "1.000.000"),
+    c("6. Leasinggæld"), c("", "2023", "2022"),
+    c("Leasinggæld i alt", "1.400.000", "2.000.000"),
+    c("Heraf forfalder inden for 1 år", "-500.000", "-500.000"),
+    c("", "900.000", "1.500.000"))
+  a <- suppressWarnings(read_pdf_accounts(report(front, income, assets, debt, notes)))
+  n <- a$accounts[a$accounts$part == "note" & a$accounts$note == "6", ]
+  expect_true(all(n$reconciled))
+  expect_setequal(strsplit(unique(n$explains), "; ")[[1]],
+                  c("Leasinggæld", "Kortfristet del af leasinggæld"))
+  ch <- a$checks[a$checks$check == "notes add up", ]
+  expect_true(ch$ok)
+  expect_match(ch$detail, "a part of it: Administrationsomkostninger (note 3)", fixed = TRUE)
+})

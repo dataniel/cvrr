@@ -174,7 +174,10 @@ add up, the check says yes all the same and \code{detail} says which.
 \itemize{
 \item \strong{notes add up}: the notes the statements refer to come to the amounts of
 their lines, or end in them. \code{detail} names those that do not, and those
-where no figures were found, which may be notes in words.
+where no figures were found, which may be notes in words. A note that
+tells only a part of its line, as the staff costs among the administration
+costs, under the line's own name and with less, is named as a part of it,
+and is not against. Nor is a note to a line of nothing.
 }
 
 Between them:

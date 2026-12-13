@@ -123,7 +123,10 @@
 #'
 #' * **notes add up**: the notes the statements refer to come to the amounts of
 #'   their lines, or end in them. `detail` names those that do not, and those
-#'   where no figures were found, which may be notes in words.
+#'   where no figures were found, which may be notes in words. A note that
+#'   tells only a part of its line, as the staff costs among the administration
+#'   costs, under the line's own name and with less, is named as a part of it,
+#'   and is not against. Nor is a note to a line of nothing.
 #'
 #' Between them:
 #' * **cash as in the balance sheet**: the cash at the end of the cash flow is a
@@ -397,12 +400,27 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   st <- a[a$part == "statement", ]
   ref <- unique(st[!is.na(st$note), c("label", "note")])
   if (nrow(ref)) {
-    tied <- ref$label %in% .pdf_explained(n$explains[n$reconciled & n$level == 1L])
+    # A note read as part of another may still be the one the line points to.
+    tied <- ref$label %in% .pdf_explained(n$explains[n$reconciled])
     read <- ref$label %in% .pdf_explained(n$explains)
-    if (any(read)) ok["notes add up"] <- all(tied[read])
+    # A line of nothing has nothing to tie: its note tells what there was before.
+    nil <- tapply(st$value, st$label, function(v) all(is.na(v) | v == 0))
+    none <- ref$label %in% names(nil)[nil]
+    read <- read & !none
+    # A note on staff costs under the administration costs tells what of them
+    # is staff: a line of the note under the same name, and less than it.
+    part <- read & !tied & vapply(seq_len(nrow(ref)), function(k) {
+      mine <- n[vapply(strsplit(as.character(n$explains), "; ", fixed = TRUE),
+                       function(e) ref$label[k] %in% e, NA), ]
+      whole <- abs(st$value[st$label == ref$label[k]][1] * st$unit[st$label == ref$label[k]][1])
+      same <- .pdf_label_key(mine$label) == .pdf_label_key(ref$label[k]) & nzchar(.pdf_label_key(mine$label))
+      any(same & abs(mine$value * mine$unit) < whole & mine$value != 0, na.rm = TRUE)
+    }, NA)
+    if (any(read & !part)) ok["notes add up"] <- all(tied[read & !part])
     say <- function(i, what) if (any(i))
       paste0(what, paste0(ref$label[i], " (note ", ref$note[i], ")", collapse = "; "))
-    d <- c(say(read & !tied, "another amount: "), say(!read, "no figures found: "))
+    d <- c(say(read & !tied & !part, "another amount: "), say(part, "a part of it: "),
+           say(!read & !none, "no figures found: "))
     if (length(d)) detail["notes add up"] <- paste(d, collapse = ". ")
   }
   gross <- which(grepl("^\\W*(brutto(fortjeneste|resultat|avance)|gross (profit|result|margin|loss))", tolower(s1$label)))[1]
