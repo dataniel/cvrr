@@ -7,11 +7,13 @@
 read_pdf_income(path, cores = 1)
 }
 \arguments{
-\item{path}{PDF files, or a folder of them.}
+\item{path}{PDF files, or folders of them. Accounts in several documents,
+as the statements in one and the notes in another, go in one folder for
+each company, with the year in the file name where the document does not
+say.}
 
-\item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. A single scanned file has its pages
-shared between them instead. See the section on many reports.}
+\item{cores}{Processes to read with. A single file has its pages shared
+between them.}
 }
 \value{
 A tibble with one row per figure: \code{id}, \code{cvr}, \code{name}, \code{period_start},
@@ -89,3 +91,4 @@ p[p$part == "note" & grepl("personale", p$explains, ignore.case = TRUE), ]
 than one, \code{\link[=read_pdf_movements]{read_pdf_movements()}} for the fixed asset note, \code{\link[=read_pdf_tables]{read_pdf_tables()}}
 for every line of the report.
 }
+\keyword{internal}

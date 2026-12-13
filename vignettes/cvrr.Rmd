@@ -56,90 +56,59 @@ hits <- hits[hits$slutdato >= "2023-01-01", ]
 fetch_reports(hits, path = "materiale", type = "pdf")
 ```
 
-The PDF has what the XBRL file leaves out. `read_pdf_movements()` reads the
-fixed asset note and keeps the classes where cost and depreciation roll forward
-and give the carrying amount; `read_pdf_tables()` gives every other line with a
-figure. Danish and English reports are read. Scanned ones have no text, and are
-named in a warning, as are those with fixed assets but no note that could be
-read:
+The PDF has what the XBRL file leaves out, and accounts that were never
+filed, such as internal ones with specifications of revenue and costs, are
+only in a PDF. Reading them is three steps. `pdf_text()` reads the text of
+every page; a scanned page, or a table pasted in as a picture, is recognised
+with the package tesseract, on the machine. That is the slow step, so keep
+what it gives. `pdf_verify()` finds whose reports they are and the income
+statement, the balance sheet, the cash flow and the statement of changes in
+equity with their notes and the notes to those, and the movements in fixed
+assets, and checks them: within each statement, between them, and against
+the XBRL filing for the same company and year. Printed, it says what passed
+and what failed. Nothing leaves the machine:
 
 ```{r}
-read_pdf_movements("materiale")             # purchases, disposals, depreciation
-t <- read_pdf_tables("materiale")
-t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
+t <- pdf_text("internt", cores = 4)
+saveRDS(t, "internt-tekst.rds")             # recognised once
+
+a <- pdf_verify(t, xbrl = read_reports("materiale"))
+a                                           # per report: found, adds up, verified
+a$checks[a$checks$ok %in% FALSE, ]          # why not
+pdf_write(a, "regnskaber.xlsx")             # to read: overview first
 ```
 
-For accounts that were never filed, such as internal ones with specifications
-of revenue and costs, `read_pdf_accounts()` does it all: whose they are, the
-income statement, the balance sheet, the cash flow and the statement of changes
-in equity with their notes and the notes to those, the movements in fixed assets,
-and checks within each statement, between them, and against the XBRL filing for
-the same company and year. Nothing leaves the machine:
+`pdf_extract()` takes out what is wanted, tidy, one row per figure, and only
+what has proved itself. The income statement, the balance sheet and the cash
+flow come as far down as the notes go, each line replaced by the lines of its
+note where they add up to it, so that the details come to the result for the
+year, to the total of each side, or to the cash at the end less that at the
+start. Fixed assets come class by class, and equity reserve by reserve, from
+the start of the year to its end, which is the line in the balance sheet:
 
 ```{r}
-filed <- read_reports("materiale")
-a <- read_pdf_accounts("internt", xbrl = filed)   # cores = 8 for many
+income <- pdf_extract(a, "income")
+attr(income, "status")                      # per report: adds up? kept as printed?
+income[income$kind == "detail", ]           # statement_line, detail_1, detail_2: sums to the result
 
-a$reports                                   # whose, what was found, verified?
-a$checks[a$checks$ok %in% FALSE, ]          # what to look at by hand
-a$accounts                                  # every statement and its notes,
-                                            # with the XBRL element of each line
-a$movements                                 # the fixed asset note
-
-write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
+pdf_extract(a, "balance")
+pdf_extract(a, "cash_flow")                 # opening, the flows, closing
+pdf_extract(a, "fixed_assets")              # opening, additions, ..., closing
+pdf_extract(a, "equity")
 ```
-
-Tidy sets come out of it. `pdf_lines()` gives every fact once, with its
-scenario (actual, budget, variance), period and whether it is verified;
-`pdf_panel()` gives one row per company and year with the variables of
-`xbrl_panel()`, so printed and filed accounts bind together. `pdf_detail()`
-gives the income statement or the balance sheet as far down as the notes go,
-each line replaced by the lines of its note where they add up to it, so that
-the details come to the result for the year or to the total of each side,
-with a status of what passed; `pdf_movements()` gives how fixed assets and
-equity moved over the year, checked from start to end and against the
-balance sheet:
-
-```{r}
-d <- pdf_detail(a)                          # or pdf_detail(a, "balance")
-d$status                                    # per report: adds up? kept as printed?
-d$lines[d$lines$kind == "detail", ]         # statement_line, detail_1, detail_2: sums to the total
-
-m <- pdf_movements(a)
-m$lines[m$lines$verified, ]                 # opening, additions, ..., closing
-```
-
-A scanned report is read by text recognition, with the package tesseract, on
-the machine. That takes time, so only its income statement and notes are read;
-`read_pdf_accounts("internt", all = TRUE)` reads all of it. A document that is
-partly printed and partly scanned, or has tables pasted in as pictures, is read
-page by page as what each page is. What was recognised is kept for the
-session, so a second reading is quick. Where the reports for two years of one
-company are read together, last year's figures in the newer one are held
-against the older one.
 
 The income statement and its notes may be in separate documents. Put them in
 the same folder, one for each company, and with the year in the file name if the
 document does not say; `a$reports$documents` shows what was put together.
+Where the reports for two years of one company are read together, last
+year's figures in the newer one are held against the older one.
 
-The parts can be read one by one. `read_pdf_income()` reads the income statement and the notes to it. It goes by
-the sums and not by the names of the lines, so it also reads reports that were
-never filed, with a company's own specifications. `reconciled` says if the
-figures vouch for each other. A note on costs gets the sign of its line in the
-statement, so the two can be held together, and `turned` marks where that was
-done:
+What is in none of the statements, `read_pdf_tables()` gives: every table,
+line by line, with its title and columns:
 
 ```{r}
-p <- read_pdf_income("internt")
-p[p$part == "statement" & p$column == 1, c("note", "label", "role", "value")]
-p[p$part == "note" & p$explains == "Personaleomkostninger", c("label", "header", "value")]
-```
-
-The company and the period are read from the front page. Where two reports are
-bound together in one file they are told apart, and `report` numbers them:
-
-```{r}
-read_pdf_reports("internt")                 # whose, which period, which pages
+t <- read_pdf_tables("materiale")
+t[grepl("gager", t$label), c("cvr", "period_end", "label", "column", "value")]
 ```
 
 `read_reports()` reads the folder, corrects what is demonstrably tagged

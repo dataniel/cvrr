@@ -1,6 +1,6 @@
 # From printed accounts to data
 #
-# read_pdf_accounts() keeps every figure as it stands on the page: one row per
+# pdf_verify() keeps every figure as it stands on the page: one row per
 # figure, in the column it was printed in, as often as it was printed. Data to
 # analyse wants each fact once: what it is, for which period, how sure it is.
 # A column says the period, or the budget beside it, or a class of assets; a
@@ -50,7 +50,7 @@
       m <- .PDF_MONTH_NAMES[substr(gsub("[^a-z\u00e6\u00f8\u00e5]", "", w[3]), 1, 3)]
       d <- c(as.integer(w[2]), as.integer(m), as.integer(w[length(w) - 1L]))
     }
-    if (!anyNA(d)) out[i] <- suppressWarnings(as.Date(sprintf("%04d-%02d-%02d", d[3], d[2], d[1])))
+    if (!anyNA(d)) out[i] <- as.Date(sprintf("%04d-%02d-%02d", d[3], d[2], d[1]), format = "%Y-%m-%d")
   }
   out
 }
@@ -180,7 +180,7 @@
 
 #' Printed accounts as tidy data: each fact once, and how sure it is
 #'
-#' Takes what [read_pdf_accounts()] returned and makes data of it: one row
+#' Takes what [pdf_verify()] returned and makes data of it: one row
 #' per fact, with what it is, for which period, and whether it is verified.
 #' A figure printed in several places is one row, from the best of them, and
 #' standing in two places verifies it.
@@ -227,13 +227,13 @@
 #' kroner are one amount where they differ by the rounding.
 #'
 #' It vouches for the amount, not for the name: `element` is told by the
-#' line's words (see [read_pdf_accounts()]). Held against the filings of 341
+#' line's words (see [pdf_verify()]). Held against the filings of 341
 #' public reports, 94 to 96 of 100 verified amounts in the statements are in
 #' the filing for that company and date, the rest mostly subtotals the filing
 #' does not tag, against 65 to 73 of those not verified; and 96 to 97 of 100
 #' verified lines with an element the filing has are that element's amount.
 #'
-#' @param x What [read_pdf_accounts()] returned.
+#' @param x What [pdf_verify()] returned.
 #' @param scenario The scenarios to keep. By default all; per cent columns are
 #'   no amounts and are left out unless asked for.
 #' @param .places For use within the package: each place a fact stands, once
@@ -256,18 +256,18 @@
 #'   variables, as [xbrl_panel()] gives for the filings.
 #' @examples
 #' \dontrun{
-#' a <- read_pdf_accounts("internt")
+#' a <- pdf_verify(pdf_text("internt"))
 #' l <- pdf_lines(a)
 #' # Staff costs, actual and budget, over the years
 #' l[l$element %in% "EmployeeBenefitsExpense", c("period_end", "scenario", "value", "verified")]
 #' # Only what is verified
 #' l[l$verified, ]
 #' }
-#' @export
+#' @keywords internal
 pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places = FALSE) {
   need <- c("reports", "accounts")
   if (!is.list(x) || !all(need %in% names(x)))
-    cli::cli_abort("{.arg x} must be what {.fn read_pdf_accounts} returned.")
+    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   scenario <- match.arg(scenario, c("actual", "budget", "variance", "per cent"), several.ok = TRUE)
   a <- as.data.frame(x$accounts)
   if (!nrow(a)) return(.pdf_lines_skeleton(.places))
@@ -314,7 +314,10 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places =
 
   # A balance is at a point in time; one at the start is the end of the period
   # before.
-  low <- tolower(a$label)
+  # A space that recognition put before a point: "31 . december".
+  low <- gsub("\\s+([.,])", "\\1", tolower(a$label))
+  # And a comma it read for the point after a day: "31, december".
+  low <- gsub("(\\b\\d{1,2}),\\s*(jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)", "\\1. \\2", low)
   # The words, or the date in the line: "Egenkapital 01-01-2023", or the
   # first of May where the year starts then.
   on <- .pdf_label_date(low)
@@ -453,14 +456,14 @@ print.cvrr_pdf_lines <- function(x, ...) {
 #' @seealso [pdf_lines()] for every fact, [xbrl_panel()] for the filings.
 #' @examples
 #' \dontrun{
-#' a <- read_pdf_accounts("internt", xbrl = read_reports("materiale/xbrl"))
+#' a <- pdf_verify(pdf_text("internt"), xbrl = read_reports("materiale/xbrl"))
 #' p <- pdf_panel(a)
 #' p[c("name", "period_end", "scenario", "revenue", "gross_profit", "profit", "equity")]
 #'
 #' # Beside the filings
 #' both <- dplyr::bind_rows(pdf = p, xbrl = xbrl_panel(read_xbrl("materiale/xbrl")), .id = "from")
 #' }
-#' @export
+#' @keywords internal
 pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "variance")) {
   basis <- match.arg(basis, c("parent", "consolidated"), several.ok = TRUE)
   scenario <- match.arg(scenario, c("actual", "budget", "variance"), several.ok = TRUE)

@@ -7,7 +7,7 @@
 pdf_lines(x, scenario = c("actual", "budget", "variance"), .places = FALSE)
 }
 \arguments{
-\item{x}{What \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned.}
+\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
 
 \item{scenario}{The scenarios to keep. By default all; per cent columns are
 no amounts and are left out unless asked for.}
@@ -30,7 +30,7 @@ the trust: \code{verified}, \code{reconciled}, \code{confirmed}, \code{as_filed}
 period end of the report it was read in), \code{page} and \code{file}.
 }
 \description{
-Takes what \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned and makes data of it: one row
+Takes what \code{\link[=pdf_verify]{pdf_verify()}} returned and makes data of it: one row
 per fact, with what it is, for which period, and whether it is verified.
 A figure printed in several places is one row, from the best of them, and
 standing in two places verifies it.
@@ -82,7 +82,7 @@ does not give another. A figure in a report in thousands and the same in
 kroner are one amount where they differ by the rounding.
 
 It vouches for the amount, not for the name: \code{element} is told by the
-line's words (see \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}). Held against the filings of 341
+line's words (see \code{\link[=pdf_verify]{pdf_verify()}}). Held against the filings of 341
 public reports, 94 to 96 of 100 verified amounts in the statements are in
 the filing for that company and date, the rest mostly subtotals the filing
 does not tag, against 65 to 73 of those not verified; and 96 to 97 of 100
@@ -91,7 +91,7 @@ verified lines with an element the filing has are that element's amount.
 
 \examples{
 \dontrun{
-a <- read_pdf_accounts("internt")
+a <- pdf_verify(pdf_text("internt"))
 l <- pdf_lines(a)
 # Staff costs, actual and budget, over the years
 l[l$element \%in\% "EmployeeBenefitsExpense", c("period_end", "scenario", "value", "verified")]
@@ -103,3 +103,4 @@ l[l$verified, ]
 \code{\link[=pdf_panel]{pdf_panel()}} for one row per company and year with named
 variables, as \code{\link[=xbrl_panel]{xbrl_panel()}} gives for the filings.
 }
+\keyword{internal}

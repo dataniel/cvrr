@@ -5,15 +5,19 @@
 # the report to another, and by being what was filed. This file puts the parts
 # together and asks for all four.
 
-#' Printed accounts, put together and checked
+#' The statements in PDFs, found and checked
 #'
-#' The whole route in one call: whose reports they are, the income statement,
-#' the balance sheet, the cash flow and the statement of changes in equity, each
-#' with its notes, the movements in fixed assets, and a check of each figure that
-#' has something to be checked against. Made for reports that are not in the
-#' register, such as a company's internal accounts with specifications of revenue
-#' and costs. Nothing leaves the machine. [write_pdf_accounts()] sets it all out
-#' in a workbook to read.
+#' @description
+#' The second of three steps: [pdf_text()] reads the PDFs, `pdf_verify()` finds
+#' whose reports they are, the income statement, the balance sheet, the cash
+#' flow and the statement of changes in equity, each with its notes, and the
+#' movements in fixed assets, and checks each figure that has something to be
+#' checked against; [pdf_extract()] takes out what is wanted, tidy and
+#' verified. Printed, it says for each report what passed and what failed.
+#'
+#' Made for reports that are not in the register, such as a company's internal
+#' accounts with specifications of revenue and costs. Nothing leaves the
+#' machine. [pdf_write()] sets it all out in a workbook to read.
 #'
 #' @section The statements:
 #' Each is found the same way: it adds up, line by line, to its last line. What
@@ -62,15 +66,8 @@
 #' are recognised, on this machine. It takes a second or two a page, and only
 #' those pages are recognised.
 #'
-#' By default a scanned report is read for its income statement and its notes.
-#' All pages are first recognised coarsely, which is quick and enough to find
-#' the income statement; that page, the pages of figures after it but for the
-#' other statements, and the front page are then recognised well. The balance
-#' sheet, cash flow and equity of such a report are `"not read"` in `reports`.
-#' With `all = TRUE` every page is recognised well and every statement read, as
-#' in a report that has its text. A report with its text is read in full either
-#' way.
-#' A digit read wrong
+#' That is done by [pdf_text()], for every page, once: keep what it gives, and
+#' the recognition need not be done again. A digit read wrong
 #' looks like any other, so a figure from such a page is no more to be trusted
 #' than the checks make it: what does not add up is not verified. `ocr` in
 #' `accounts` marks those figures, and `ocr_pages` in `reports` counts the pages.
@@ -91,8 +88,7 @@
 #' it is. A page whose words are only a heading, a stamp or a signature over a
 #' table that is a picture is recognised too, and what is printed as text on it
 #' is kept as it is; so is a page whose text is no text, a font without its
-#' letters. Only a report that is mostly pictures is read for its income
-#' statement alone without `all`.
+#' letters.
 #'
 #' What was recognised is kept for the session, so that reading the same file
 #' again is quick. It is kept in the session's temporary folder and gone when R
@@ -204,26 +200,21 @@
 #' income statement adds up and no check that counts says no; look at the
 #' others by hand.
 #'
-#' @param path PDF files, or a folder of them.
+#' @param x What [pdf_text()] returned; or PDF files or folders, to be read
+#'   first.
 #' @param xbrl The filings to hold the reports against: what [read_reports()]
 #'   or [read_xbrl()] returned, or a folder of XBRL files. `NULL` for none.
-#' @param cores How many R processes to share the files between. `1`, the
-#'   default, uses only this session. A single scanned file has its pages
-#'   shared between them instead. See the section on many reports.
-#' @param ocr Read pages that are a picture with text recognition? Needs the
-#'   package tesseract. See the section on scanned reports.
-#' @param all Of a scanned report, read every statement, and not only the
-#'   income statement and its notes? It takes longer.
+#' @param cores How many R processes to share the reports between. `1`, the
+#'   default, uses only this session. See the section on many reports.
 #'
-#' @return A list of tibbles:
+#' @return An object of class `cvrr_pdf_accounts`, a list of tibbles:
 #' \describe{
 #'   \item{`reports`}{one row per report, as [read_pdf_reports()], with the
 #'     `documents` it was read from, `verified`, the checks that said no in
 #'     `failed`, how many of those that count said yes in `passed`, and for
 #'     `income`, `balance`, `cash_flow` and `equity` whether it was found and
 #'     adds up: `"adds up"`, `"adds up this year"` (an earlier column does not),
-#'     `"does not add up"`, `"not found"`, or `"not read"` (a scanned report
-#'     read without `all`). `notes` is the
+#'     `"does not add up"` or `"not found"`. `notes` is the
 #'     number of notes read, `figures` the number of figures, `ocr_pages` the
 #'     number of pages read by text recognition.}
 #'   \item{`accounts`}{every statement and its notes, as [read_pdf_income()],
@@ -236,31 +227,34 @@
 #'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`}
 #' }
 #'
-#' @seealso [pdf_lines()] for tidy data, each fact once, and [pdf_panel()] for
-#'   one row per company and year as [xbrl_panel()];
-#'   [write_pdf_accounts()] to read it in a workbook; [read_reports()]
-#'   for the same from XBRL; [read_pdf_tables()] for what is in none of the parts.
+#' @seealso [pdf_text()], the step before; [pdf_extract()], the step after;
+#'   [pdf_write()] to read it all in a workbook; [read_reports()] for the same
+#'   from XBRL; [read_pdf_tables()] for what is in none of the statements.
 #' @examples
 #' \dontrun{
-#' filed <- read_reports("materiale/xbrl")
-#' a <- read_pdf_accounts("internt", xbrl = filed)
-#' a$reports[c("cvr", "period_end", "verified", "income", "balance", "cash_flow")]
-#'
-#' # From revenue to gross profit, with the notes to each line
-#' x <- a$accounts[a$accounts$statement == "income" & a$accounts$column == 1, ]
-#' x[c("cvr", "year", "explains", "label", "value", "as_filed")]
-#'
-#' # The balance sheet, both sides
-#' a$accounts[a$accounts$statement %in% c("assets", "liabilities") &
-#'              a$accounts$part == "statement", c("statement", "label", "year", "value")]
-#'
-#' write_pdf_accounts(a, "regnskaber.xlsx")
+#' t <- pdf_text("internt")
+#' a <- pdf_verify(t, xbrl = read_reports("materiale/xbrl"))
+#' a                                    # what passed and what failed
+#' a$checks[a$checks$ok %in% FALSE, ]   # why
+#' pdf_extract(a, "income")
+#' pdf_write(a, "regnskaber.xlsx")
 #' }
 #' @export
-read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE) {
+pdf_verify <- function(x, xbrl = NULL, cores = 1) {
+  if (is.character(x)) x <- pdf_text(x, cores)
+  if (!inherits(x, "cvrr_pdf_text"))
+    cli::cli_abort("{.arg x} must be what {.fn pdf_text} returned, or PDF files.")
+  out <- read_pdf_accounts(NULL, xbrl, cores, text = x)
+  class(out) <- c("cvrr_pdf_accounts", "list")
+  out
+}
+
+# The route as one call, from files or from their text. For the package's own
+# use and its tests; pdf_text() and pdf_verify() are the way in.
+read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE, text = NULL) {
   if (!isTRUE(all) && !isFALSE(all)) cli::cli_abort("{.arg all} must be {.code TRUE} or {.code FALSE}.")
   facts <- .pdf_filed(xbrl)
-  x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all)
+  x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all, text = text)
   accounts <- .pdf_income_table(x)
   movements <- .pdf_movements_table(x)
   docs <- x$reports
@@ -699,3 +693,20 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   unique(as.character(bad))
 }
 
+
+#' @export
+print.cvrr_pdf_accounts <- function(x, ...) {
+  r <- x$reports
+  cat(sprintf("%d report%s, %d verified.\n", nrow(r), if (nrow(r) == 1) "" else "s", sum(r$verified %in% TRUE)))
+  if (nrow(r)) {
+    short <- function(z, n) ifelse(is.na(z), "", ifelse(nchar(z) > n, paste0(substr(z, 1, n - 1), "\u2026"), z))
+    shown <- data.frame(name = short(r$name, 28), year_end = format(r$period_end),
+                        income = r$income, balance = r$balance, cash_flow = r$cash_flow,
+                        equity = r$equity, verified = r$verified, failed = short(r$failed, 40),
+                        check.names = FALSE, stringsAsFactors = FALSE)
+    print(utils::head(shown, 20), row.names = FALSE)
+    if (nrow(r) > 20) cli::cli_text(cli::col_grey("... and {nrow(r) - 20} more: see {.field reports}."))
+  }
+  cli::cli_text(cli::col_grey("Why: {.field checks}. Next: {.code pdf_extract(x, \"income\")}."))
+  invisible(x)
+}

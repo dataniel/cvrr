@@ -25,7 +25,7 @@
 #' the start (`"opening"`) through the year (`"movement"`, by its own name in
 #' `label`) to the end (`"closing"`).
 #'
-#' @param x What [read_pdf_accounts()] returned.
+#' @param x What [pdf_verify()] returned.
 #'
 #' @return A list of two tibbles:
 #' \describe{
@@ -55,7 +55,7 @@
 #'   [read_pdf_movements()] for the fixed asset notes alone.
 #' @examples
 #' \dontrun{
-#' a <- read_pdf_accounts("internt", all = TRUE)
+#' a <- pdf_verify(pdf_text("internt"))
 #' m <- pdf_movements(a)
 #' m$status
 #'
@@ -63,10 +63,10 @@
 #' x <- m$lines[m$lines$verified & m$lines$item == "additions", ]
 #' aggregate(value ~ name + period_end + class, data = x, sum)
 #' }
-#' @export
+#' @keywords internal
 pdf_movements <- function(x) {
   if (!is.list(x) || !all(c("reports", "accounts") %in% names(x)))
-    cli::cli_abort("{.arg x} must be what {.fn read_pdf_accounts} returned.")
+    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   r <- x$reports
   l <- pdf_lines(x, "actual", .places = TRUE)
   l <- l[is.na(l$member) | l$statement == "equity", , drop = FALSE]

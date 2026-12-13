@@ -50,7 +50,7 @@
 #' of employees alone, is `FALSE` without being wrong. Reports with no statement that
 #' could be read, or one that does not add up, are named in a warning.
 #'
-#' @inheritParams read_pdf_accounts
+#' @inheritParams pdf_text
 #'
 #' @return A tibble with one row per figure: `id`, `cvr`, `name`, `period_start`,
 #'   `period_end` and `report` as [read_pdf_reports()] finds them, `part` (`"statement"` or `"note"`), `level` (0 for the
@@ -77,7 +77,7 @@
 #' # What the staff costs are made up of
 #' p[p$part == "note" & grepl("personale", p$explains, ignore.case = TRUE), ]
 #' }
-#' @export
+#' @keywords internal
 read_pdf_income <- function(path, cores = 1) {
   .pdf_income_table(.pdf_read(path, "income", cores))
 }

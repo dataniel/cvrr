@@ -32,7 +32,7 @@
 #' level that does, gives a table that can be summed, pivoted or put beside
 #' another company's without knowing how either report was set out.
 #'
-#' @param x What [read_pdf_accounts()] returned.
+#' @param x What [pdf_verify()] returned.
 #' @param statement `"income"` (default) or `"balance"`: assets and
 #'   liabilities, each to its total, and the two equal.
 #' @param scenario `"actual"` (default), `"budget"` or `"variance"`.
@@ -49,7 +49,7 @@
 #'     verified, then the one whose statement adds up), `differ` (do those
 #'     copies give other figures, as a draft and the final report? Which is
 #'     the last cannot be told from them; a warning names them), `verified` and
-#'     `failed` as in [read_pdf_accounts()], `printed` (does the statement add
+#'     `failed` as in [pdf_verify()], `printed` (does the statement add
 #'     up as printed: `"adds up"`, `"does not add up"`, `"not found"`...),
 #'     `notes` (do the notes come to their lines: `"add up"`, `"do not add
 #'     up"` or `"none"`), `details` (the rows in `lines` but the totals),
@@ -75,10 +75,10 @@
 #'
 #' @seealso [pdf_movements()] for how fixed assets and equity moved over the
 #'   year, [pdf_lines()] for every fact, [pdf_panel()] for named variables,
-#'   [read_pdf_accounts()] for what is read.
+#'   [pdf_verify()] for what is read.
 #' @examples
 #' \dontrun{
-#' a <- read_pdf_accounts("internt")
+#' a <- pdf_verify(pdf_text("internt"))
 #' d <- pdf_detail(a)
 #' d$status
 #'
@@ -91,16 +91,16 @@
 #' b <- pdf_detail(a, "balance")
 #' b$lines[b$lines$statement == "assets", ]
 #' }
-#' @export
-pdf_detail <- function(x, statement = c("income", "balance"), scenario = "actual",
+#' @keywords internal
+pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scenario = "actual",
                        comparative = FALSE) {
   if (!is.list(x) || !all(c("reports", "accounts", "checks") %in% names(x)))
-    cli::cli_abort("{.arg x} must be what {.fn read_pdf_accounts} returned.")
+    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   statement <- match.arg(statement)
   scenario <- match.arg(scenario, c("actual", "budget", "variance"))
   if (!isTRUE(comparative) && !isFALSE(comparative))
     cli::cli_abort("{.arg comparative} must be {.code TRUE} or {.code FALSE}.")
-  sides <- if (statement == "income") "income" else c("assets", "liabilities")
+  sides <- switch(statement, income = "income", balance = c("assets", "liabilities"), cash_flow = "cash flow")
 
   # Each report as it printed it: its own places, with what is known of each fact.
   l <- pdf_lines(x, scenario, .places = TRUE)
@@ -166,6 +166,7 @@ pdf_detail <- function(x, statement = c("income", "balance"), scenario = "actual
         s <- d[d$statement == side & d$part == "statement", , drop = FALSE]
         if (!nrow(s)) return(NULL)
         s <- s[order(s$line), , drop = FALSE]
+        if (side == "cash flow") return(.pdf_detail_cash(s, mine, d, e, b))
         # The last line is the total, whether it was read as a sum or not.
         tot <- s[nrow(s), , drop = FALSE]
         out <- .pdf_detail_one(s[-nrow(s), , drop = FALSE],
@@ -218,6 +219,45 @@ pdf_detail <- function(x, statement = c("income", "balance"), scenario = "actual
   rownames(lines) <- NULL
   rownames(status) <- NULL
   list(status = tibble::as_tibble(status), lines = tibble::as_tibble(lines))
+}
+
+# The cash flow: what flowed over the year, line by line, comes to the cash at
+# its end less the cash at its start. Where neither is printed, the flows come
+# to the last of them, the change in cash.
+.pdf_detail_cash <- function(s, mine, d, e, b) {
+  flows <- s[!is.na(s$period_start), , drop = FALSE]
+  if (!nrow(flows)) return(NULL)
+  at <- mine[mine$statement == "cash flow" & mine$part == "statement" & is.na(mine$period_start) &
+               mine$basis == b, , drop = FALSE]
+  at <- at[order(at$line), , drop = FALSE]
+  opening <- at[at$period_end == flows$period_start[1] - 1, , drop = FALSE][1, , drop = FALSE]
+  closing <- at[at$period_end == e, , drop = FALSE]
+  closing <- closing[nrow(closing), , drop = FALSE]
+  notes <- d[d$statement == "cash flow" & d$part == "note", , drop = FALSE]
+  if (nrow(closing) && nrow(opening) && !is.na(opening$value)) {
+    # The cash at the start, where recognition lost the day before the month,
+    # is no flow: "Likvider januar 2020" for "Likvider 1. januar 2020".
+    flows <- flows[!(grepl("likvid|cash|liquid", tolower(flows$label)) & flows$value %in% opening$value &
+                       seq_len(nrow(flows)) == nrow(flows)), , drop = FALSE]
+    out <- .pdf_detail_one(flows, notes)
+    det <- out$lines
+    total <- closing
+    total$value <- closing$value - opening$value
+    # The cash at the start belongs to the year it starts.
+    opening$period_start <- flows$period_start[1]
+    opening$period_end <- e
+    closing$period_start <- flows$period_start[1]
+    lines <- rbind(.pdf_detail_row(opening, "opening", 0L, opening$label, opening$label), det,
+                   .pdf_detail_row(closing, "closing", 0L, closing$label, closing$label))
+  } else {
+    total <- flows[nrow(flows), , drop = FALSE]
+    out <- .pdf_detail_one(flows[-nrow(flows), , drop = FALSE], notes)
+    det <- out$lines
+    lines <- rbind(det, .pdf_detail_row(total, "total", 0L, total$label, total$label))
+  }
+  diff <- sum(det$value) - total$value
+  list(lines = lines, det = det, total = total, expanded = out$expanded, kept = out$kept,
+       ok = abs(diff) <= .pdf_detail_room(c(det$value, total$value)), diff = diff)
 }
 
 # The way down from the line of the statement, a column for each step:

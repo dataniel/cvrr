@@ -7,7 +7,7 @@
 pdf_movements(x)
 }
 \arguments{
-\item{x}{What \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned.}
+\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
 }
 \value{
 A list of two tibbles:
@@ -53,7 +53,7 @@ the start (\code{"opening"}) through the year (\code{"movement"}, by its own nam
 }
 \examples{
 \dontrun{
-a <- read_pdf_accounts("internt", all = TRUE)
+a <- pdf_verify(pdf_text("internt"))
 m <- pdf_movements(a)
 m$status
 
@@ -66,3 +66,4 @@ aggregate(value ~ name + period_end + class, data = x, sum)
 \code{\link[=pdf_detail]{pdf_detail()}} for the balance sheet line by line,
 \code{\link[=read_pdf_movements]{read_pdf_movements()}} for the fixed asset notes alone.
 }
+\keyword{internal}

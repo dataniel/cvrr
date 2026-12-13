@@ -1,13 +1,13 @@
 # The printed accounts as a workbook to read
 #
-# What read_pdf_accounts() returns is long tables, made for analysis. To look a
+# What pdf_verify() returns is long tables, made for analysis. To look a
 # report over, the statements are better set out as they were printed: one
 # block per company, the lines down and the years across, with the sums in bold
 # and what did not add up in colour. The first sheet says what can be trusted.
 
 #' Printed accounts as a workbook to read
 #'
-#' Writes what [read_pdf_accounts()] returned to an Excel workbook made for
+#' Writes what [pdf_verify()] returned to an Excel workbook made for
 #' looking it over: what was found and what was verified first, then each
 #' statement as it was printed, then every figure for analysis.
 #'
@@ -32,25 +32,25 @@
 #'   otherwise yellow.
 #' * **All figures**: `accounts` as it is, with a filter on every column.
 #'
-#' @param x What [read_pdf_accounts()] returned.
+#' @param x What [pdf_verify()] returned.
 #' @param file The workbook to write, ending in `.xlsx`.
 #' @param overwrite Replace `file` if it is there?
 #'
 #' @return `file`, invisibly.
-#' @seealso [read_pdf_accounts()]
+#' @seealso [pdf_verify()]
 #' @examples
 #' \dontrun{
-#' a <- read_pdf_accounts("internt", xbrl = read_reports("materiale/xbrl"))
-#' write_pdf_accounts(a, "regnskaber.xlsx")
+#' a <- pdf_verify(pdf_text("internt"), xbrl = read_reports("materiale/xbrl"))
+#' pdf_write(a, "regnskaber.xlsx")
 #' }
 #' @export
-write_pdf_accounts <- function(x, file, overwrite = TRUE) {
+pdf_write <- function(x, file, overwrite = TRUE) {
   if (!requireNamespace("openxlsx2", quietly = TRUE))
     cli::cli_abort(c("Writing the workbook needs the package {.pkg openxlsx2}.",
                      "i" = "Install it with {.code install.packages(\"openxlsx2\")}."))
   need <- c("reports", "accounts", "movements", "checks")
   if (!is.list(x) || !all(need %in% names(x)))
-    cli::cli_abort("{.arg x} must be what {.fn read_pdf_accounts} returned.")
+    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   if (!is.character(file) || length(file) != 1 || !grepl("\\.xlsx$", file, ignore.case = TRUE))
     cli::cli_abort("{.arg file} must be one path ending in {.file .xlsx}.")
   if (file.exists(file) && !overwrite)

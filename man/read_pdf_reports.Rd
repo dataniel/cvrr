@@ -7,11 +7,13 @@
 read_pdf_reports(path, cores = 1)
 }
 \arguments{
-\item{path}{PDF files, or a folder of them.}
+\item{path}{PDF files, or folders of them. Accounts in several documents,
+as the statements in one and the notes in another, go in one folder for
+each company, with the year in the file name where the document does not
+say.}
 
-\item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. A single scanned file has its pages
-shared between them instead. See the section on many reports.}
+\item{cores}{Processes to read with. A single file has its pages shared
+between them.}
 }
 \value{
 A tibble with one row per report and document: \code{id} (the same for
@@ -40,7 +42,7 @@ gets the company and the period of the one before it.
 
 A document with no income statement of its own is taken to be the notes to
 one that has, for the same company and period. See the section on accounts in
-several documents in \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}.
+several documents in \code{\link[=pdf_verify]{pdf_verify()}}.
 
 Where the file holds one report and has a name such as
 \verb{12345678_2023-12-31.pdf}, the name decides.
@@ -53,3 +55,4 @@ read_pdf_reports("internt/regnskab og specifikationer.pdf")
 \seealso{
 \code{\link[=read_pdf_income]{read_pdf_income()}}, \code{\link[=read_pdf_movements]{read_pdf_movements()}}
 }
+\keyword{internal}

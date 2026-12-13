@@ -18,13 +18,13 @@
 #'
 #' A scanned report is a picture and has no words in it. With the package
 #' tesseract its pages are recognised on this machine, as described under
-#' scanned reports in [read_pdf_accounts()]; without it, such a file is named in
+#' scanned reports in [pdf_verify()]; without it, such a file is named in
 #' a warning and gives no rows. A digit read wrong looks like any other digit,
 #' so a table read this way is to be checked by its sums before it is trusted.
 #'
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
-#' @inheritParams read_pdf_accounts
+#' @inheritParams pdf_text
 #'
 #' @return A tibble with one row per figure: `id`, `cvr`, `period_end` and `report`
 #'   as [read_pdf_reports()] finds them, `page`, `table` (numbered down the page),

@@ -311,7 +311,7 @@ test_that("the statements can be written to a workbook to read", {
   skip_if_not_installed("openxlsx2")
   a <- suppressWarnings(read_pdf_accounts(report(front, statement, assets, liabilities, cashflow, specs)))
   f <- file.path(withr::local_tempdir(), "regnskaber.xlsx")
-  expect_identical(write_pdf_accounts(a, f), f)
+  expect_identical(pdf_write(a, f), f)
   expect_setequal(openxlsx2::wb_get_sheet_names(openxlsx2::wb_load(f)),
                   c("Overview", "Checks", "Income statement", "Balance sheet", "Cash flow",
                     "Equity", "Notes", "Fixed assets", "Panel", "Data", "All figures"))
@@ -319,8 +319,8 @@ test_that("the statements can be written to a workbook to read", {
   expect_equal(o$`Balance sheet`, "adds up")
   b <- openxlsx2::read_xlsx(f, "Balance sheet", col_names = FALSE)
   expect_true(any(grepl("assets \u2013 adds up", b[[1]])))
-  expect_error(write_pdf_accounts(a, f, overwrite = FALSE), "there already")
-  expect_error(write_pdf_accounts(list(), f), "read_pdf_accounts")
+  expect_error(pdf_write(a, f, overwrite = FALSE), "there already")
+  expect_error(pdf_write(list(), f), "pdf_verify")
 })
 
 test_that("a report that is a picture is read by text recognition", {

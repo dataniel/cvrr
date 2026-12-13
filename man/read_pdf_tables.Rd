@@ -10,9 +10,8 @@ read_pdf_tables(path, cores = 1)
 \item{path}{PDF files, or a folder of them, such as \code{\link[=fetch_reports]{fetch_reports()}} fills
 with \code{type = "pdf"}.}
 
-\item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. A single scanned file has its pages
-shared between them instead. See the section on many reports.}
+\item{cores}{Processes to read with. A single file has its pages shared
+between them.}
 }
 \value{
 A tibble with one row per figure: \code{id}, \code{cvr}, \code{period_end} and \code{report}
@@ -37,7 +36,7 @@ checks it.
 
 A scanned report is a picture and has no words in it. With the package
 tesseract its pages are recognised on this machine, as described under
-scanned reports in \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}; without it, such a file is named in
+scanned reports in \code{\link[=pdf_verify]{pdf_verify()}}; without it, such a file is named in
 a warning and gives no rows. A digit read wrong looks like any other digit,
 so a table read this way is to be checked by its sums before it is trusted.
 }

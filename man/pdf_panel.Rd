@@ -7,7 +7,7 @@
 pdf_panel(x, basis = "parent", scenario = c("actual", "budget", "variance"))
 }
 \arguments{
-\item{x}{What \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned.}
+\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
 
 \item{basis}{\code{"parent"} (default), \code{"consolidated"}, or both.}
 
@@ -47,7 +47,7 @@ variables that are, and \code{figures} those that are there.
 
 \examples{
 \dontrun{
-a <- read_pdf_accounts("internt", xbrl = read_reports("materiale/xbrl"))
+a <- pdf_verify(pdf_text("internt"), xbrl = read_reports("materiale/xbrl"))
 p <- pdf_panel(a)
 p[c("name", "period_end", "scenario", "revenue", "gross_profit", "profit", "equity")]
 
@@ -58,3 +58,4 @@ both <- dplyr::bind_rows(pdf = p, xbrl = xbrl_panel(read_xbrl("materiale/xbrl"))
 \seealso{
 \code{\link[=pdf_lines]{pdf_lines()}} for every fact, \code{\link[=xbrl_panel]{xbrl_panel()}} for the filings.
 }
+\keyword{internal}

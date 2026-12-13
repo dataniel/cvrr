@@ -452,15 +452,10 @@ The rest are the parts, in the order the route runs.
 
 | Function | Description |
 |----------|-------------|
-| `read_pdf_accounts()` | The whole route for printed and internal accounts, in one document or several: income statement, balance sheet, cash flow and equity with their notes, fixed assets, checked within each statement, between them, and against the XBRL filing; scanned reports by text recognition on the machine, the income statement and its notes, or everything with `all = TRUE`; documents partly scanned; the XBRL element of each line |
-| `write_pdf_accounts()` | The same as a workbook to read: an overview of what was found and verified, each statement set out as printed, and every figure |
-| `pdf_detail()` | The income statement or the balance sheet as far down as the notes go, each line replaced by its note where the note adds up to it, so the details come to the result for the year, or to the total of assets and of liabilities; with a status of what passed and failed for each report |
-| `pdf_movements()` | How fixed assets and equity moved over the year, class by class and reserve by reserve, from start to end; checked that they add up and that the end is the line in the balance sheet |
-| `pdf_lines()` | Every fact once, tidy: scenario (actual, budget, variance), member, period, the note each line belongs to, and whether it is verified |
-| `pdf_panel()` | One row per company and year from printed accounts, with the variables of `xbrl_panel()`, so the two bind together |
-| `read_pdf_income()` | The income statement and the notes to it, found by their sums, so also in reports for internal use; notes on costs get the sign of the statement |
-| `read_pdf_movements()` | The fixed asset note out of a Danish or English PDF, class by class, kept where its sums hold; names the reports it could not read |
-| `read_pdf_reports()` | Whose report it is and for which period, and how many there are where several are bound together in one file |
+| `pdf_text()` | Step 1: the text of every page, with its place; scanned pages and pictures recognised on the machine. Keep it with `saveRDS()`, and the recognition is done once |
+| `pdf_verify()` | Step 2: whose reports they are, the income statement, balance sheet, cash flow and equity with their notes, and the fixed assets, checked within each statement, between them and against the XBRL filing; printed, what passed and what failed for each report |
+| `pdf_extract()` | Step 3: `"income"`, `"balance"`, `"cash_flow"`, `"fixed_assets"` or `"equity"`, tidy and verified: the statements as far down as the notes go, so the details come to the result, the totals or the change in cash; fixed assets class by class and equity reserve by reserve from start to end, ending in the balance sheet |
+| `pdf_write()` | All of it as a workbook to read: what was found and verified, each statement as printed, and every figure |
 | `read_pdf_tables()` | Every table in a PDF, line by line, with its title, columns, and which lines are sums |
 
 **Does it add up?**

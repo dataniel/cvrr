@@ -6,13 +6,13 @@
 \usage{
 pdf_detail(
   x,
-  statement = c("income", "balance"),
+  statement = c("income", "balance", "cash_flow"),
   scenario = "actual",
   comparative = FALSE
 )
 }
 \arguments{
-\item{x}{What \code{\link[=read_pdf_accounts]{read_pdf_accounts()}} returned.}
+\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
 
 \item{statement}{\code{"income"} (default) or \code{"balance"}: assets and
 liabilities, each to its total, and the two equal.}
@@ -33,7 +33,7 @@ as a draft and the signed copy, is set out once, from the best: the
 verified, then the one whose statement adds up), \code{differ} (do those
 copies give other figures, as a draft and the final report? Which is
 the last cannot be told from them; a warning names them), \code{verified} and
-\code{failed} as in \code{\link[=read_pdf_accounts]{read_pdf_accounts()}}, \code{printed} (does the statement add
+\code{failed} as in \code{\link[=pdf_verify]{pdf_verify()}}, \code{printed} (does the statement add
 up as printed: \code{"adds up"}, \code{"does not add up"}, \code{"not found"}...),
 \code{notes} (do the notes come to their lines: \code{"add up"}, \code{"do not add up"} or \code{"none"}), \code{details} (the rows in \code{lines} but the totals),
 \code{expanded} (statement lines replaced by their notes), \code{kept} (statement
@@ -82,7 +82,7 @@ another company's without knowing how either report was set out.
 
 \examples{
 \dontrun{
-a <- read_pdf_accounts("internt")
+a <- pdf_verify(pdf_text("internt"))
 d <- pdf_detail(a)
 d$status
 
@@ -99,5 +99,6 @@ b$lines[b$lines$statement == "assets", ]
 \seealso{
 \code{\link[=pdf_movements]{pdf_movements()}} for how fixed assets and equity moved over the
 year, \code{\link[=pdf_lines]{pdf_lines()}} for every fact, \code{\link[=pdf_panel]{pdf_panel()}} for named variables,
-\code{\link[=read_pdf_accounts]{read_pdf_accounts()}} for what is read.
+\code{\link[=pdf_verify]{pdf_verify()}} for what is read.
 }
+\keyword{internal}

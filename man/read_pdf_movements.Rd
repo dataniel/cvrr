@@ -13,9 +13,8 @@ with \code{type = "pdf"}.}
 \item{reconciled_only}{Return only classes whose sums hold? \code{TRUE} by
 default. With \code{FALSE} the others come too, to see what was read.}
 
-\item{cores}{How many R processes to share the files between. \code{1}, the
-default, uses only this session. A single scanned file has its pages
-shared between them instead. See the section on many reports.}
+\item{cores}{Processes to read with. A single file has its pages shared
+between them.}
 }
 \value{
 A tibble in the shape of \code{\link[=xbrl_movements]{xbrl_movements()}}, one row per line of the
@@ -62,3 +61,4 @@ read_pdf_movements("materiale/pdf")
 \seealso{
 \code{\link[=read_pdf_tables]{read_pdf_tables()}} for everything else in the report.
 }
+\keyword{internal}

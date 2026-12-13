@@ -290,8 +290,78 @@ test_that("thousands are taken from the words only where they give the amounts",
   expect_equal(.pdf_told_thousands(pages), c(4102, 4340))
 })
 
+cash <- list(
+  c("Pengestr\u00f8msopg\u00f8relse"), c("Note", "2023", "2022"),
+  c("\u00c5rets resultat", "500.000", "360.000"),
+  c("Afskrivninger", "100.000", "100.000"),
+  c("\u00c6ndring i driftskapital", "-80.000", "-60.000"),
+  c("Pengestr\u00f8mme fra driftsaktivitet", "520.000", "400.000"),
+  c("Afdrag p\u00e5 g\u00e6ld", "-500.000", "-380.000"),
+  c("Pengestr\u00f8mme fra finansieringsaktivitet", "-500.000", "-380.000"),
+  c("\u00c6ndring i likvider", "20.000", "20.000"),
+  c("Likvider 1. januar", "230.000", "210.000"),
+  c("Likvider 31. december", "250.000", "230.000"))
+
+test_that("three steps: the text, the statements checked, and what is wanted out", {
+  f <- detail_report(front, statement, notes, assets, liabilities, balance_notes, equity, cash)
+  t <- pdf_text(f)
+  expect_s3_class(t, "cvrr_pdf_text")
+  expect_equal(t$files$state, "ok")
+  expect_equal(t$files$pages, 8L)
+  expect_output(print(t), "1 PDF file, 8 pages")
+
+  a <- suppressWarnings(pdf_verify(t))
+  expect_s3_class(a, "cvrr_pdf_accounts")
+  expect_true(a$reports$verified)
+  expect_equal(a$reports$cash_flow, "adds up")
+  expect_output(print(a), "1 report, 1 verified")
+  # From the files at once, the same.
+  b <- suppressWarnings(pdf_verify(f))
+  expect_equal(b$reports$verified, a$reports$verified)
+  expect_equal(nrow(b$accounts), nrow(a$accounts))
+
+  inc <- pdf_extract(a, "income")
+  expect_equal(sum(inc$value[inc$kind == "detail" & inc$period_end == as.Date("2023-12-31")]), 500000)
+  expect_true(all(attr(inc, "status")$adds_up))
+  bal <- pdf_extract(a, "balance")
+  expect_setequal(unique(bal$statement), c("assets", "liabilities"))
+
+  cf <- pdf_extract(a, "cash_flow")
+  y <- cf[cf$period_end == as.Date("2023-12-31"), ]
+  expect_equal(y$kind[c(1, nrow(y))], c("opening", "closing"))
+  expect_equal(y$value[y$kind == "opening"], 230000)
+  expect_equal(y$value[y$kind == "closing"], 250000)
+  # What flowed, line by line, comes to the cash at the end less that at the start.
+  expect_equal(sum(y$value[y$kind == "detail"]), 20000)
+  expect_true(attr(cf, "status")$adds_up[1])
+
+  fa <- pdf_extract(a, "fixed_assets")
+  expect_equal(unique(fa$class), "LandAndBuildings")
+  expect_true(all(fa$verified))
+  eq <- pdf_extract(a, "equity")
+  expect_equal(sum(eq$value[eq$item == "closing"]), 1700000)
+})
+
+test_that("only what proved itself is taken, unless asked", {
+  wrong <- statement
+  wrong[[3]][2] <- "5.100.000"   # revenue misprinted: the statement no longer adds up
+  a <- suppressWarnings(pdf_verify(detail_report(front, wrong, notes)))
+  inc <- pdf_extract(a, "income")
+  expect_false(any(inc$period_end == as.Date("2023-12-31")))
+  expect_false(attr(inc, "status")$adds_up[1])
+  all_of_it <- pdf_extract(a, "income", verified = FALSE)
+  expect_true(any(all_of_it$period_end == as.Date("2023-12-31")))
+})
+
+test_that("the steps say what is wrong with what they are given", {
+  expect_error(pdf_verify(list(a = 1)), "pdf_text")
+  expect_error(pdf_extract(list(a = 1)), "pdf_verify")
+  expect_error(pdf_text("no-such-file.pdf"), "not found")
+  expect_error(pdf_text(tempdir(), ocr = NA), "ocr")
+})
+
 test_that("it says what is wrong with its arguments", {
-  expect_error(pdf_detail(list(a = 1)), "read_pdf_accounts")
+  expect_error(pdf_detail(list(a = 1)), "pdf_verify")
   a <- list(reports = data.frame(), accounts = data.frame(), checks = data.frame())
   expect_error(pdf_detail(a, comparative = NA), "TRUE")
   expect_error(pdf_detail(a, scenario = "forecast"), "should be one of")

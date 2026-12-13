@@ -31,7 +31,7 @@
 #'
 #' @param path PDF files, or a folder of them, such as [fetch_reports()] fills
 #'   with `type = "pdf"`.
-#' @inheritParams read_pdf_accounts
+#' @inheritParams pdf_text
 #' @param reconciled_only Return only classes whose sums hold? `TRUE` by
 #'   default. With `FALSE` the others come too, to see what was read.
 #'
@@ -51,7 +51,7 @@
 #' fetch_reports(lacks$cvr, 2023, "materiale/pdf", type = "pdf")
 #' read_pdf_movements("materiale/pdf")
 #' }
-#' @export
+#' @keywords internal
 read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
   .pdf_movements_table(.pdf_read(path, "movements", cores), reconciled_only)
 }

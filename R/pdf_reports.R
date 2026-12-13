@@ -27,12 +27,12 @@
 #'
 #' A document with no income statement of its own is taken to be the notes to
 #' one that has, for the same company and period. See the section on accounts in
-#' several documents in [read_pdf_accounts()].
+#' several documents in [pdf_verify()].
 #'
 #' Where the file holds one report and has a name such as
 #' `12345678_2023-12-31.pdf`, the name decides.
 #'
-#' @inheritParams read_pdf_accounts
+#' @inheritParams pdf_text
 #'
 #' @return A tibble with one row per report and document: `id` (the same for
 #'   documents that are put together), `cvr`, `name`, `period_start`,
@@ -45,7 +45,7 @@
 #' \dontrun{
 #' read_pdf_reports("internt/regnskab og specifikationer.pdf")
 #' }
-#' @export
+#' @keywords internal
 read_pdf_reports <- function(path, cores = 1) {
   .pdf_reports_table(.pdf_read(path, cores = cores))
 }

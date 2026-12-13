@@ -11,20 +11,24 @@
 # With `all = FALSE`, or where only the income statement is asked for, a
 # scanned report is recognised for the income statement and its notes only.
 .pdf_read <- function(path, parts = character(), cores = 1, ocr = TRUE, all = TRUE,
-                      call = parent.frame()) {
+                      call = parent.frame(), text = NULL) {
   force(call)
+  # The text of pdf_text() is all there is to read: recognised already, all of it.
+  if (!is.null(text)) all <- TRUE
   focus <- ocr && (!all || identical(.pdf_kinds(parts), "income"))
   # The processes have folders of their own; the cache is this session's.
   cache <- if (ocr) .pdf_ocr_cache()
   if (is.null(cache)) cache <- FALSE
   cores <- .check_cores(cores, call)
-  files <- .pdf_files(path, call)
+  files <- if (is.null(text)) .pdf_files(path, call) else names(text$pages)
   # One file alone: its pages are shared between the processes instead.
   if (ocr && cores > 1L && length(files) == 1L) {
     old <- options(cvrr.ocr_cores = cores)
     on.exit({ options(old); .pdf_ocr_close() }, add = TRUE)
   }
-  got <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_read_file,
+  got <- .run_portions(rep(1L, length(files)),
+                       function(i) if (is.null(text)) files[i] else list(file = files[i], pages = text$pages[[i]]),
+                       .pdf_read_file,
                        parts = parts, ocr = ocr, focus = focus, cache = cache,
                        label = "Reading PDFs", cores = cores)
   state <- vapply(got, `[[`, "", "state")
@@ -50,7 +54,11 @@
     more <- unique(out$reports$id[out$reports$holds %in% "notes"])
     if (length(more)) {
       again <- .run_portions(
-        rep(1L, length(more)), function(i) out$reports[out$reports$id == more[i], ],
+        rep(1L, length(more)), function(i) {
+          b <- out$reports[out$reports$id == more[i], ]
+          if (!is.null(text)) attr(b, "pages") <- text$pages[unique(b$file)]
+          b
+        },
         .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus, cache = cache,
         label = "Putting documents together", cores = cores)
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
@@ -139,7 +147,13 @@
     old <- options(cvrr.ocr_cache = cache)
     on.exit(options(old), add = TRUE)
   }
-  pages <- .pdf_words(f, ocr, focus)
+  # The text may have been made already, by pdf_text().
+  pages <- NULL
+  if (is.list(f)) {
+    pages <- f$pages
+    f <- f$file
+  }
+  if (is.null(pages)) pages <- .pdf_words(f, ocr, focus)
   pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
   if (sum(vapply(pages, nrow, 1L)) < 20 * length(pages)) return(list(state = "scan"))
@@ -300,11 +314,13 @@
     old <- options(cvrr.ocr_cache = cache)
     on.exit(options(old), add = TRUE)
   }
+  given <- attr(r, "pages")
   focus <- focus && any(r$ocr > 0)
   if (focus) kinds <- intersect(kinds, "income")
   r <- r[order(!r$holds %in% "statement"), ]
   # Only a document that had pictures in it is recognised again.
-  words <- lapply(seq_len(nrow(r)), function(k) .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0), focus))
+  words <- lapply(seq_len(nrow(r)), function(k) if (!is.null(given[[r$file[k]]])) given[[r$file[k]]] else
+    .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0), focus))
   pic <- lapply(words, attr, "ocr")
   each <- lapply(seq_len(nrow(r)), function(k) words[[k]][r$first_page[k]:r$last_page[k]])
   doc <- rep(seq_along(each), lengths(each))
