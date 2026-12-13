@@ -63,10 +63,12 @@ A list of two tibbles:
   one row per figure: the key and `basis`, `scenario`, `kind`
   (`"detail"`, or `"result"` for the result for the year), `depth` (0 a
   line of the statement, 1 of its note, 2 of a note to that),
-  `statement_line` (the line of the statement it is part of), `path`
-  (from that line down, with `" > "` between), `label`, `element`,
-  `value`, `verified`, `confirmed`, `note`, `page` and `file`. The
-  details add up to the result where `adds_up` is `TRUE`.
+  `statement_line` (the line of the statement it is part of), `detail_1`
+  (the line of its note), `detail_2` (of the note to that), and so on as
+  deep as any goes, `NA` below the depth of a figure; then `label` (its
+  own line), `element`, `value`, `verified`, `confirmed`, `note`, `page`
+  and `file`. The details add up to the result where `adds_up` is
+  `TRUE`.
 
 ## Why it exists
 
@@ -97,7 +99,7 @@ d$status
 # The details of the reports that add up, and the result
 ok <- d$status[d$status$adds_up, c("cvr", "name", "period_end")]
 x <- merge(d$lines, ok)
-x[c("name", "period_end", "kind", "path", "value", "verified")]
+x[c("name", "period_end", "statement_line", "detail_1", "detail_2", "value")]
 
 # They come to the result
 tapply(x$value[x$kind == "detail"], x$name[x$kind == "detail"], sum)

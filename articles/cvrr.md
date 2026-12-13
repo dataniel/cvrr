@@ -96,7 +96,7 @@ details come to the result for the year, with a status of what passed:
 ``` r
 d <- pdf_income_detail(a)
 d$status                                    # per report: adds up? kept as printed?
-d$lines[d$lines$kind == "detail", ]         # sums to the result where adds_up
+d$lines[d$lines$kind == "detail", ]         # statement_line, detail_1, detail_2: sums to the result
 ```
 
 A scanned report is read by text recognition, with the package
