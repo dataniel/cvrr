@@ -339,15 +339,23 @@ test_that("a report that is a picture is read by text recognition", {
   grDevices::dev.off()
   expect_equal(sum(vapply(pdftools::pdf_data(pic), nrow, 1L)), 0)
 
+  # By default the income statement only.
   a <- suppressWarnings(read_pdf_accounts(pic))
   expect_equal(a$reports$ocr_pages, 4L)
   expect_true(all(a$accounts$ocr))
+  expect_equal(unique(a$accounts$statement[a$accounts$part == "statement"]), "income")
+  expect_equal(c(a$reports$income, a$reports$balance), c("adds up", "not read"))
   s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
   # Recognition may read the first letter as A; the result is the last line all the same.
-  inc <- s[s$statement == "income", ]
-  expect_equal(inc$value[which.max(inc$line)], 500000)
+  expect_equal(s$value[which.max(s$line)], 500000)
+
+  # With all, every statement.
+  a <- suppressWarnings(read_pdf_accounts(pic, all = TRUE))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
   expect_equal(s$value[s$statement == "assets" & grepl("^Aktiver i alt", s$label)], 2000000)
   expect_true(a$checks$ok[a$checks$check == "assets equal liabilities"])
+  expect_equal(a$reports$balance, "adds up")
+  expect_error(read_pdf_accounts(pic, all = NA), "all")
 
   # Without it, the file is named as one that could not be read.
   expect_warning(read_pdf_accounts(pic, ocr = FALSE), "scanned")

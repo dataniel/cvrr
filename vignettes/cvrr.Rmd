@@ -88,6 +88,10 @@ a$movements                                 # the fixed asset note
 write_pdf_accounts(a, "regnskaber.xlsx")    # to read: overview first
 ```
 
+A scanned report is read by text recognition, with the package tesseract, on
+the machine. That takes time, so only its income statement and notes are read;
+`read_pdf_accounts("internt", all = TRUE)` reads all of it.
+
 The income statement and its notes may be in separate documents. Put them in
 the same folder, one for each company, and with the year in the file name if the
 document does not say; `a$reports$documents` shows what was put together.

@@ -57,8 +57,18 @@
 #' @section Scanned reports:
 #' A scanned report, or one printed to PDF as an image, is a picture with no
 #' words in it. With the package tesseract installed, with Danish, such pages
-#' are recognised, on this machine, and read as any other. It takes a few
-#' seconds a page, and only those pages are recognised. A digit read wrong
+#' are recognised, on this machine. It takes a few seconds a page, and only
+#' those pages are recognised.
+#'
+#' By default a scanned report is read for its income statement and its notes.
+#' All pages are first recognised coarsely, which is quick and enough to find
+#' the income statement; that page, the pages of figures after it but for the
+#' other statements, and the front page are then recognised well. The balance
+#' sheet, cash flow and equity of such a report are `"not read"` in `reports`.
+#' With `all = TRUE` every page is recognised well and every statement read, as
+#' in a report that has its text. A report with its text is read in full either
+#' way.
+#' A digit read wrong
 #' looks like any other, so a figure from such a page is no more to be trusted
 #' than the checks make it: what does not add up is not verified. `ocr` in
 #' `accounts` marks those figures, and `ocr_pages` in `reports` counts the pages.
@@ -68,6 +78,7 @@
 #' page lays itself out. The reading where most adds up is kept, so a poor scan
 #' takes longer. A minus that recognition lost is put back where a sum shows it
 #' (see `corrected` in [read_pdf_income()]).
+#'
 #' Install it with `install.packages("tesseract")` and then
 #' `tesseract::tesseract_download("dan")`.
 #'
@@ -120,6 +131,8 @@
 #'   default, uses only this session. See the section on many reports.
 #' @param ocr Read pages that are a picture with text recognition? Needs the
 #'   package tesseract. See the section on scanned reports.
+#' @param all Of a scanned report, read every statement, and not only the
+#'   income statement and its notes? It takes longer.
 #'
 #' @return A list of tibbles:
 #' \describe{
@@ -128,7 +141,8 @@
 #'     `failed`, how many of those that count said yes in `passed`, and for
 #'     `income`, `balance`, `cash_flow` and `equity` whether it was found and
 #'     adds up: `"adds up"`, `"adds up this year"` (an earlier column does not),
-#'     `"does not add up"` or `"not found"`. `notes` is the
+#'     `"does not add up"`, `"not found"`, or `"not read"` (a scanned report
+#'     read without `all`). `notes` is the
 #'     number of notes read, `figures` the number of figures, `ocr_pages` the
 #'     number of pages read by text recognition.}
 #'   \item{`accounts`}{every statement and its notes, as [read_pdf_income()],
@@ -158,9 +172,10 @@
 #' write_pdf_accounts(a, "regnskaber.xlsx")
 #' }
 #' @export
-read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE) {
+read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE) {
+  if (!isTRUE(all) && !isFALSE(all)) cli::cli_abort("{.arg all} must be {.code TRUE} or {.code FALSE}.")
   facts <- .pdf_filed(xbrl)
-  x <- .pdf_read(path, c("statements", "movements"), cores, ocr)
+  x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all)
   accounts <- .pdf_income_table(x)
   movements <- .pdf_movements_table(x)
   docs <- x$reports
@@ -213,6 +228,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE) {
   # Each statement at a glance: found, and if so, does it add up?
   state <- function(kinds) vapply(reports$id, function(i) {
     x <- accounts[accounts$id == i & accounts$part == "statement" & accounts$statement %in% kinds, ]
+    # A scanned report read for its income statement only.
+    if (!"income" %in% kinds && isTRUE(any(docs$focus[docs$id == i]))) return("not read")
     if (!nrow(x)) return("not found")
     if (!all(kinds %in% x$statement)) return("does not add up")
     if (all(x$reconciled)) return("adds up")

@@ -26,7 +26,7 @@ The sheets:
 \itemize{
 \item \strong{Overview}: one row per report. Each statement is green where it adds
 up, yellow where this year adds up and an earlier column does not, red
-where it was found and does not add up, and grey where it was not found.
+where it was found and does not add up, and grey where it was not found or not read.
 \item \strong{Checks}: every check of every report, with what was found where one
 says no.
 \item \strong{Income statement}, \strong{Balance sheet}, \strong{Cash flow} and \strong{Equity}: one

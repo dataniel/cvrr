@@ -4,7 +4,7 @@
 \alias{read_pdf_accounts}
 \title{Printed accounts, put together and checked}
 \usage{
-read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE)
+read_pdf_accounts(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE)
 }
 \arguments{
 \item{path}{PDF files, or a folder of them.}
@@ -17,6 +17,9 @@ default, uses only this session. See the section on many reports.}
 
 \item{ocr}{Read pages that are a picture with text recognition? Needs the
 package tesseract. See the section on scanned reports.}
+
+\item{all}{Of a scanned report, read every statement, and not only the
+income statement and its notes? It takes longer.}
 }
 \value{
 A list of tibbles:
@@ -26,7 +29,8 @@ A list of tibbles:
 \code{failed}, how many of those that count said yes in \code{passed}, and for
 \code{income}, \code{balance}, \code{cash_flow} and \code{equity} whether it was found and
 adds up: \code{"adds up"}, \code{"adds up this year"} (an earlier column does not),
-\code{"does not add up"} or \code{"not found"}. \code{notes} is the
+\code{"does not add up"}, \code{"not found"}, or \code{"not read"} (a scanned report
+read without \code{all}). \code{notes} is the
 number of notes read, \code{figures} the number of figures, \code{ocr_pages} the
 number of pages read by text recognition.}
 \item{\code{accounts}}{every statement and its notes, as \code{\link[=read_pdf_income]{read_pdf_income()}},
@@ -95,8 +99,18 @@ It takes some seconds to start them, so it pays from some twenty files on.
 
 A scanned report, or one printed to PDF as an image, is a picture with no
 words in it. With the package tesseract installed, with Danish, such pages
-are recognised, on this machine, and read as any other. It takes a few
-seconds a page, and only those pages are recognised. A digit read wrong
+are recognised, on this machine. It takes a few seconds a page, and only
+those pages are recognised.
+
+By default a scanned report is read for its income statement and its notes.
+All pages are first recognised coarsely, which is quick and enough to find
+the income statement; that page, the pages of figures after it but for the
+other statements, and the front page are then recognised well. The balance
+sheet, cash flow and equity of such a report are \code{"not read"} in \code{reports}.
+With \code{all = TRUE} every page is recognised well and every statement read, as
+in a report that has its text. A report with its text is read in full either
+way.
+A digit read wrong
 looks like any other, so a figure from such a page is no more to be trusted
 than the checks make it: what does not add up is not verified. \code{ocr} in
 \code{accounts} marks those figures, and \code{ocr_pages} in \code{reports} counts the pages.
@@ -106,6 +120,7 @@ up to four other ways: closer, as one column, in black and white, and as the
 page lays itself out. The reading where most adds up is kept, so a poor scan
 takes longer. A minus that recognition lost is put back where a sum shows it
 (see \code{corrected} in \code{\link[=read_pdf_income]{read_pdf_income()}}).
+
 Install it with \code{install.packages("tesseract")} and then
 \code{tesseract::tesseract_download("dan")}.
 }

@@ -14,7 +14,7 @@
 #' The sheets:
 #' * **Overview**: one row per report. Each statement is green where it adds
 #'   up, yellow where this year adds up and an earlier column does not, red
-#'   where it was found and does not add up, and grey where it was not found.
+#'   where it was found and does not add up, and grey where it was not found or not read.
 #' * **Checks**: every check of every report, with what was found where one
 #'   says no.
 #' * **Income statement**, **Balance sheet**, **Cash flow** and **Equity**: one
@@ -137,7 +137,7 @@ write_pdf_accounts <- function(x, file, overwrite = TRUE) {
     wb <- .xl_fill(wb, "Overview", rows[s == "adds up"], col(k), .XL_GREEN)
     wb <- .xl_fill(wb, "Overview", rows[s == "adds up this year"], col(k), .XL_YELLOW)
     wb <- .xl_fill(wb, "Overview", rows[s == "does not add up"], col(k), .XL_RED)
-    wb <- .xl_fill(wb, "Overview", rows[s == "not found"], col(k), .XL_GREY)
+    wb <- .xl_fill(wb, "Overview", rows[s %in% c("not found", "not read")], col(k), .XL_GREY)
   }
   wb
 }

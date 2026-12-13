@@ -7,12 +7,17 @@
 
 # Read the parts asked for out of every file: "income", "statements" (all of
 # them, the income statement among them), "movements", "tables".
-.pdf_read <- function(path, parts = character(), cores = 1, ocr = TRUE, call = parent.frame()) {
+#
+# With `all = FALSE`, or where only the income statement is asked for, a
+# scanned report is recognised for the income statement and its notes only.
+.pdf_read <- function(path, parts = character(), cores = 1, ocr = TRUE, all = TRUE,
+                      call = parent.frame()) {
   force(call)
+  focus <- ocr && (!all || identical(.pdf_kinds(parts), "income"))
   cores <- .check_cores(cores, call)
   files <- .pdf_files(path, call)
   got <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_read_file,
-                       parts = parts, ocr = ocr, label = "Reading PDFs", cores = cores)
+                       parts = parts, ocr = ocr, focus = focus, label = "Reading PDFs", cores = cores)
   state <- vapply(got, `[[`, "", "state")
   if (any(state == "bad"))
     cli::cli_warn("{sum(state == 'bad')} file{?s} could not be read as PDF: {.file {basename(files[state == 'bad'])}}.")
@@ -37,7 +42,8 @@
     if (length(more)) {
       again <- .run_portions(
         rep(1L, length(more)), function(i) out$reports[out$reports$id == more[i], ],
-        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, label = "Putting documents together", cores = cores)
+        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus,
+        label = "Putting documents together", cores = cores)
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
       gone <- paste(out$income$file, out$income$report) %in% paste(main$file, main$report)
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
@@ -79,7 +85,7 @@
 #
 # A page with next to no words is a picture of one. With `ocr` and the package
 # tesseract it is recognised; attribute "ocr" says which pages were.
-.pdf_words <- function(f, ocr = FALSE) {
+.pdf_words <- function(f, ocr = FALSE, focus = FALSE) {
   raw <- tryCatch(suppressMessages(pdftools::pdf_data(f)), error = function(e) NULL)
   if (is.null(raw)) return(NULL)
   raw <- lapply(raw, as.data.frame)
@@ -89,8 +95,8 @@
   # only one of none may be a page scanned in.
   pic <- if (sum(n < 20) > length(n) / 2) which(n < 20) else which(n == 0)
   if (ocr && length(pic) && .pdf_can_ocr()) {
-    raw[pic] <- .pdf_ocr_pages(f, pic)
-    raw <- .pdf_ocr_again(f, raw, pic)
+    raw[pic] <- if (focus) .pdf_ocr_focus(f, raw, pic) else .pdf_ocr_pages(f, pic)
+    raw <- .pdf_ocr_again(f, raw, pic, if (focus) "income" else .PDF_ALL_KINDS)
   } else pic <- integer()
   out <- .pdf_points(raw)
   for (k in pic) attr(out[[k]], "ocr") <- TRUE
@@ -100,8 +106,8 @@
 
 # All that is asked of one file. Runs in another process, so it takes only
 # what it is handed, and hands back no more than is needed.
-.pdf_read_file <- function(f, parts, ocr = FALSE) {
-  pages <- .pdf_words(f, ocr)
+.pdf_read_file <- function(f, parts, ocr = FALSE, focus = FALSE) {
+  pages <- .pdf_words(f, ocr, focus)
   pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
   if (sum(vapply(pages, nrow, 1L)) < 20 * length(pages)) return(list(state = "scan"))
@@ -114,6 +120,9 @@
   says <- NULL
   out <- list(state = "ok")
   kinds <- .pdf_kinds(parts)
+  # Of a scanned report only the income statement and its notes were read well.
+  focus <- focus && length(pic) > 0
+  if (focus) kinds <- intersect(kinds, "income")
   read <- length(kinds) > 0
   for (k in seq_len(nrow(s))) {
     mine <- pages[s$first_page[k]:s$last_page[k]]
@@ -147,6 +156,7 @@
       }))))
   }
   s$ocr <- vapply(seq_len(nrow(s)), function(k) sum(pic >= s$first_page[k] & pic <= s$last_page[k]), 1L)
+  s$focus <- focus & s$ocr > 0
   out$reports <- cbind(s, says)
   out
 }
@@ -248,15 +258,17 @@
 .pdf_no_reports <- function() {
   r <- .pdf_sets(list(), "x")[0, ]
   cbind(r, file = character(), many = logical(), holds = character(), lines = integer(),
-        owns = logical(), ocr = integer(), id = integer())
+        owns = logical(), ocr = integer(), focus = logical(), id = integer())
 }
 
 # Accounts in several documents: the one with the statement, and the pages of
 # the others after it.
-.pdf_read_bundle <- function(r, kinds = "income", ocr = FALSE) {
+.pdf_read_bundle <- function(r, kinds = "income", ocr = FALSE, focus = FALSE) {
+  focus <- focus && any(r$ocr > 0)
+  if (focus) kinds <- intersect(kinds, "income")
   r <- r[order(!r$holds %in% "statement"), ]
   # Only a document that had pictures in it is recognised again.
-  words <- lapply(seq_len(nrow(r)), function(k) .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0)))
+  words <- lapply(seq_len(nrow(r)), function(k) .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0), focus))
   pic <- lapply(words, attr, "ocr")
   each <- lapply(seq_len(nrow(r)), function(k) words[[k]][r$first_page[k]:r$last_page[k]])
   doc <- rep(seq_along(each), lengths(each))

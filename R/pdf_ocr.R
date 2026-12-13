@@ -121,9 +121,9 @@
 # found and does not add up, or a title over a table of figures where none was
 # found. A table of contents, or words about the accounts, has a title too, and
 # few lines of figures.
-.pdf_ocr_score <- function(l) {
+.pdf_ocr_score <- function(l, kinds = .PDF_ALL_KINDS) {
   if (is.null(l)) return(list(score = 0, again = FALSE))
-  kinds <- .PDF_ALL_KINDS[vapply(.PDF_ALL_KINDS, function(k) .pdf_titled(l, k), NA)]
+  kinds <- kinds[vapply(kinds, function(k) .pdf_titled(l, k), NA)]
   s <- lapply(kinds, function(k) .pdf_statement(l, k))
   s <- s[!vapply(s, is.null, NA)]
   score <- sum(vapply(s, function(x) 10 * x$ok + 5 * mean(x$cols), 1))
@@ -135,15 +135,15 @@
 # is read again in other ways until one does. A reading is taken only where
 # more adds up with it: the sums are what tells, nothing else knows which
 # reading is right.
-.pdf_ocr_again <- function(f, raw, pic) {
+.pdf_ocr_again <- function(f, raw, pic, kinds = .PDF_ALL_KINDS) {
   if (!length(pic)) return(raw)
   for (p in pic) {
-    now <- .pdf_ocr_score(.pdf_ocr_rows(raw, p))
+    now <- .pdf_ocr_score(.pdf_ocr_rows(raw, p), kinds)
     for (v in .PDF_OCR_AGAIN) {
       if (!now$again) break
       try <- raw
       try[[p]] <- .pdf_ocr_pages(f, p, v$dpi, v$psm, v$ink)[[1]]
-      new <- .pdf_ocr_score(.pdf_ocr_rows(try, p))
+      new <- .pdf_ocr_score(.pdf_ocr_rows(try, p), kinds)
       if (new$score > now$score) {
         raw <- try
         now <- new
@@ -158,5 +158,33 @@
   w <- .pdf_points(raw[p])[[1]]
   attr(w, "ocr") <- TRUE
   .pdf_rows(w, p)
+}
+
+# The income statement and its notes, and no more: all pages are first read
+# coarsely, which is quick and enough to tell where the income statement is.
+# That page and the next, and the pages after it with figures on them, are read
+# well, but for the other statements; and the front page and the page about the
+# company, for whose report it is. The rest stay as coarsely read. Where no
+# income statement is to be seen, all is read well.
+.pdf_ocr_focus <- function(f, raw, pic) {
+  low <- .pdf_ocr_pages(f, pic, dpi = 100)
+  try <- raw
+  try[pic] <- low
+  L <- lapply(pic, function(p) .pdf_ocr_rows(try, p))
+  figs <- vapply(L, function(l) if (is.null(l)) 0L else sum(l$has), 1L)
+  inc <- vapply(L, function(l) !is.null(l) && .pdf_titled(l, "income") && sum(l$has) >= 5, NA)
+  if (!any(inc)) return(.pdf_ocr_pages(f, pic))
+  others <- setdiff(.PDF_ALL_KINDS, "income")
+  other <- !inc & vapply(L, function(l) !is.null(l) && any(vapply(others, function(k)
+    .pdf_titled(l, k) && !is.null(.pdf_statement(l, k)), NA)), NA)
+  text <- tolower(vapply(L, function(l) if (is.null(l)) "" else paste(l$words, collapse = " "), ""))
+  k <- seq_along(pic)
+  first <- which(inc)[1]
+  want <- inc | k == 1L | k == first + 1L |
+    grepl("cvr|selskabsoplysninger|virksomhedsoplysninger|company details", text) |
+    (k > first & figs >= 3 & !other)
+  out <- low
+  out[want] <- .pdf_ocr_pages(f, pic[want])
+  out
 }
 
