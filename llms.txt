@@ -489,6 +489,8 @@ The rest are the parts, in the order the route runs.
 | [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md) | Step 1: the text of every page, with its place; scanned pages and pictures recognised on the machine. Keep it with [`saveRDS()`](https://rdrr.io/r/base/readRDS.html), and the recognition is done once |
 | [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md) | Step 2: whose reports they are, the income statement, balance sheet, cash flow and equity with their notes, and the fixed assets, checked within each statement, between them and against the XBRL filing; printed, what passed and what failed for each report |
 | [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md) | Step 3: `"income"`, `"balance"`, `"cash_flow"`, `"fixed_assets"` or `"equity"`, tidy and verified: the statements as far down as the notes go, so the details come to the result, the totals or the change in cash; fixed assets class by class and equity reserve by reserve from start to end, ending in the balance sheet |
+| [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md) | The printed accounts against the filed, line by line: which agree, which differ, and which are in one of them only |
+| [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md) | The filed income statement, balance sheet, cash flow or fixed assets in the shape of [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md), each line set out from those under it where they add up; `pdf_extract(xbrl = )` puts the two together, the filing’s lines with the PDF’s specifications, and what one leaves out from the other |
 | [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md) | All of it as a workbook to read: what was found and verified, each statement as printed, and every figure |
 | [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md) | Every table in a PDF, line by line, with its title, columns, and which lines are sums |
 
@@ -623,13 +625,27 @@ wrong the year they changed.
 
 - [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
   : The text of PDFs, scanned pages recognised
+
 - [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   : The statements in PDFs, found and checked
+
 - [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
   : The income statement, balance sheet, cash flow, fixed assets or
   equity, tidy and verified
+
+- [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md)
+  :
+
+  The filed income statement, balance sheet, cash flow or fixed assets,
+  in the shape of
+  [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+
+- [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)
+  : Hold the printed accounts against the filed
+
 - [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
   : Printed accounts as a workbook to read
+
 - [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
   : The tables of a printed report
 

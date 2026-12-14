@@ -28,7 +28,8 @@ pdf_extract(
   what = c("income", "balance", "cash_flow", "fixed_assets", "equity"),
   verified = TRUE,
   scenario = "actual",
-  comparative = FALSE
+  comparative = FALSE,
+  xbrl = NULL
 )
 ```
 
@@ -58,6 +59,12 @@ pdf_extract(
 
   For the statements: also the earlier years printed beside a report's
   own, where no report of their own was read?
+
+- xbrl:
+
+  The filings of the same companies, as
+  [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
+  returned them, to put together with the PDFs. See the section.
 
 ## Value
 
@@ -95,6 +102,21 @@ line in the balance sheet; equity whose every reserve comes from its
 start to its end and whose total is that of the balance sheet. A note
 that does not come to its line is not taken: the line stands as printed.
 With `verified = FALSE` all of it is given, with `verified` on each row.
+
+## With the filings
+
+Given `xbrl`, the printed and the filed are put together. For a report
+that has both, each line of the filing is set out with the lines of the
+PDF that make it, where they come to it: the PDF's specifications under
+the filing's lines, and lines the filing has no element for, as ships
+among the fixed assets, where they come to the line the filing has for
+them. A line of the filing that the PDF does not come to is taken from
+the filing. A report that is only filed is taken from the filing, one
+that is only printed from the PDF. `source` on each row says which:
+`"xbrl"`, `"pdf"`, or `"both"` where the two have the same line and
+agree. Only what is verified on either side is used.
+[`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)
+shows where they differ.
 
 What passed and what failed for each report is in `attr(, "status")`,
 and printing what

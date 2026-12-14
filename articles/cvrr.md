@@ -89,6 +89,25 @@ pdf_extract(a, "fixed_assets")              # opening, additions, ..., closing
 pdf_extract(a, "equity")
 ```
 
+A filing has the same statements in the same shape with
+[`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md).
+Where a company has both,
+[`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)
+holds them against each other, line by line, and
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+with `xbrl` puts them together: the filing’s lines, with the
+specifications of the PDF under them where they add up to them, and the
+lines the filing left out, as ships among the fixed assets, from the
+PDF. `source` says where each figure came from:
+
+``` r
+filed <- read_reports("materiale")
+xbrl_extract(filed, "balance")
+cmp <- pdf_compare(a, filed, "income")
+cmp[cmp$status == "differ", ]               # where they disagree
+pdf_extract(a, "income", xbrl = filed)      # together; see source
+```
+
 The income statement and its notes may be in separate documents. Put
 them in the same folder, one for each company, and with the year in the
 file name if the document does not say; `a$reports$documents` shows what

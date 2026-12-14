@@ -105,13 +105,27 @@
 
 - [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
   : The text of PDFs, scanned pages recognised
+
 - [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   : The statements in PDFs, found and checked
+
 - [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
   : The income statement, balance sheet, cash flow, fixed assets or
   equity, tidy and verified
+
+- [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md)
+  :
+
+  The filed income statement, balance sheet, cash flow or fixed assets,
+  in the shape of
+  [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+
+- [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)
+  : Hold the printed accounts against the filed
+
 - [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
   : Printed accounts as a workbook to read
+
 - [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
   : The tables of a printed report
 

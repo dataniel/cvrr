@@ -81,7 +81,8 @@ to the end.</p></li>
 <span>  what <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"income"</span>, <span class="st">"balance"</span>, <span class="st">"cash_flow"</span>, <span class="st">"fixed_assets"</span>, <span class="st">"equity"</span><span class="op">)</span>,</span>
 <span>  verified <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  scenario <span class="op">=</span> <span class="st">"actual"</span>,</span>
-<span>  comparative <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  comparative <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  xbrl <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -110,6 +111,11 @@ to the end.</p></li>
 <dt id="arg-comparative">comparative<a class="anchor" aria-label="anchor" href="#arg-comparative"></a></dt>
 <dd><p>For the statements: also the earlier years printed
 beside a report's own, where no report of their own was read?</p></dd>
+
+
+<dt id="arg-xbrl">xbrl<a class="anchor" aria-label="anchor" href="#arg-xbrl"></a></dt>
+<dd><p>The filings of the same companies, as <code><a href="read_reports.html">read_reports()</a></code> returned
+them, to put together with the PDFs. See the section.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -147,6 +153,21 @@ the balance sheet; equity whose every reserve comes from its start to its
 end and whose total is that of the balance sheet. A note that does not come
 to its line is not taken: the line stands as printed. With
 <code>verified = FALSE</code> all of it is given, with <code>verified</code> on each row.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="with-the-filings">With the filings<a class="anchor" aria-label="anchor" href="#with-the-filings"></a></h2>
+
+
+<p>Given <code>xbrl</code>, the printed and the filed are put together. For a report
+that has both, each line of the filing is set out with the lines of the PDF
+that make it, where they come to it: the PDF's specifications under the
+filing's lines, and lines the filing has no element for, as ships among
+the fixed assets, where they come to the line the filing has for them. A
+line of the filing that the PDF does not come to is taken from the filing.
+A report that is only filed is taken from the filing, one that is only
+printed from the PDF. <code>source</code> on each row says which: <code>"xbrl"</code>, <code>"pdf"</code>,
+or <code>"both"</code> where the two have the same line and agree. Only what is
+verified on either side is used. <code><a href="pdf_compare.html">pdf_compare()</a></code> shows where they differ.</p>
 <p>What passed and what failed for each report is in <code>attr(, "status")</code>, and
 printing what <code><a href="pdf_verify.html">pdf_verify()</a></code> returned gives it for all the statements.</p>
     </div>
