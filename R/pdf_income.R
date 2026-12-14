@@ -182,12 +182,41 @@ read_pdf_income <- function(path, cores = 1) {
     if (!is.null(s)) found[[length(found) + 1L]] <- s
   }
   if (!length(found)) return(found)
+  if (kind == "income" && length(found) > 1) {
+    on <- vapply(seq_along(found), function(k) .pdf_from_other(found[[k]], found[-k]), NA)
+    found <- found[!on]
+  }
   ok <- vapply(found, `[[`, NA, "ok")
   some <- vapply(found, function(s) any(s$cols), NA)
   # One that adds up is one; else the first that adds up in a column, and else
   # the first that only looks like it. Only whole ones are taken to be more
   # than one, as group and parent, or two years in one file.
   if (any(ok)) found[ok] else if (any(some)) found[which(some)[1]] else found[1]
+}
+
+# A table that begins at a subtotal of another income statement, in every
+# column, and ends in an amount that statement does not have, carries that
+# statement on to something else: from the result before tax to the taxable
+# income, or from the operating result to the tax result of a business whose
+# owner is taxed. It is no income statement, and no second report, whatever
+# its heading says; it needs no name to be told. One that begins at the gross
+# profit and ends in the same result as a fuller one is a copy of it, and
+# .pdf_income keeps the fuller.
+.pdf_from_other <- function(s, others) {
+  if (is.null(s) || nrow(s$V) < 2) return(FALSE)
+  first <- abs(s$V[1, ])
+  live <- which(!is.na(first) & first != 0)
+  last <- abs(s$V[nrow(s$V), 1])
+  if (!length(live) || is.na(last)) return(FALSE)
+  for (o in others) {
+    if (is.null(o) || ncol(o$V) < max(live)) next
+    a <- abs(o$V)
+    sums <- which(o$sum)
+    sums <- sums[sums > 1L]
+    begins <- any(vapply(sums, function(j) all(!is.na(a[j, live]) & abs(a[j, live] - first[live]) <= 1), NA))
+    if (begins && !any(abs(a[, 1] - last) <= 1, na.rm = TRUE)) return(TRUE)
+  }
+  FALSE
 }
 
 # `doc` says which document each page is from, where accounts are in several.
@@ -309,8 +338,10 @@ read_pdf_income <- function(path, cores = 1) {
        ocr = isTRUE(a$ocr) || isTRUE(b$ocr))
 }
 
+# The heading of a tax table is none, though "Skattemæssig resultatopgørelse"
+# says it is (see .pdf_tax).
 .pdf_titles <- function(L, kind = "income") which(!L$has & nchar(L$words) < 70 & .says(
-  .PDF_KINDS[[kind]]$title, tolower(L$words)))
+  .PDF_KINDS[[kind]]$title, tolower(L$words)) & !.says(.PDF_TAX_TITLE, tolower(L$words)))
 
 .pdf_titled <- function(L, kind = "income") length(.pdf_titles(L, kind)) > 0
 
@@ -612,6 +643,8 @@ read_pdf_income <- function(path, cores = 1) {
 
 .pdf_statement <- function(L, kind = "income") {
   i <- which(L$has)
+  # A tax table adds up to a result as a statement does, and is none.
+  if (length(i) >= 3) i <- i[!.pdf_tax_inside(L)[i]]
   if (length(i) < 3) return(NULL)
   m <- .pdf_matrix(L, i)
   if (is.null(m)) return(NULL)
@@ -1015,11 +1048,23 @@ read_pdf_income <- function(path, cores = 1) {
   next_one <- which(!z$L$has[z$rows] & nzchar(plain(z$L$words[z$rows])) &
                       plain(z$L$words[z$rows]) %in% setdiff(plain(s$label), plain(s$label[j])))
   if (length(next_one)) z$rows <- z$rows[seq_len(next_one[1] - 1L)]
-  # The computation of taxable income ends the note, and is no note itself: it
-  # is read for itself (see .pdf_tax).
-  tax <- .pdf_tax_inside(z$L)
+  # A tax table ends the note, and is no note itself: it is read for itself
+  # (see .pdf_tax). Where the note begins with one, as a note on the tax may
+  # with the computation of taxable income, the note is what comes after it:
+  # the tax at the rate, and what is added to that.
+  blocks <- .pdf_tax_blocks(z$L)
+  tax <- .pdf_tax_inside(z$L, blocks = blocks)
   if (length(z$rows) && z$rows[1] > 1L && tax[z$rows[1] - 1L]) return(NULL)
-  if (any(tax[z$rows])) z$rows <- z$rows[seq_len(which(tax[z$rows])[1] - 1L)]
+  if (any(tax[z$rows])) {
+    at <- which(tax[z$rows])[1]
+    if (any(z$L$has[z$rows[seq_len(at - 1L)]])) z$rows <- z$rows[seq_len(at - 1L)] else {
+      b <- blocks[[which(vapply(blocks, function(b) z$rows[at] %in% b$all, NA))[1]]]
+      rest <- z$rows[z$rows > max(b$core)]
+      other <- which(tax[rest] & !rest %in% b$all)
+      if (length(other)) rest <- rest[seq_len(other[1] - 1L)]
+      z$rows <- rest
+    }
+  }
   i <- z$rows[z$L$has[z$rows]]
   # The number at the foot of the page.
   while (length(i) && .foot(z$L, utils::tail(i, 1))) i <- utils::head(i, -1)

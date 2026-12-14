@@ -39,8 +39,10 @@ turned because recognition lost it (\code{corrected}) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.
 \item \strong{Notes}: the notes to all of them, with the line each explains.
 \item \strong{Fixed assets}: the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}.
-\item \strong{Taxable income}: the computation of taxable income, \code{tax} of
-\code{\link[=pdf_verify]{pdf_verify()}}, where a report has one.
+\item \strong{Tax}: the tax tables behind the accounts, \code{tax} of \code{\link[=pdf_verify]{pdf_verify()}},
+where a report has any: the computation of taxable income, the
+depreciation for tax, the deferred tax, the losses carried forward and the
+owner's tax, each with its \code{kind}.
 \item \strong{Data}: each fact once, as \code{\link[=pdf_lines]{pdf_lines()}}, with a filter on every
 column; a verified figure is green, one that the next year's report gives
 otherwise yellow.

@@ -162,7 +162,11 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
     if (is.null(w) || 
         !.says("kostpris|anskaffelse|saldo primo|\\bcost\\b", tolower(paste(w$text, collapse = " ")))) next
     L <- .pdf_note_lines(w)
+    # The depreciation for tax has the lines of a note, and is none (see .pdf_tax).
+    tax <- .pdf_rows(pages[[p]], p)
+    tax <- if (is.null(tax)) integer() else tax$line[.pdf_tax_inside(tax)]
     for (b in .pdf_blocks(L)) {
+      if (any(L$line[b] %in% tax)) next
       r <- .pdf_block(L[b, , drop = FALSE], L, w, whole)
       if (!is.null(r)) out <- rbind(out, cbind(r, page = p))
     }

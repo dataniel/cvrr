@@ -12,10 +12,11 @@ page <- function(lines, edges) {
     y <- y - 15
   }
 }
+# A page may have edges of its own: structure(list(...), edges = ...).
 report <- function(..., edges = c(430, 530), env = parent.frame(),
                    f = file.path(withr::local_tempdir(.local_envir = env), "internt.pdf")) {
   grDevices::pdf(f, width = 595 / 72, height = 842 / 72)
-  for (p in list(...)) page(p, edges)
+  for (p in list(...)) page(p, if (is.null(attr(p, "edges"))) edges else attr(p, "edges"))
   grDevices::dev.off()
   f
 }
@@ -1039,9 +1040,11 @@ test_that("the computation of taxable income is no part of the note on the tax",
   expect_true(a$reports$verified)
   # It is read for itself, with the signs the tax law gives.
   x <- a$tax[a$tax$year == 2023, ]
-  expect_equal(x$role, c("result before tax", "difference", "difference", "sum", "taxable income", "tax"))
+  expect_equal(unique(x$kind), "computation")
+  expect_equal(x$role, c("start", "line", "line", "sum", "end", "tax"))
   expect_equal(x$value, c(350000, 200000, 30000, 230000, 580000, 127600))
-  expect_equal(x$section[x$role == "difference"], c("Permanente forskelle", "Permanente forskelle"))
+  expect_equal(x$section[x$role == "line"], c("Permanente forskelle", "Permanente forskelle"))
+  expect_equal(x$rate, c(NA, NA, NA, NA, NA, 0.22))
   expect_true(all(a$tax$reconciled))
   ok <- function(check) a$checks$ok[a$checks$check == check]
   expect_true(ok("taxable income adds up"))
@@ -1066,4 +1069,277 @@ test_that("a report with no computation has nothing to check of it", {
   a <- read_pdf_accounts(report(front, statement, specs, more))
   expect_equal(nrow(a$tax), 0)
   expect_true(is.na(a$checks$ok[a$checks$check == "taxable income adds up"]))
+})
+
+# The tax pages an accountant puts behind internal accounts, made up but
+# consistent to the krone: the computation of taxable income, the depreciation
+# for tax, and the deferred tax with a column for the value in the accounts,
+# the value for tax and the difference.
+tx_income <- list(
+  c("Resultatopgørelse"), c("Note", "2023", "2022"),
+  c("Nettoomsætning", "5.000.000", "4.500.000"),
+  c("Vareforbrug", "-2.100.000", "-1.900.000"),
+  c("Andre eksterne omkostninger", "-900.000", "-800.000"),
+  c("Bruttofortjeneste", "2.000.000", "1.800.000"),
+  c("Personaleomkostninger", "-1.400.000", "-1.300.000"),
+  c("Afskrivninger", "-200.000", "-200.000"),
+  c("Resultat før finansielle poster", "400.000", "300.000"),
+  c("Finansielle omkostninger", "-50.000", "-40.000"),
+  c("Resultat før skat", "350.000", "260.000"),
+  c("5 Skat af årets resultat", "-79.200", "-57.200"),
+  c("Årets resultat", "270.800", "202.800"))
+tx_assets <- list(
+  c("Balance 31. december"), c("Aktiver", "2023", "2022"),
+  c("Driftsmateriel", "800.000", "900.000"),
+  c("4. Materielle anlægsaktiver", "800.000", "900.000"),
+  c("Anlægsaktiver i alt", "800.000", "900.000"),
+  c("Råvarer", "300.000", "250.000"),
+  c("Varebeholdninger", "300.000", "250.000"),
+  c("Tilgodehavender fra salg", "400.000", "350.000"),
+  c("Likvide beholdninger", "343.000", "239.200"),
+  c("Omsætningsaktiver i alt", "1.043.000", "839.200"),
+  c("Aktiver i alt", "1.843.000", "1.739.200"))
+tx_liabilities <- list(
+  c("Balance 31. december"), c("Passiver", "2023", "2022"),
+  c("Virksomhedskapital", "500.000", "500.000"),
+  c("Overført resultat", "670.800", "400.000"),
+  c("Egenkapital i alt", "1.170.800", "900.000"),
+  c("6 Hensættelse til udskudt skat", "35.750", "33.000"),
+  c("Hensatte forpligtelser i alt", "35.750", "33.000"),
+  c("Bankgæld", "200.000", "400.000"),
+  c("Leverandører", "400.000", "400.000"),
+  c("7 Selskabsskat", "36.450", "6.200"),
+  c("Gældsforpligtelser i alt", "636.450", "806.200"),
+  c("Passiver i alt", "1.843.000", "1.739.200"))
+tx_fixed <- list(
+  c("Noter"), c("", "2023", "2022"),
+  c("4. Materielle anlægsaktiver"),
+  c("Kostpris primo", "1.500.000", "1.450.000"),
+  c("Tilgang", "100.000", "50.000"),
+  c("Kostpris ultimo", "1.600.000", "1.500.000"),
+  c("Afskrivninger primo", "-600.000", "-400.000"),
+  c("Årets afskrivninger", "-200.000", "-200.000"),
+  c("Afskrivninger ultimo", "-800.000", "-600.000"),
+  c("Regnskabsmæssig værdi 31. december", "800.000", "900.000"))
+tx_deferred_note <- list(
+  c("6. Hensættelse til udskudt skat"),
+  c("Udskudt skat primo", "33.000", "22.000"),
+  c("Årets regulering", "2.750", "11.000"),
+  c("Udskudt skat ultimo", "35.750", "33.000"))
+tx_notes <- c(tx_fixed, list(
+  c("5. Skat af årets resultat"),
+  c("Aktuel skat", "76.450", "46.200"),
+  c("Regulering af udskudt skat", "2.750", "11.000"),
+  c("", "79.200", "57.200")), tx_deferred_note)
+tx_taxable <- list(
+  c("Skattemæssige specifikationer"), c("", "2023", "2022"),
+  c("Opgørelse af skattepligtig indkomst"),
+  c("Resultat før skat", "350.000", "260.000"),
+  c("Regnskabsmæssige afskrivninger", "200.000", "200.000"),
+  c("Skattemæssige afskrivninger", "-212.500", "-250.000"),
+  c("Ikke fradragsberettigede omkostninger", "10.000", "0"),
+  c("Skattepligtig indkomst", "347.500", "210.000"),
+  c("Skat heraf 22 %", "76.450", "46.200"))
+tx_depreciation <- list(
+  c("Skattemæssige afskrivninger"), c("", "2023", "2022"),
+  c("Driftsmidler"),
+  c("Saldo primo", "750.000", "950.000"),
+  c("Tilgang", "100.000", "50.000"),
+  c("Afskrivningsgrundlag", "850.000", "1.000.000"),
+  c("Afskrivning 25 %", "-212.500", "-250.000"),
+  c("Saldo ultimo", "637.500", "750.000"))
+tx_deferred <- structure(list(
+  c("Opgørelse af udskudt skat"),
+  c("", "Regnskabsmæssig", "Skattemæssig", "Forskel"),
+  c("", "værdi", "værdi", ""),
+  c("Driftsmateriel", "800.000", "637.500", "162.500"),
+  c("Varebeholdninger", "300.000", "300.000", "0"),
+  c("Midlertidige forskelle i alt", "", "", "162.500"),
+  c("Udskudt skat 22 %", "", "", "35.750")), edges = c(330, 430, 530))
+tx_report <- function(..., env = parent.frame())
+  do.call(report, c(list(front, tx_income, tx_assets, tx_liabilities, tx_notes), list(...), list(env = env)))
+
+test_that("the tax pages are read as tables of their own, each of its kind, and held against the accounts", {
+  a <- read_pdf_accounts(tx_report(tx_taxable, tx_depreciation, tx_deferred))
+  expect_true(a$reports$verified)
+  expect_equal(unique(a$tax$kind), c("computation", "depreciation", "deferred"))
+  # None of their lines is a line of the accounts.
+  expect_false(any(a$accounts$page >= 6))
+  expect_equal(nrow(a$movements[a$movements$page >= 6, ]), 0)
+  # A line at a rate of the one it is worked out from has the rate.
+  r <- a$tax[!is.na(a$tax$rate) & a$tax$year %in% c(2023, NA), ]
+  expect_equal(r$value, c(76450, -212500, 35750))
+  expect_equal(r$rate, c(0.22, 0.25, 0.22))
+  # The differences are told by the figures: the value in the accounts less the
+  # value for tax.
+  d <- a$tax[a$tax$kind == "deferred", ]
+  expect_equal(d$role[d$column == 3], c("start", "line", "end", "tax"))
+  expect_equal(d$value[d$column == 1], c(800000, 300000))
+  ok <- stats::setNames(a$checks$ok, a$checks$check)
+  for (k in c("taxable income adds up", "tax at the rate", "tax depreciation agrees",
+              "deferred tax as in the balance sheet", "change in deferred tax agrees"))
+    expect_true(ok[[k]], label = k)
+})
+
+test_that("a note on the tax that begins with the computation is what comes after it", {
+  notes <- c(tx_fixed, list(
+    c("5. Skat af årets resultat"),
+    c("Resultat før skat", "350.000", "260.000"),
+    c("Regnskabsmæssige afskrivninger", "200.000", "200.000"),
+    c("Skattemæssige afskrivninger", "-212.500", "-250.000"),
+    c("Ikke fradragsberettigede omkostninger", "10.000", "0"),
+    c("Skattepligtig indkomst", "347.500", "210.000"),
+    c("Beregnet skat 22 %", "76.450", "46.200"),
+    c("Regulering af udskudt skat", "2.750", "11.000"),
+    c("Skat af årets resultat", "79.200", "57.200")), tx_deferred_note)
+  a <- read_pdf_accounts(report(front, tx_income, tx_assets, tx_liabilities, notes))
+  n <- a$accounts[a$accounts$part == "note" & a$accounts$note %in% "5" & a$accounts$column == 1, ]
+  expect_equal(n$label, c("Beregnet skat 22 %", "Regulering af udskudt skat", "Skat af årets resultat"))
+  expect_equal(n$value, c(-76450, -2750, -79200))
+  expect_true(a$reports$verified)
+  x <- a$tax[a$tax$year == 2023, ]
+  expect_equal(x$role, c("start", "line", "line", "line", "end", "tax"))
+  expect_equal(x$heading[1], "5. Skat af årets resultat")
+  expect_true(a$checks$ok[a$checks$check == "taxable income adds up"])
+})
+
+test_that("a table that carries the income statement on to a tax result is no second report", {
+  result <- list(
+    c("Til brug for selvangivelsen"), c("", "2023", "2022"),
+    c("Resultat før finansielle poster", "400.000", "300.000"),
+    c("Regnskabsmæssige afskrivninger", "200.000", "200.000"),
+    c("Skattemæssige afskrivninger", "-212.500", "-250.000"),
+    c("Ikke fradragsberettigede omkostninger", "10.000", "0"),
+    c("Renteudgifter", "-50.000", "-40.000"),
+    c("Resultat", "347.500", "210.000"))
+  # By its figures alone: it begins at a subtotal of the income statement, and
+  # ends in an amount the statement does not have.
+  a <- read_pdf_accounts(tx_report(result))
+  expect_equal(nrow(a$reports), 1)
+  s <- a$accounts[a$accounts$statement == "income" & a$accounts$part == "statement", ]
+  expect_equal(unique(s$page), 2)
+  expect_true(a$reports$verified)
+  # Under a heading the tax law gives, it is a computation that begins at the
+  # operating result.
+  result[[1]] <- c("Skattemæssig resultatopgørelse")
+  a <- read_pdf_accounts(tx_report(result))
+  expect_equal(nrow(a$reports), 1)
+  x <- a$tax[a$tax$year == 2023, ]
+  expect_equal(x$label[x$role %in% c("start", "end")], c("Resultat før finansielle poster", "Resultat"))
+  expect_true(a$checks$ok[a$checks$check == "taxable income adds up"])
+})
+
+test_that("the owner's tax is told by its lines, and is not held against the business", {
+  owner <- list(
+    c("Skatteberegning"), c("", "2023", "2022"),
+    c("Personlig indkomst", "347.500", "210.000"),
+    c("Arbejdsmarkedsbidrag 8 %", "-27.800", "-16.800"),
+    c("Personlig indkomst efter AM-bidrag", "319.700", "193.200"),
+    c("Kapitalindkomst", "-5.000", "-4.000"),
+    c("Ligningsmæssige fradrag", "-20.000", "-20.000"),
+    c("Skattepligtig indkomst", "294.700", "169.200"),
+    c("Bundskat", "37.000", "21.000"),
+    c("Kommuneskat", "73.000", "42.000"),
+    c("Skat i alt", "110.000", "63.000"),
+    c("Betalt foreløbig skat", "-100.000", "-60.000"),
+    c("Restskat", "10.000", "3.000"))
+  a <- read_pdf_accounts(tx_report(owner))
+  expect_equal(unique(a$tax$kind), "personal")
+  expect_true(is.na(a$checks$ok[a$checks$check == "taxable income adds up"]))
+  expect_true(a$reports$verified)
+  x <- a$tax[a$tax$year == 2023, ]
+  expect_equal(x$rate[x$label == "Arbejdsmarkedsbidrag 8 %"], 0.08)
+  expect_equal(x$role[x$label %in% c("Skattepligtig indkomst", "Bundskat", "Restskat")], c("end", "tax", "sum"))
+})
+
+test_that("depreciation for tax that the computation does not have is named, and does not count", {
+  pools <- structure(list(
+    c("Skattemæssige afskrivninger"),
+    c("", "Driftsmidler", "Bygninger", "I alt"),
+    c("Saldo primo", "750.000", "1.000.000", "1.750.000"),
+    c("Tilgang", "100.000", "0", "100.000"),
+    c("Afskrivningsgrundlag", "850.000", "1.000.000", "1.850.000"),
+    c("Afskrivning (25 % / 4 %)", "-212.500", "-40.000", "-252.500"),
+    c("Saldo ultimo", "637.500", "960.000", "1.597.500")), edges = c(330, 430, 530))
+  a <- read_pdf_accounts(tx_report(tx_taxable, pools))
+  d <- a$tax[a$tax$kind == "depreciation" & a$tax$label == "Afskrivning (25 % / 4 %)", ]
+  expect_equal(d$rate, c(0.25, 0.04, NA))
+  ch <- a$checks[a$checks$check == "tax depreciation agrees", ]
+  expect_false(ch$ok)
+  expect_match(ch$detail, "252.500 of depreciation for tax", fixed = TRUE)
+  expect_true(a$reports$verified)
+})
+
+test_that("losses carried forward are read for themselves", {
+  losses <- list(
+    c("Fremførbart underskud"), c("", "2023", "2022"),
+    c("Underskud primo", "500.000", "600.000"),
+    c("Anvendt i året", "-347.500", "-100.000"),
+    c("Underskud ultimo", "152.500", "500.000"))
+  a <- read_pdf_accounts(tx_report(losses))
+  x <- a$tax[a$tax$year == 2023, ]
+  expect_equal(unique(x$kind), "losses")
+  expect_equal(x$role, c("start", "line", "end"))
+  expect_true(all(x$reconciled))
+  expect_true(a$reports$verified)
+})
+
+test_that("a line of a note to the income statement is not named as what is owed", {
+  a <- read_pdf_accounts(tx_report())
+  expect_false(any(a$accounts$element[a$accounts$label == "Aktuel skat"] %in% "ShorttermTaxPayables"))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$label == "Selskabsskat", ]
+  expect_equal(unique(s$element), "ShorttermTaxPayables")
+  # A flow is no stock: but the cash flow has cash, and the distribution of the
+  # result the dividend in the equity.
+  expect_equal(.pdf_type_fits(c("ShorttermTaxPayables", "CurrentTaxExpense", "ProposedDividendRecognisedInEquity",
+                                "CashAndCashEquivalents", "Revenue"),
+                              c("note income", "note income", "note income", "statement cash flow",
+                                "statement assets")),
+               c(FALSE, TRUE, TRUE, TRUE, FALSE))
+})
+
+test_that("the change in deferred tax is the group's, where the parent's stands beside it", {
+  a <- data.frame(id = 1L, part = rep(c("statement", "note"), each = 4),
+                  statement = rep(c("liabilities", "income"), each = 4),
+                  label = rep(c("Udskudt skat", "Årets regulering af udskudt skat"), each = 4),
+                  role = "line", column = rep(1:4, 2), year = rep(c(2021L, 2020L), 4),
+                  value = c(12009000, 10159000, 12009000, 10159000, -1850000, -2530000, -1850000, -2530000),
+                  unit = 1, file = "f.pdf", page = rep(c(3L, 8L), each = 4), note = rep(c(NA, "5"), each = 4))
+  kr <- function(x) format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE)
+  near <- function(x, ux, y, uy) abs(x - y) <= 1.01
+  expect_true(.pdf_tax_checks(NULL, a, near, kr)$ok[["change in deferred tax agrees"]])
+  a$value[1] <- 12509000
+  tc <- .pdf_tax_checks(NULL, a, near, kr)
+  expect_false(tc$ok[["change in deferred tax agrees"]])
+  expect_equal(tc$detail[["change in deferred tax agrees"]],
+               "2.350.000 change in the balance sheet, 1.850.000 in the tax for the year")
+})
+
+test_that("the deferred tax of the year may be one line of how the provision moved", {
+  # 5.831.602 to 8.949.471 in the balance sheet; 3.447.960 in the note on the
+  # tax, and in the note on the provision with a new rate beside it.
+  a <- data.frame(
+    id = 1L, part = c("statement", "statement", rep("note", 6)),
+    statement = c("liabilities", "liabilities", "income", rep("liabilities", 5)),
+    note = c(NA, NA, "7", rep("11", 5)),
+    explains = c(NA, NA, "Skat af årets resultat", rep("Udskudt skat", 5)),
+    label = c("Udskudt skat", "Udskudt skat", "Ændring af udskudt skat", "Primo",
+              "Indregnet i resultatopgørelsen", "Effekt af ændret skatteprocent", "Ultimo",
+              "Materielle anlægsaktiver"),
+    role = c("line", "line", "line", "line", "line", "line", "sum", "line"),
+    line = c(4L, 4L, 3L, 1L, 2L, 3L, 4L, 6L), column = c(1L, 2L, rep(1L, 6)),
+    year = c(2021L, 2020L, rep(2021L, 6)),
+    value = c(8949471, 5831602, -3447960, 5831602, 3447960, -330091, 8949471, 3000000),
+    unit = 1, file = "f.pdf", page = c(3L, 3L, 9L, rep(12L, 5)))
+  kr <- function(x) format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE)
+  near <- function(x, ux, y, uy) abs(x - y) <= 1.01
+  agrees <- function(a) .pdf_tax_checks(NULL, a, near, kr)$ok[["change in deferred tax agrees"]]
+  expect_true(agrees(a))
+  # What the provision is made of, after its movement, is not part of it.
+  a$value[3] <- -3000000
+  expect_false(agrees(a))
+  # Nor is a table that does not begin at last year's amount.
+  a$value[3] <- -3447960
+  a$value[4] <- 5000000
+  expect_false(agrees(a))
 })

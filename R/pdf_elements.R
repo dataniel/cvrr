@@ -54,6 +54,7 @@
     old <- gsub("dattervirksomhed", "tilknyttedevirksomhed", key, fixed = TRUE)
     again <- is.na(out) & old != key
     if (any(again)) out[again] <- look(old)[again]
+    out[!.pdf_type_fits(out, kind)] <- NA
   }
   if (!is.null(tx) && nrow(tx)) {
     # Only in the statements: in the notes its names were wrong as often as
@@ -125,6 +126,45 @@
   hit <- match(paste(id[i], d$explains[i], yr[i], d$value[i]), key_st)
   el[i[!is.na(hit)]] <- el[st[hit[!is.na(hit)]]]
   el
+}
+
+# A line of the income statement, or of a note to it, is a flow over the year;
+# a line of the balance sheet is what stands at its end. The taxonomy says the
+# same of every element (`periodtype`). An element of the other type was
+# learned from an amount that stood in both places, or is the name of a class
+# in a note by class: the depreciation of buildings is not the buildings.
+# Over the 149 public reports of dev/pdf_facit.R this took the name off 168
+# of 22,686 figures. Of the 30 the filings could tell, 14 had been named wrong,
+# and 16 were the current tax named as the tax payable, which is the same
+# amount only where nothing was paid on account. The cash flow has cash at the
+# start and end of the year among its flows, and the proposed distribution of
+# the result, read as a note to it, has the dividend that stands in the equity
+# at the end: elements of those are not held to a type. FALSE where an element
+# is of the other type than the kind of line `kind`.
+.pdf_type_fits <- function(el, kind) {
+  want <- ifelse(kind %in% c("statement income", "note income"), "duration",
+                 ifelse(kind %in% c("statement assets", "statement liabilities"), "instant", NA))
+  type <- .pdf_period_type(el)
+  is.na(want) | is.na(type) | type == want
+}
+
+.pdf_types <- new.env(parent = emptyenv())
+
+# The type of each element, "duration" or "instant"; NA where the taxonomy
+# does not know it, gives it both, or has it in the distribution of the result.
+.pdf_period_type <- function(el) {
+  if (is.null(.pdf_types$map)) {
+    x <- cvrr::cvrr_line
+    id <- sub("^.*[:_]", "", x$elementid)
+    has <- !is.na(id) & !is.na(x$periodtype)
+    map <- tapply(x$periodtype[has], id[has], function(p) {
+      p <- unique(p)
+      if (length(p) == 1L) p else NA_character_
+    })
+    map[names(map) %in% id[x$statement %in% "ProposedDistributionOfResults"]] <- NA
+    .pdf_types$map <- stats::setNames(as.vector(map), names(map))
+  }
+  unname(.pdf_types$map[el])
 }
 
 .pdf_dictionary <- function() {

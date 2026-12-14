@@ -223,10 +223,12 @@ read_pdf_reports <- function(path, cores = 1) {
 .pdf_starts <- function(pages, text) {
   if (length(pages) < 4) return(1L)
   L <- lapply(seq_along(pages), function(p) .pdf_rows(pages[[p]], p))
-  size <- vapply(L, function(l) {
-    s <- if (!is.null(l)) .pdf_statement(l)
-    # One that adds up in a column alone says too little to begin a report.
-    if (is.null(s)) 0L else if (s$ok) nrow(s$V) else if (any(s$cols)) 0L else 1L
+  st <- lapply(L, function(l) if (!is.null(l)) .pdf_statement(l))
+  size <- vapply(seq_along(st), function(p) {
+    s <- st[[p]]
+    # One that adds up in a column alone says too little to begin a report, and
+    # one that carries another on, as to the taxable income, is none.
+    if (is.null(s) || .pdf_from_other(s, st[-p])) 0L else if (s$ok) nrow(s$V) else if (any(s$cols)) 0L else 1L
   }, 1L)
   has <- which(size > 0)
   full <- size[has] >= 5

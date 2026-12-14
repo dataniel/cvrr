@@ -34,15 +34,24 @@ is the amount in the filing for the same year?, and \code{element}: what the
 line is in the Danish XBRL taxonomy, as far as its name tells. See the
 section on elements.}
 \item{\code{movements}}{the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}}
-\item{\code{tax}}{the computation of taxable income, one row per line and
-column, with the figures as printed: \code{role} is \code{"result before tax"},
-\code{"difference"} (what the tax law adds or takes off), \code{"sum"},
-\code{"taxable income"} or \code{"tax"}; \code{section} the words over a part of it,
-as "Permanente forskelle"; \code{reconciled} that it adds up to the taxable
-income. Its lines are named as lines of the income statement, as
-"Indtægter af kapitalandele i dattervirksomheder", but they are
-corrections, with the sign the tax law gives them, and no part of the
-statement or its notes: a note ends where the computation begins.}
+\item{\code{tax}}{the tax pages, one row per line and column, with the figures
+as printed. \code{kind} is \code{"computation"} (of taxable income),
+\code{"depreciation"} (for tax, pool by pool), \code{"deferred"} (the value in the
+accounts and for tax, the difference, and the tax of it), \code{"losses"}
+(carried forward) or \code{"personal"} (the owner's tax). \code{role} is
+\code{"start"} (the first line, as the result before tax), \code{"line"} (what is
+added or taken off), \code{"sum"}, \code{"end"} (what it comes to, as the taxable
+income) or \code{"tax"} (the tax at the rate after that; in the owner's tax,
+the taxes and what is paid). \code{rate} is the rate a figure is of the one
+it is worked out from, as 0.22 of the taxable income or 0.25 of the
+basis for depreciation, where it is one. \code{section} is the words over a
+part, as "Permanente forskelle"; \code{heading} the heading of the table, or
+of the note it stands in; \code{reconciled} that it adds up from its first
+line to its end. The lines are named as lines of the accounts, as
+"Indtægter af kapitalandele i dattervirksomheder", but they are no part
+of the statements or their notes: a note ends where a tax table begins,
+and a note that begins with the computation of taxable income is what
+comes after it, the tax at the rate and what is added to that.}
 \item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail}}
 }
 }
@@ -73,6 +82,29 @@ balance at the end of the year is found in many notes.
 A note to the income statement adds up to its line. A note to the others may
 instead end in it, as the fixed asset note ends in the carrying amount after
 the movements of the year, and that counts as well.
+}
+
+\section{The tax pages}{
+
+Internal accounts often have the accountant's tax pages behind them: the
+computation of taxable income, the depreciation for tax, the deferred tax,
+the losses carried forward, and behind the accounts of a business that is
+taxed in its owner, the owner's tax. Their lines are named as lines of the
+accounts, but they are corrections with the sign the tax law gives them,
+values for tax, or the owner's: none of them is a statement or a note.
+
+They are found by a heading the tax law gives, as "Opgørelse af
+skattepligtig indkomst", "Skattemæssige afskrivninger" or "Opgørelse af
+udskudt skat", and with none by a result where the lines under it come to
+the taxable income; each ends where its sums do. A table that begins at a
+subtotal of the income statement and ends in an amount the statement does
+not have carries the statement on, to the taxable income or the tax result
+of a business, and is no second income statement, whatever its heading
+says. The owner's tax is told by its lines, whatever its heading: personal
+and capital income, the labour market contribution, the taxes to the state
+and the municipality. Each table is read into \code{tax} with its kind and held
+against the accounts in the checks below; the owner's tax is never held
+against the business.
 }
 
 \section{Accounts in several documents}{
@@ -229,9 +261,11 @@ in the equity of the balance sheet.
 \item \strong{assets in the balance sheet}: the carrying amount of each class in the
 fixed asset note is on another page of the report as well.
 \item \strong{taxable income adds up}: the computation of taxable income ("Opgørelse
-af skattepligtig indkomst"), where the report has one, begins at the
-result before tax in the income statement and comes, through what it adds
-and takes off, to the taxable income. See \code{tax} below.
+af skattepligtig indkomst"), where the report has one, comes through what
+it adds and takes off to the taxable income, and begins at a line of the
+income statement: the result before tax where it says so, or another, as
+the operating result where a business works out its tax result from that.
+See the tax pages above and \code{tax} below.
 }
 
 Against the filing, asked only where \code{xbrl} has it:
@@ -241,7 +275,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Five more tell what to look into, and do not count against a report:
+Eight more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -262,7 +296,22 @@ thousands may be a thousand off one in kroner.
 \item \strong{tax at the rate}: the taxable income at the rate the computation names,
 or 22 per cent, is the tax in it, or else a tax in the notes or the
 statement. It does not count, for a loss carried forward, joint taxation
-or a deferred tax may well make it otherwise.
+or a deferred tax may well make it otherwise. The taxable income is
+rounded down to a hundred kroner first, so it may be that much off.
+\item \strong{tax depreciation agrees}: the depreciation for tax, pool by pool, is a
+line of the computation of taxable income: all of it, or each pool.
+\item \strong{deferred tax as in the balance sheet}: the deferred tax at the rate, in
+the table of what stands at one value in the accounts and another for tax,
+is the provision, or the asset, in the balance sheet.
+\item \strong{change in deferred tax agrees}: the deferred tax of the year, in the
+note on the tax or the statement, is what the provision less the asset
+moved by in the balance sheet over the year; or, where a note shows how
+the provision moved from last year's amount, one of its lines, for the
+rest may have gone through the equity, come with a merger or followed a
+new rate. It is asked of any report with deferred tax, and needs no tax
+pages. Over 149 public reports it was asked of 49, and 44 agreed; in the
+other five the printed notes disagree with each other too, or a company
+was bought.
 }
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its
