@@ -13,16 +13,17 @@
 .pdf_read <- function(path, parts = character(), cores = 1, ocr = TRUE, all = TRUE,
                       call = parent.frame(), text = NULL) {
   force(call)
+  ocr <- .pdf_ocr_engine(ocr, call)
   # The text of pdf_text() is all there is to read: recognised already, all of it.
   if (!is.null(text)) all <- TRUE
-  focus <- ocr && (!all || identical(.pdf_kinds(parts), "income"))
+  focus <- !isFALSE(ocr) && (!all || identical(.pdf_kinds(parts), "income"))
   # The processes have folders of their own; the cache is this session's.
-  cache <- if (ocr) .pdf_ocr_cache()
+  cache <- if (!isFALSE(ocr)) .pdf_ocr_cache()
   if (is.null(cache)) cache <- FALSE
   cores <- .check_cores(cores, call)
   files <- if (is.null(text)) .pdf_files(path, call) else names(text$pages)
   # One file alone: its pages are shared between the processes instead.
-  if (ocr && cores > 1L && length(files) == 1L) {
+  if (!isFALSE(ocr) && cores > 1L && length(files) == 1L) {
     old <- options(cvrr.ocr_cores = cores)
     on.exit({ options(old); .pdf_ocr_close() }, add = TRUE)
   }
@@ -30,15 +31,15 @@
                        function(i) if (is.null(text)) files[i] else list(file = files[i], pages = text$pages[[i]]),
                        .pdf_read_file,
                        parts = parts, ocr = ocr, focus = focus, cache = cache,
-                       label = "Reading PDFs", cores = cores)
+                       label = "Reading PDFs", cores = cores, name = function(i) basename(files[i]))
   state <- vapply(got, `[[`, "", "state")
   if (any(state == "bad"))
     cli::cli_warn("{sum(state == 'bad')} file{?s} could not be read as PDF: {.file {basename(files[state == 'bad'])}}.")
   if (any(state == "scan"))
     cli::cli_warn(c(
       "{sum(state == 'scan')} file{?s} {?is/are} scanned and {?has/have} no text to read: {.file {basename(files[state == 'scan'])}}.",
-      "i" = if (ocr && !.pdf_can_ocr())
-        "Install the package {.pkg tesseract} to read them; nothing leaves the machine."
+      "i" = if (!isFALSE(ocr) && !.pdf_can_ocr(ocr))
+        .pdf_ocr_install(ocr)
       else "The figures are a picture that could not be read. They are left out."))
   got <- got[state == "ok"]
   stack <- function(k) do.call(rbind, lapply(got, `[[`, k))
@@ -60,7 +61,8 @@
           b
         },
         .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus, cache = cache,
-        label = "Putting documents together", cores = cores)
+        label = "Putting documents together", cores = cores,
+        name = function(i) basename(out$reports$file[out$reports$id == more[i]][1]))
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
       gone <- paste(out$income$file, out$income$report) %in% paste(main$file, main$report)
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
@@ -102,12 +104,13 @@
 #
 # A page with next to no words is a picture of one. So is a page whose words
 # are only a stamp or a heading over a table pasted in as a picture: internal
-# accounts are often put together of both. With `ocr` and the package
-# tesseract such pages are recognised, and what is printed as text on them is
-# kept as it is. Attribute "ocr" says which pages were; attribute "focus"
+# accounts are often put together of both. With `ocr`, the engine it names
+# (tesseract unless it says RapidOCR) recognises such pages, and what is
+# printed as text on them is kept as it is. Attribute "ocr" says which pages were; attribute "focus"
 # that only the income statement was read well, in a report that is mostly
 # pictures.
 .pdf_words <- function(f, ocr = FALSE, focus = FALSE) {
+  ocr <- .pdf_ocr_engine(ocr)
   raw <- tryCatch(suppressMessages(pdftools::pdf_data(f)), error = function(e) NULL)
   if (is.null(raw)) return(NULL)
   raw <- lapply(raw, as.data.frame)
@@ -117,13 +120,19 @@
   # only one of none may be a page scanned in.
   scanned <- sum(n < 20) > length(n) / 2
   pic <- if (scanned) which(n < 20) else which(n == 0)
-  can <- ocr && .pdf_can_ocr()
+  can <- .pdf_can_ocr(ocr)
   # Text that is no text: a font without its letters. Read as a picture.
   bad <- if (can) which(vapply(raw, .pdf_garbled, NA)) else integer()
-  if (can) pic <- sort(unique(c(pic, bad, .pdf_pictured(f, raw, c(pic, bad)))))
+  if (can) {
+    .progress_say(sprintf("looking for pictures on %d page%s", length(raw), if (length(raw) == 1) "" else "s"))
+    pic <- sort(unique(c(pic, bad, .pdf_pictured(f, raw, c(pic, bad)))))
+  }
   # Only in a report that is mostly pictures is the rest left out.
   focus <- focus && scanned
   if (can && length(pic)) {
+    # The engine, for all that recognises pages of this file.
+    old <- options(cvrr.ocr_engine = ocr)
+    on.exit(options(old), add = TRUE)
     text <- raw
     text[bad] <- lapply(text[bad], function(w) w[0, , drop = FALSE])
     raw[pic] <- if (focus) .pdf_ocr_focus(f, raw, pic) else .pdf_ocr_pages(f, pic)
@@ -157,6 +166,8 @@
   pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
   if (sum(vapply(pages, nrow, 1L)) < 20 * length(pages)) return(list(state = "scan"))
+  .progress_say(if (length(pic)) sprintf("finding the statements (%d page%s recognised)", length(pic),
+                                         if (length(pic) == 1) "" else "s") else "finding the statements")
   s <- .pdf_sets(pages, f)
   s$file <- f
   s$many <- nrow(s) > 1
@@ -320,7 +331,7 @@
   r <- r[order(!r$holds %in% "statement"), ]
   # Only a document that had pictures in it is recognised again.
   words <- lapply(seq_len(nrow(r)), function(k) if (!is.null(given[[r$file[k]]])) given[[r$file[k]]] else
-    .pdf_words(r$file[k], ocr && isTRUE(r$ocr[k] > 0), focus))
+    .pdf_words(r$file[k], if (isTRUE(r$ocr[k] > 0)) ocr else FALSE, focus))
   pic <- lapply(words, attr, "ocr")
   each <- lapply(seq_len(nrow(r)), function(k) words[[k]][r$first_page[k]:r$last_page[k]])
   doc <- rep(seq_along(each), lengths(each))

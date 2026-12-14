@@ -34,27 +34,44 @@
 #
 # `fun` must be a function of the package and take nothing from its
 # surroundings, because another process gets only what it is handed.
-.run_portions <- function(size, portion, fun, ..., label, cores = 1L) {
+#
+# `name(i)` names portion i on the bar, as the file it is. What is done to it
+# is said with .progress_say(), from as deep in as it is done.
+.run_portions <- function(size, portion, fun, ..., label, cores = 1L, name = NULL) {
   n <- length(size)
   out <- vector("list", n)
   total <- sum(size)
   bar <- NULL
-  if (total > 1)
+  # A single file has a bar too, when it is named: a scanned one takes minutes.
+  if (total > 1 || (!is.null(name) && total == 1))
     bar <- cli::cli_progress_bar(
       total = total, clear = TRUE,
       format = paste0("{cli::col_cyan(cli::pb_spin)} ", label,
                       " {cli::pb_bar} {cli::pb_percent} ",
                       "{cli::col_grey(paste0(cli::pb_current, ' of ', cli::pb_total))}",
-                      "{cli::col_grey(.time_left(cli::pb_eta))}"))
+                      "{cli::col_grey(.time_left(cli::pb_eta))}",
+                      "{cli::col_grey(cli::pb_status)}"))
   tick <- function(by = 0) if (!is.null(bar)) cli::cli_progress_update(inc = by, id = bar)
+  old <- .progress$bar
+  on.exit(.progress_set(old), add = TRUE)
+  # What is left of the line for the status, after the bar and the counts.
+  # The bar is 30 wide in cli, and the time left up to 16.
+  .progress_set(bar, room = cli::console_width() - nchar(label) - 2L * nchar(total) - 64L)
   # Shown at once: the first portion can take longer than cli waits.
   tick()
 
   cores <- min(cores, n)
   if (cores <= 1L) {
+    named <- function(i) {
+      .progress$file <- if (!is.null(name)) name(i)
+      .progress_say()
+    }
+    named(1L)
     for (i in seq_len(n)) {
       # list() around it: assigning a bare NULL would remove the element.
       out[i] <- list(.keep_warnings(fun, portion(i), ...))
+      # The next file is named before the bar moves, which draws it.
+      if (i < n) named(i + 1L)
       tick(size[i])
     }
   } else {
@@ -72,6 +89,7 @@
     mirai::everywhere(ready, lib = .libPaths(), .compute = "cvrr")
 
     running <- list()
+    shown <- character()
     nxt <- 1L
     while (nxt <= n || length(running)) {
       # One more than there are processes, so none waits for this loop.
@@ -96,6 +114,13 @@
         running[[k]] <- NULL
         tick(size[as.integer(k)])
       }
+      # The other processes cannot reach the bar: it says which files they
+      # have. The first in line are at work; the one after them waits.
+      now <- utils::head(names(running), cores)
+      if (!is.null(name) && !identical(now, shown)) {
+        shown <- now
+        .progress_running(vapply(as.integer(shown), name, ""))
+      }
       if (!length(done)) {
         Sys.sleep(0.05)
         tick()
@@ -111,6 +136,45 @@
   lapply(out, `[[`, "value")
 }
 
+# The bar of this session, and the file it is at, for those far down in the
+# reading to say what they do: "page 3 of 14 recognised". In another process
+# there is no bar, and nothing is said. A status never wider than the line is
+# left: a line that wraps is drawn again and again below itself.
+.progress <- new.env(parent = emptyenv())
+
+.progress_set <- function(bar, room = 30L) {
+  .progress$bar <- bar
+  # Where the line has no room for it, no status: better than one that wraps.
+  .progress$room <- room
+  .progress$file <- NULL
+}
+
+.progress_say <- function(what = NULL) {
+  bar <- .progress$bar
+  if (is.null(bar) || .progress$room < 15L) return(invisible())
+  s <- paste(c(.progress$file, what), collapse = ": ")
+  .progress_status(s)
+}
+
+.progress_running <- function(files) {
+  if (is.null(.progress$bar) || .progress$room < 15L) return(invisible())
+  s <- if (length(files) > 2)
+    paste0(paste(files[1:2], collapse = ", "), " and ", length(files) - 2, " more") else
+    paste(files, collapse = ", ")
+  .progress_status(s)
+}
+
+# cli draws the bar with a message, and the portion is read with its messages
+# kept down (.keep_warnings_list): the drawing says so, to be let through.
+.progress_status <- function(s) {
+  s <- if (nzchar(s)) paste0("  ", cli::ansi_strtrim(s, .progress$room)) else ""
+  .progress$drawing <- TRUE
+  on.exit(.progress$drawing <- FALSE)
+  tryCatch(cli::cli_progress_update(id = .progress$bar, status = s, inc = 0),
+           error = function(e) NULL)
+  invisible()
+}
+
 # cli has "?" until it knows.
 .time_left <- function(eta) {
   eta <- trimws(format(eta))
@@ -124,7 +188,9 @@
   on.exit(options(old))
   said <- character()
   value <- withCallingHandlers(
-    suppressMessages(do.call(fun, c(list(d), args))),
+    do.call(fun, c(list(d), args)),
+    # Messages go nowhere, but for the progress bar's own.
+    message = function(m) if (!isTRUE(.progress$drawing)) invokeRestart("muffleMessage"),
     warning = function(w) {
       said <<- c(said, conditionMessage(w))
       invokeRestart("muffleWarning")

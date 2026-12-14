@@ -14,6 +14,26 @@ test_that("a warning is said once, not once per portion", {
   expect_match(said, "the {same} thing", fixed = TRUE)
 })
 
+test_that("a portion says what it does on the bar, and its messages go nowhere", {
+  withr::local_options(cli.width = 120)
+  # What the bar holds is what it shows; when it is drawn is cli's affair.
+  status <- function() cli:::clienv$progress[[.progress$bar]]$status
+  seen <- character()
+  shown <- testthat::capture_messages(got <- .run_portions(
+    rep(1, 2), identity, function(d) {
+      message("not to be seen")
+      .progress_say(paste("step of", d))
+      seen <<- c(seen, status())
+      d
+    }, label = "x", name = function(i) paste0("file", i, ".pdf")))
+  expect_equal(got, list(1, 2))
+  expect_false(any(grepl("not to be seen", shown)))
+  expect_equal(trimws(seen), c("file1.pdf: step of 1", "file2.pdf: step of 2"))
+  # Without a bar, as in another process, nothing is said and nothing breaks.
+  expect_null(.progress$bar)
+  expect_silent(.progress_say("nothing"))
+})
+
 test_that("groups are kept whole", {
   p <- .portions(c("a", "a", "b", "b", "c", "d"), about = 2)
   expect_equal(p, c(1, 1, 2, 2, 3, 3))

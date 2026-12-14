@@ -120,7 +120,7 @@ read_pdf_income <- function(path, cores = 1) {
 
 .PDF_RESULT <- paste0(
   "^\\W*(.rets|periodens|regnskabs.rets|samlet|nettto?)? ?(netto)?(resultat|overskud|underskud|over-/underskud)",
-  "( ?/ ?underskud)?( i alt| efter skat| for (.ret|perioden))?\\W*$",
+  "( ?/ ?underskud)?( i ?alt| efter skat| for (.ret|perioden))?\\W*$",
   "|^\\W*(net )?(profit|loss|result|income)( ?/ ?\\(?loss\\)?)? ?(for the (year|period)|after tax)?\\W*$",
   "|^\\W*net (profit|loss|income|result)")
 .PDF_SUM <- paste0("resultat|fortjeneste|d.kningsbidrag|i ?alt\\b|total|profit|loss|result|margin|ebit|overskud|^$",

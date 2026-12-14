@@ -323,13 +323,10 @@ test_that("the statements can be written to a workbook to read", {
   expect_error(pdf_write(list(), f), "pdf_verify")
 })
 
-test_that("a report that is a picture is read by text recognition", {
-  skip_on_cran()
-  skip_if_not(.pdf_can_ocr())
-  skip_if_not_installed("png")
-  # The accounts printed, and then made a picture of: no words left in it.
+# The accounts printed, and then made a picture of: no words left in it.
+scanned_report <- function(env = parent.frame()) {
   text <- report(front, statement, assets, liabilities)
-  dir <- withr::local_tempdir()
+  dir <- withr::local_tempdir(.local_envir = env)
   png <- pdftools::pdf_convert(text, "png", dpi = 200, verbose = FALSE,
                                filenames = file.path(dir, sprintf("p%d.png", 1:4)))
   pic <- file.path(dir, "scannet.pdf")
@@ -340,6 +337,14 @@ test_that("a report that is a picture is read by text recognition", {
     graphics::rasterImage(png::readPNG(p), 0, 0, 1, 1)
   }
   grDevices::dev.off()
+  pic
+}
+
+test_that("a report that is a picture is read by text recognition", {
+  skip_on_cran()
+  skip_if_not(.pdf_can_ocr())
+  skip_if_not_installed("png")
+  pic <- scanned_report()
   expect_equal(sum(vapply(pdftools::pdf_data(pic), nrow, 1L)), 0)
 
   # By default the income statement only.
@@ -362,6 +367,37 @@ test_that("a report that is a picture is read by text recognition", {
 
   # Without it, the file is named as one that could not be read.
   expect_warning(read_pdf_accounts(pic, ocr = FALSE), "scanned")
+})
+
+test_that("RapidOCR reads a report that is a picture as tesseract does", {
+  # It starts Python, and the first time fetches it: only when asked for.
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.getenv("CVRR_TEST_RAPIDOCR")))
+  skip_if_not_installed("png")
+  skip_if_not(.pdf_can_ocr("rapidocr"))
+  pic <- scanned_report()
+  withr::local_options(cvrr.ocr_cache = withr::local_tempdir())
+  a <- suppressWarnings(read_pdf_accounts(pic, ocr = "rapidocr", all = TRUE))
+  expect_equal(a$reports$ocr_pages, 4L)
+  expect_true(all(a$accounts$ocr))
+  expect_equal(c(a$reports$income, a$reports$balance), c("adds up", "adds up"))
+  s <- a$accounts[a$accounts$part == "statement" & a$accounts$column == 1, ]
+  expect_equal(s$value[s$statement == "assets" & grepl("^Aktiver i ?alt", s$label)], 2000000)
+  # The engine is in the name of what was kept, so the two are not mixed.
+  expect_true(all(grepl("rapidocr", list.files(getOption("cvrr.ocr_cache")))))
+})
+
+test_that("the engine is TRUE, FALSE or named, and the option sets the default", {
+  expect_equal(.pdf_ocr_engine(TRUE), "tesseract")
+  expect_false(.pdf_ocr_engine(FALSE))
+  expect_equal(.pdf_ocr_engine("rapidocr"), "rapidocr")
+  withr::with_options(list(cvrr.ocr_engine = "rapidocr"), expect_equal(.pdf_ocr_engine(TRUE), "rapidocr"))
+  expect_error(.pdf_ocr_engine("easyocr"), "rapidocr")
+  expect_error(.pdf_ocr_engine(NA), "TRUE")
+  expect_error(pdf_text(tempdir(), ocr = "easyocr"), "easyocr")
+  expect_false(.pdf_can_ocr(FALSE))
+  expect_match(.pdf_ocr_install("rapidocr"), "reticulate")
+  expect_match(.pdf_ocr_install("tesseract"), "tesseract")
 })
 
 test_that("a misprint in last year's column leaves this year reconciled", {

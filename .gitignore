@@ -42,3 +42,10 @@ CVRudtr*
 # Credentials for the CVR register (CVR_USERNAME, CVR_PASSWORD). They belong
 # in the user's own ~/.Renviron; a project-level one must never be committed.
 .Renviron
+
+# Scratch scripts for the CVR register, kept here while worked on: not part of
+# the package.
+/tmp_pgm/
+
+# Python's compiled cache, made when RapidOCR's helper in inst/python is run.
+__pycache__/

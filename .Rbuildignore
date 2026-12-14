@@ -6,3 +6,5 @@
 ^pkgdown$
 ^dev$
 ^inst/examples$
+^tmp_pgm$
+__pycache__

@@ -33,11 +33,78 @@
   h
 }
 
-# Can pages be recognised here? The package tesseract, with Danish or English.
-.pdf_can_ocr <- function() {
+# Two engines recognise pages. tesseract is the default: an R package, with
+# Danish. RapidOCR reads scans better, and somewhat faster: no faster a page,
+# but a page needs reading again less often (dev/ocr_bench: of 24 scanned
+# reports, 84 per cent of the filed figures found against 80, 24 pages read
+# again against 130, and 37 seconds a report against 43). It is Python,
+# reached through reticulate. Both run on the machine, and both are free to use
+# for any purpose (Apache 2.0).
+.PDF_OCR_ENGINES <- c("tesseract", "rapidocr")
+
+# `ocr` as given, as the engine to use or FALSE. TRUE is the default engine,
+# options(cvrr.ocr_engine = "rapidocr") to change it.
+.pdf_ocr_engine <- function(ocr, call = parent.frame()) {
+  if (isFALSE(ocr)) return(FALSE)
+  if (isTRUE(ocr)) ocr <- getOption("cvrr.ocr_engine", "tesseract")
+  if (!is.character(ocr) || length(ocr) != 1L || !ocr %in% .PDF_OCR_ENGINES)
+    cli::cli_abort(c("{.arg ocr} must be {.code TRUE}, {.code FALSE}, {.val tesseract} or {.val rapidocr}.",
+                     "x" = "It is {.obj_type_friendly {ocr}}{if (is.character(ocr)) paste0(': ', ocr[1])}."),
+                   call = call)
+  ocr
+}
+
+# Can pages be recognised here, with this engine? tesseract with Danish or
+# English; RapidOCR with Python and the module, which reticulate fetches.
+.pdf_can_ocr <- function(engine = "tesseract") {
+  if (isFALSE(engine)) return(FALSE)
+  if (identical(engine, "rapidocr")) return(.pdf_rapid_ready())
   if (!requireNamespace("tesseract", quietly = TRUE)) return(FALSE)
   have <- tryCatch(tesseract::tesseract_info()$available, error = function(e) character())
   any(c("dan", "eng") %in% have)
+}
+
+# What to install, said as the engine needs it.
+.pdf_ocr_install <- function(engine) {
+  if (identical(engine, "rapidocr"))
+    "Install the package {.pkg reticulate} to read them with RapidOCR; it fetches Python and RapidOCR the first time. Nothing leaves the machine."
+  else "Install the package {.pkg tesseract} to read them; nothing leaves the machine."
+}
+
+# RapidOCR, once a session: reticulate fetches Python and the module the first
+# time (py_require), and RapidOCR its models. That is all that comes over the
+# net; the pages are read here. Where Python was started already without it, it
+# cannot be added, and RapidOCR is not to be had in this session.
+.pdf_rapid <- new.env(parent = emptyenv())
+.pdf_rapid_ready <- function() {
+  if (!is.null(.pdf_rapid$ok)) return(.pdf_rapid$ok)
+  ok <- requireNamespace("reticulate", quietly = TRUE) && tryCatch({
+    reticulate::py_require(c("rapidocr", "onnxruntime"))
+    reticulate::py_module_available("rapidocr")
+  }, error = function(e) FALSE)
+  .pdf_rapid$ok <- isTRUE(ok)
+  .pdf_rapid$ok
+}
+
+# The version, for the cache: a new one may read otherwise.
+.pdf_rapid_version <- function() {
+  if (is.null(.pdf_rapid$version)) .pdf_rapid$version <- tryCatch(
+    reticulate::import("importlib.metadata")$version("rapidocr"), error = function(e) "0")
+  .pdf_rapid$version
+}
+
+# The words of a page as tesseract::ocr_data() gives them: word, confidence
+# (0 to 100), and bbox, "x1,y1,x2,y2" in pixels.
+.pdf_rapid_words <- function(file) {
+  if (is.null(.pdf_rapid$read)) {
+    # Also in a process of its own, where nothing was asked for before.
+    if (!.pdf_rapid_ready()) cli::cli_abort("RapidOCR could not be started: {.pkg reticulate} and Python are needed.")
+    py <- reticulate::import_from_path("rapidocr_words", system.file("python", package = "cvrr"))
+    .pdf_rapid$read <- py$read
+  }
+  r <- .pdf_rapid$read(file)
+  data.frame(word = as.character(unlist(r$word)), confidence = as.numeric(unlist(r$confidence)),
+             bbox = as.character(unlist(r$bbox)))
 }
 
 .pdf_ocr_language <- function() {
@@ -50,17 +117,32 @@
 # tesseract is to take the page (6 one block, as the package has it, 3 as it
 # finds it, 4 one column),
 # and `ink` makes the picture black and white first, for a grey scan.
+#
+# The engine is the one .pdf_words() was asked for: option cvrr.ocr_engine, set
+# there for the file it reads.
 .pdf_ocr_pages <- function(f, p, dpi = 300, psm = 6, ink = FALSE) {
   cache <- .pdf_ocr_cache()
-  lang <- .pdf_ocr_language()
-  version <- gsub("[^A-Za-z0-9]+", "_", paste("grey", utils::packageVersion("tesseract"), lang))
+  engine <- getOption("cvrr.ocr_engine", "tesseract")
+  if (identical(engine, "rapidocr")) {
+    # psm is tesseract's alone.
+    psm <- 0
+    lang <- "rapidocr"
+    version <- gsub("[^A-Za-z0-9]+", "_", paste("grey", lang, .pdf_rapid_version()))
+  } else {
+    lang <- .pdf_ocr_language()
+    version <- gsub("[^A-Za-z0-9]+", "_", paste("grey", utils::packageVersion("tesseract"), lang))
+  }
   keys <- if (!is.null(cache)) file.path(cache, paste0(
     .pdf_file_hash(f), "-", p, "-", dpi, "-", psm, "-", ink, "-", version, ".rds"))
   got <- lapply(keys, function(k) if (file.exists(k)) tryCatch(readRDS(k), error = function(e) NULL))
   if (!length(got)) got <- vector("list", length(p))
   todo <- which(vapply(got, is.null, NA))
+  # Why a scanned file went quickly: its pages were recognised before.
+  if (length(p) > length(todo) + 1L)
+    .progress_say(sprintf("%d pages recognised before%s", length(p) - length(todo),
+                          if (length(todo)) sprintf(", %d to go", length(todo)) else ""))
   if (length(todo)) {
-    new <- .pdf_ocr_run(f, p[todo], dpi, psm, ink, lang)
+    new <- .pdf_ocr_run(f, p[todo], dpi, psm, ink, lang, .pdf_ocr_doing(p[todo], dpi, psm, ink))
     got[todo] <- new
     if (!is.null(cache)) {
       dir.create(cache, showWarnings = FALSE, recursive = TRUE)
@@ -127,14 +209,26 @@
   text
 }
 
+# What recognition of pages p is doing, for the progress bar: a first glance at
+# all of them, the pages read in full, or one read again in another way. "%s"
+# is where the page goes: "7", "3 of 20". psm 0 is RapidOCR's, which has none.
+.pdf_ocr_doing <- function(p, dpi, psm, ink) {
+  if (dpi < 300) "glancing over page %s"
+  else if (dpi == 300 && psm %in% c(0, 6) && !ink) "recognising page %s"
+  else paste("reading page %s again,",
+             if (ink) "in black and white" else if (dpi > 300) "closer" else "as columns")
+}
+
 # Recognition of pages k of file f, as tesseract gives it. The pages are
 # shared between processes where this session reads one file alone and has
 # cores to spare (see .pdf_read); otherwise they are recognised here, one
 # after the other.
-.pdf_ocr_run <- function(f, k, dpi, psm, ink, lang) {
+.pdf_ocr_run <- function(f, k, dpi, psm, ink, lang, say = NULL) {
   n <- min(getOption("cvrr.ocr_cores", 1L), length(k))
   if (n <= 1L || !requireNamespace("mirai", quietly = TRUE))
-    return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang))
+    return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang, say))
+  if (!is.null(say))
+    .progress_say(sub("page %s", sprintf("%d pages on %d processes", length(k), n), say, fixed = TRUE))
   if (!isTRUE(.pdf_ocr_pool$up)) {
     mirai::daemons(getOption("cvrr.ocr_cores"), .compute = "cvrr-ocr")
     mirai::everywhere(quote({ .libPaths(lib); loadNamespace("cvrr") }),
@@ -150,7 +244,7 @@
   out <- vector("list", length(k))
   for (j in seq_along(part)) {
     r <- mirai::call_mirai(jobs[[j]])$data
-    if (mirai::is_error_value(r)) return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang))
+    if (mirai::is_error_value(r)) return(.pdf_ocr_recognise(f, k, dpi, psm, ink, lang, say))
     out[part[[j]]] <- r
   }
   out
@@ -166,14 +260,21 @@
 
 # The page is drawn as grey, one byte a dot, in a file of the plainest kind
 # (PGM): packing it as a PNG took longer than recognising it.
-.pdf_ocr_recognise <- function(f, k, dpi, psm, ink, lang) {
+#
+# `lang` "rapidocr" is RapidOCR, which reads the same file; otherwise tesseract.
+.pdf_ocr_recognise <- function(f, k, dpi, psm, ink, lang, say = NULL) {
+  rapid <- identical(lang, "rapidocr")
   # Its complaints of lines too thin to read go nowhere.
   quiet <- if (.Platform$OS.type == "windows") "NUL" else "/dev/null"
-  engine <- tesseract::tesseract(lang, options = list(
+  engine <- if (!rapid) tesseract::tesseract(lang, options = list(
     debug_file = quiet, tessedit_pageseg_mode = as.character(psm)))
   file <- tempfile("cvrr-ocr-", fileext = ".pgm")
   on.exit(unlink(file), add = TRUE)
-  lapply(k, function(p) {
+  lapply(seq_along(k), function(i) {
+    p <- k[i]
+    # One page alone is said by its number; of more, how far.
+    if (!is.null(say))
+      .progress_say(sprintf(say, if (length(k) == 1L) p else sprintf("%d of %d", i, length(k))))
     b <- suppressWarnings(suppressMessages(
       pdftools::pdf_render_page(f, page = p, dpi = dpi, numeric = FALSE)))
     # Green is as good a grey as any: a scan is grey to begin with.
@@ -183,7 +284,7 @@
     writeBin(charToRaw(sprintf("P5\n%d %d\n255\n", dim(b)[2], dim(b)[3])), con)
     writeBin(g, con)
     close(con)
-    tesseract::ocr_data(file, engine = engine)
+    if (rapid) .pdf_rapid_words(file) else tesseract::ocr_data(file, engine = engine)
   })
 }
 
@@ -227,9 +328,13 @@
 # reading is right.
 .pdf_ocr_again <- function(f, raw, pic, kinds = .PDF_ALL_KINDS, text = NULL) {
   if (!length(pic)) return(raw)
+  ways <- .PDF_OCR_AGAIN
+  # RapidOCR has no ways of taking a page: only closer, and black and white.
+  if (identical(getOption("cvrr.ocr_engine"), "rapidocr"))
+    ways <- ways[vapply(ways, function(v) v$psm == 6, NA)]
   for (p in pic) {
     now <- .pdf_ocr_score(.pdf_ocr_rows(raw, p), kinds)
-    for (v in .PDF_OCR_AGAIN) {
+    for (v in ways) {
       if (!now$again) break
       try <- raw
       try[[p]] <- .pdf_ocr_merge(if (!is.null(text)) text[[p]], .pdf_ocr_pages(f, p, v$dpi, v$psm, v$ink)[[1]])

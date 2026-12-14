@@ -49,6 +49,7 @@ Suggests:
     pdftools,
     openxlsx2,
     tesseract,
+    reticulate,
     png
 Config/Needs/website: pkgdown
 Config/testthat/edition: 3

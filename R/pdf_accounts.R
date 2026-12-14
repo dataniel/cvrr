@@ -64,7 +64,8 @@
 #' A scanned report, or one printed to PDF as an image, is a picture with no
 #' words in it. With the package tesseract installed, with Danish, such pages
 #' are recognised, on this machine. It takes a second or two a page, and only
-#' those pages are recognised.
+#' those pages are recognised. RapidOCR, through the package reticulate, reads
+#' scans better and faster; see [pdf_text()] for the choice of engine.
 #'
 #' That is done by [pdf_text()], for every page, once: keep what it gives, and
 #' the recognition need not be done again. A digit read wrong
@@ -74,7 +75,7 @@
 #'
 #' A page with a statement on it that does not add up is recognised again, in
 #' up to four other ways: closer, as one column, in black and white, and as the
-#' page lays itself out. The reading where most adds up is kept, so a poor scan
+#' page lays itself out (with RapidOCR only closer, and in black and white). The reading where most adds up is kept, so a poor scan
 #' takes longer. A minus that recognition lost is put back where a sum shows it
 #' and so is a digit read as one that looks like it (see `corrected` in
 #' [read_pdf_income()]). A dash that stands for nothing may be read as "-9" or
@@ -97,7 +98,8 @@
 #' and with `options(cvrr.ocr_cache = FALSE)` nothing is kept.
 #'
 #' Install it with `install.packages("tesseract")` and then
-#' `tesseract::tesseract_download("dan")`.
+#' `tesseract::tesseract_download("dan")`, or for RapidOCR
+#' `install.packages("reticulate")`.
 #'
 #' @section Elements:
 #' `element` in `accounts` says what a line is in the Danish XBRL taxonomy,
@@ -651,7 +653,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     worth <- grepl("regnskabsm|bogf.rt|carrying", low)
     # A movement in the year is no total, though it names the end of it.
     move <- grepl("^\\W*(\u00e6ndring|\u00e5rets|effekt|regulering|tilgang|afgang|overf\u00f8r)", low)
-    total <- (grepl("i alt|total|ultimo|31\\.? ?(12|dec)|saldo", low) | !nzchar(trimws(lab)) | worth) &
+    total <- (grepl("\\bi ?alt\\b|total|ultimo|31\\.? ?(12|dec)|saldo", low) | !nzchar(trimws(lab)) | worth) &
       !prose & !move
     total[1] <- FALSE
     if (!any(total)) return(NULL)

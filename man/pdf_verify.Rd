@@ -101,7 +101,8 @@ which pays at once, as a page takes a second or two to recognise.
 A scanned report, or one printed to PDF as an image, is a picture with no
 words in it. With the package tesseract installed, with Danish, such pages
 are recognised, on this machine. It takes a second or two a page, and only
-those pages are recognised.
+those pages are recognised. RapidOCR, through the package reticulate, reads
+scans better and faster; see \code{\link[=pdf_text]{pdf_text()}} for the choice of engine.
 
 That is done by \code{\link[=pdf_text]{pdf_text()}}, for every page, once: keep what it gives, and
 the recognition need not be done again. A digit read wrong
@@ -111,7 +112,7 @@ than the checks make it: what does not add up is not verified. \code{ocr} in
 
 A page with a statement on it that does not add up is recognised again, in
 up to four other ways: closer, as one column, in black and white, and as the
-page lays itself out. The reading where most adds up is kept, so a poor scan
+page lays itself out (with RapidOCR only closer, and in black and white). The reading where most adds up is kept, so a poor scan
 takes longer. A minus that recognition lost is put back where a sum shows it
 and so is a digit read as one that looks like it (see \code{corrected} in
 \code{\link[=read_pdf_income]{read_pdf_income()}}). A dash that stands for nothing may be read as "-9" or
@@ -134,7 +135,8 @@ closes, as the words of internal accounts are not to lie about. With
 and with \code{options(cvrr.ocr_cache = FALSE)} nothing is kept.
 
 Install it with \code{install.packages("tesseract")} and then
-\code{tesseract::tesseract_download("dan")}.
+\code{tesseract::tesseract_download("dan")}, or for RapidOCR
+\code{install.packages("reticulate")}.
 }
 
 \section{Elements}{

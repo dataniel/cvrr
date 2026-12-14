@@ -13,10 +13,20 @@
 #' and [pdf_extract()] takes out the income statement, the balance sheet, the
 #' cash flow, the fixed assets or the equity, tidy and verified.
 #'
-#' A page that is a picture, scanned or pasted in, is recognised with the
-#' package tesseract, on the machine: nothing leaves it. That takes time, a
-#' few seconds a page, so keep what `pdf_text()` gives with [saveRDS()] and
-#' start from it the next time.
+#' A page that is a picture, scanned or pasted in, is recognised on the
+#' machine: nothing leaves it. That takes time, a second or two a page, so keep
+#' what `pdf_text()` gives with [saveRDS()] and start from it the next time.
+#'
+#' Two engines can do it. tesseract, the default, is an R package. RapidOCR
+#' reads scans better, and somewhat faster for having to read a page again
+#' less often: of 24 scanned annual reports, held against their XBRL filings,
+#' the figures found went from 80 to 84 per cent, two reports with no
+#' statement found were read in full, and a report took 37 seconds against 43. It is Python, reached
+#' through the package reticulate, which fetches Python and RapidOCR the first
+#' time; RapidOCR fetches its models. That is all that comes over the net, and
+#' no page goes out. Choose it with `ocr = "rapidocr"`, or for the session
+#' with `options(cvrr.ocr_engine = "rapidocr")`. Both are free to use for any
+#' purpose (Apache 2.0).
 #'
 #' @param path PDF files, or folders of them. Accounts in several documents,
 #'   as the statements in one and the notes in another, go in one folder for
@@ -24,8 +34,11 @@
 #'   say.
 #' @param cores Processes to read with. A single file has its pages shared
 #'   between them.
-#' @param ocr Recognise pages that are pictures? Needs the package tesseract,
-#'   with Danish (`tesseract::tesseract_download("dan")`) or English.
+#' @param ocr Recognise pages that are pictures? `TRUE` with the engine of
+#'   `getOption("cvrr.ocr_engine")`, tesseract unless set; `"tesseract"` or
+#'   `"rapidocr"` to name it; `FALSE` not at all. tesseract needs the package
+#'   tesseract with Danish (`tesseract::tesseract_download("dan")`) or
+#'   English; RapidOCR the package reticulate.
 #'
 #' @return An object of class `cvrr_pdf_text`: `files`, one row per file with
 #'   `pages`, `scanned` (pages recognised) and `state` (`"ok"`, `"scanned"`
@@ -43,18 +56,19 @@
 #' @export
 pdf_text <- function(path, cores = 1, ocr = TRUE) {
   call <- environment()
-  if (!isTRUE(ocr) && !isFALSE(ocr)) cli::cli_abort("{.arg ocr} must be {.code TRUE} or {.code FALSE}.")
+  ocr <- .pdf_ocr_engine(ocr, call)
   files <- .pdf_files(path, call)
   cores <- .check_cores(cores, call)
-  cache <- if (ocr) .pdf_ocr_cache()
+  cache <- if (!isFALSE(ocr)) .pdf_ocr_cache()
   if (is.null(cache)) cache <- FALSE
   # One file alone: its pages are shared between the processes instead.
-  if (ocr && cores > 1L && length(files) == 1L) {
+  if (!isFALSE(ocr) && cores > 1L && length(files) == 1L) {
     old <- options(cvrr.ocr_cores = cores)
     on.exit({ options(old); .pdf_ocr_close() }, add = TRUE)
   }
   pages <- .run_portions(rep(1L, length(files)), function(i) files[i], .pdf_text_file,
-                         ocr = ocr, cache = cache, label = "Reading PDFs", cores = cores)
+                         ocr = ocr, cache = cache, label = "Reading PDFs", cores = cores,
+                         name = function(i) basename(files[i]))
   names(pages) <- NULL
   n <- vapply(pages, function(p) if (is.null(p)) 0L else length(p), 1L)
   scanned <- vapply(pages, function(p) length(attr(p, "ocr")), 1L)
@@ -65,8 +79,8 @@ pdf_text <- function(path, cores = 1, ocr = TRUE) {
   if (any(state == "scanned"))
     cli::cli_warn(c(
       "{sum(state == 'scanned')} file{?s} {?is/are} scanned and {?has/have} no text to read: {.file {basename(files[state == 'scanned'])}}.",
-      "i" = if (ocr && !.pdf_can_ocr())
-        "Install the package {.pkg tesseract} to read them; nothing leaves the machine."
+      "i" = if (!isFALSE(ocr) && !.pdf_can_ocr(ocr))
+        .pdf_ocr_install(ocr)
       else "The figures are a picture that could not be read. They are left out."))
   names(pages) <- files
   out <- list(files = tibble::tibble(file = files, pages = n, scanned = scanned, state = state),
@@ -76,7 +90,7 @@ pdf_text <- function(path, cores = 1, ocr = TRUE) {
 }
 
 # One file, in a process of its own.
-.pdf_text_file <- function(f, ocr = TRUE, cache = NULL) {
+.pdf_text_file <- function(f, ocr = "tesseract", cache = NULL) {
   if (!isFALSE(cache) && !is.null(cache)) {
     old <- options(cvrr.ocr_cache = cache)
     on.exit(options(old), add = TRUE)
