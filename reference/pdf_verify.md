@@ -130,7 +130,10 @@ to recognise.
 A scanned report, or one printed to PDF as an image, is a picture with
 no words in it. With the package tesseract installed, with Danish, such
 pages are recognised, on this machine. It takes a second or two a page,
-and only those pages are recognised.
+and only those pages are recognised. RapidOCR, through the package
+reticulate, reads scans better and faster; see
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+for the choice of engine.
 
 That is done by
 [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md),
@@ -142,10 +145,10 @@ not add up is not verified. `ocr` in `accounts` marks those figures, and
 
 A page with a statement on it that does not add up is recognised again,
 in up to four other ways: closer, as one column, in black and white, and
-as the page lays itself out. The reading where most adds up is kept, so
-a poor scan takes longer. A minus that recognition lost is put back
-where a sum shows it and so is a digit read as one that looks like it
-(see `corrected` in
+as the page lays itself out (with RapidOCR only closer, and in black and
+white). The reading where most adds up is kept, so a poor scan takes
+longer. A minus that recognition lost is put back where a sum shows it
+and so is a digit read as one that looks like it (see `corrected` in
 [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md)).
 A dash that stands for nothing may be read as "-9" or "-1": where a
 column worked out from others shows it (see the check **columns
@@ -168,7 +171,8 @@ between sessions, and with `options(cvrr.ocr_cache = FALSE)` nothing is
 kept.
 
 Install it with `install.packages("tesseract")` and then
-`tesseract::tesseract_download("dan")`.
+`tesseract::tesseract_download("dan")`, or for RapidOCR
+`install.packages("reticulate")`.
 
 ## Elements
 

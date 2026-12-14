@@ -3,17 +3,35 @@
 their places, pdf_verify() finds the statements in them and checks them,
 and pdf_extract() takes out the income statement, the balance sheet, the
 cash flow, the fixed assets or the equity, tidy and verified.
-A page that is a picture, scanned or pasted in, is recognised with the
-package tesseract, on the machine: nothing leaves it. That takes time, a
-few seconds a page, so keep what pdf_text() gives with saveRDS() and
-start from it the next time."><meta property="og:description" content="The first of three steps: pdf_text() reads the words of every page and
+A page that is a picture, scanned or pasted in, is recognised on the
+machine: nothing leaves it. That takes time, a second or two a page, so keep
+what pdf_text() gives with saveRDS() and start from it the next time.
+Two engines can do it. tesseract, the default, is an R package. RapidOCR
+reads scans better, and somewhat faster for having to read a page again
+less often: of 24 scanned annual reports, held against their XBRL filings,
+the figures found went from 80 to 84 per cent, two reports with no
+statement found were read in full, and a report took 37 seconds against 43. It is Python, reached
+through the package reticulate, which fetches Python and RapidOCR the first
+time; RapidOCR fetches its models. That is all that comes over the net, and
+no page goes out. Choose it with ocr = &quot;rapidocr&quot;, or for the session
+with options(cvrr.ocr_engine = &quot;rapidocr&quot;). Both are free to use for any
+purpose (Apache 2.0)."><meta property="og:description" content="The first of three steps: pdf_text() reads the words of every page and
 their places, pdf_verify() finds the statements in them and checks them,
 and pdf_extract() takes out the income statement, the balance sheet, the
 cash flow, the fixed assets or the equity, tidy and verified.
-A page that is a picture, scanned or pasted in, is recognised with the
-package tesseract, on the machine: nothing leaves it. That takes time, a
-few seconds a page, so keep what pdf_text() gives with saveRDS() and
-start from it the next time."></head><body>
+A page that is a picture, scanned or pasted in, is recognised on the
+machine: nothing leaves it. That takes time, a second or two a page, so keep
+what pdf_text() gives with saveRDS() and start from it the next time.
+Two engines can do it. tesseract, the default, is an R package. RapidOCR
+reads scans better, and somewhat faster for having to read a page again
+less often: of 24 scanned annual reports, held against their XBRL filings,
+the figures found went from 80 to 84 per cent, two reports with no
+statement found were read in full, and a report took 37 seconds against 43. It is Python, reached
+through the package reticulate, which fetches Python and RapidOCR the first
+time; RapidOCR fetches its models. That is all that comes over the net, and
+no page goes out. Choose it with ocr = &quot;rapidocr&quot;, or for the session
+with options(cvrr.ocr_engine = &quot;rapidocr&quot;). Both are free to use for any
+purpose (Apache 2.0)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -50,10 +68,19 @@ start from it the next time."></head><body>
 their places, <code><a href="pdf_verify.html">pdf_verify()</a></code> finds the statements in them and checks them,
 and <code><a href="pdf_extract.html">pdf_extract()</a></code> takes out the income statement, the balance sheet, the
 cash flow, the fixed assets or the equity, tidy and verified.</p>
-<p>A page that is a picture, scanned or pasted in, is recognised with the
-package tesseract, on the machine: nothing leaves it. That takes time, a
-few seconds a page, so keep what <code>pdf_text()</code> gives with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> and
-start from it the next time.</p>
+<p>A page that is a picture, scanned or pasted in, is recognised on the
+machine: nothing leaves it. That takes time, a second or two a page, so keep
+what <code>pdf_text()</code> gives with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> and start from it the next time.</p>
+<p>Two engines can do it. tesseract, the default, is an R package. RapidOCR
+reads scans better, and somewhat faster for having to read a page again
+less often: of 24 scanned annual reports, held against their XBRL filings,
+the figures found went from 80 to 84 per cent, two reports with no
+statement found were read in full, and a report took 37 seconds against 43. It is Python, reached
+through the package reticulate, which fetches Python and RapidOCR the first
+time; RapidOCR fetches its models. That is all that comes over the net, and
+no page goes out. Choose it with <code>ocr = "rapidocr"</code>, or for the session
+with <code>options(cvrr.ocr_engine = "rapidocr")</code>. Both are free to use for any
+purpose (Apache 2.0).</p>
     </div>
 
     <div class="section level2">
@@ -78,8 +105,11 @@ between them.</p></dd>
 
 
 <dt id="arg-ocr">ocr<a class="anchor" aria-label="anchor" href="#arg-ocr"></a></dt>
-<dd><p>Recognise pages that are pictures? Needs the package tesseract,
-with Danish (<code>tesseract::tesseract_download("dan")</code>) or English.</p></dd>
+<dd><p>Recognise pages that are pictures? <code>TRUE</code> with the engine of
+<code>getOption("cvrr.ocr_engine")</code>, tesseract unless set; <code>"tesseract"</code> or
+<code>"rapidocr"</code> to name it; <code>FALSE</code> not at all. tesseract needs the package
+tesseract with Danish (<code>tesseract::tesseract_download("dan")</code>) or
+English; RapidOCR the package reticulate.</p></dd>
 
 </dl></div>
     <div class="section level2">

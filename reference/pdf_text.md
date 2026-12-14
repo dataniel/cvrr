@@ -8,11 +8,23 @@ finds the statements in them and checks them, and
 takes out the income statement, the balance sheet, the cash flow, the
 fixed assets or the equity, tidy and verified.
 
-A page that is a picture, scanned or pasted in, is recognised with the
-package tesseract, on the machine: nothing leaves it. That takes time, a
-few seconds a page, so keep what `pdf_text()` gives with
+A page that is a picture, scanned or pasted in, is recognised on the
+machine: nothing leaves it. That takes time, a second or two a page, so
+keep what `pdf_text()` gives with
 [`saveRDS()`](https://rdrr.io/r/base/readRDS.html) and start from it the
 next time.
+
+Two engines can do it. tesseract, the default, is an R package. RapidOCR
+reads scans better, and somewhat faster for having to read a page again
+less often: of 24 scanned annual reports, held against their XBRL
+filings, the figures found went from 80 to 84 per cent, two reports with
+no statement found were read in full, and a report took 37 seconds
+against 43. It is Python, reached through the package reticulate, which
+fetches Python and RapidOCR the first time; RapidOCR fetches its models.
+That is all that comes over the net, and no page goes out. Choose it
+with `ocr = "rapidocr"`, or for the session with
+`options(cvrr.ocr_engine = "rapidocr")`. Both are free to use for any
+purpose (Apache 2.0).
 
 ## Usage
 
@@ -36,8 +48,11 @@ pdf_text(path, cores = 1, ocr = TRUE)
 
 - ocr:
 
-  Recognise pages that are pictures? Needs the package tesseract, with
-  Danish (`tesseract::tesseract_download("dan")`) or English.
+  Recognise pages that are pictures? `TRUE` with the engine of
+  `getOption("cvrr.ocr_engine")`, tesseract unless set; `"tesseract"` or
+  `"rapidocr"` to name it; `FALSE` not at all. tesseract needs the
+  package tesseract with Danish (`tesseract::tesseract_download("dan")`)
+  or English; RapidOCR the package reticulate.
 
 ## Value
 
