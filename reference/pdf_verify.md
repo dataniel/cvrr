@@ -285,7 +285,9 @@ not add up, the check says yes all the same and `detail` says which.
   statement says: a total in it, "i alt", at the end of the year, or
   with no name under a rule, is the sum of the lines above it, and what
   an asset is worth is its cost less its depreciation, with its
-  write-ups. `detail` names the note and the total that is not.
+  write-ups. As in the statements, this year's column is what counts;
+  `detail` names the note and the total that is not, or that is not in
+  an earlier column only.
 
 - **columns agree**: a column worked out from the others is what they
   give. Internal accounts set the budget beside the year and the
