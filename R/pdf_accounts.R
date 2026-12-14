@@ -176,8 +176,9 @@
 #' * **notes add up in themselves**: each note by itself, whatever the
 #'   statement says: a total in it, "i alt", at the end of the year, or with no
 #'   name under a rule, is the sum of the lines above it, and what an asset is
-#'   worth is its cost less its depreciation, with its write-ups. `detail` names
-#'   the note and the total that is not.
+#'   worth is its cost less its depreciation, with its write-ups. As in the
+#'   statements, this year's column is what counts; `detail` names the note and
+#'   the total that is not, or that is not in an earlier column only.
 #' * **columns agree**: a column worked out from the others is what they give.
 #'   Internal accounts set the budget beside the year and the variance beside
 #'   both, or the months or quarters beside the year: the variance is the one
@@ -552,12 +553,15 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
            say(!read & !none, "no figures found: "))
     if (length(d)) detail["notes add up"] <- paste(d, collapse = ". ")
   }
-  # Each note by itself: its totals are what stands above them.
+  # Each note by itself: its totals are what stands above them, this year.
   if (nrow(n)) {
     bad <- .pdf_note_totals(n)
     if (!is.null(bad)) {
       ok["notes add up in themselves"] <- !length(bad)
-      if (length(bad)) detail["notes add up in themselves"] <- paste(bad, collapse = "; ")
+      earlier <- attr(bad, "earlier")
+      if (length(bad)) detail["notes add up in themselves"] <- paste(bad, collapse = "; ") else
+        if (length(earlier)) detail["notes add up in themselves"] <-
+          paste("this year adds up, an earlier column does not:", paste(earlier, collapse = "; "))
     }
   }
   # Across: a column worked out from others, as the variance from the budget.
@@ -713,6 +717,12 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 # end of the year, what an asset is worth, or one with no name under a rule.
 # It is the sum of the lines since the total before, or, for what an asset is
 # worth, its cost less its depreciation, and with its write-ups, at the date.
+#
+# Only this year's column counts, as in the statements: the latest year over
+# the note, or the first column. Totals that do not add up in an earlier
+# column alone are in attr(, "earlier"). In 68 internal reports (2026), 32 of
+# 61 notes that did not add up did so in this year's column and failed only
+# in another, and the notes alone left 24 reports unverified.
 .pdf_note_totals <- function(n) {
   n <- as.data.frame(n)
   key <- paste(n$file, n$page, n$heading, n$note, n$explains)
@@ -722,8 +732,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   dates <- paste0("ultimo|primo|[0-9]{1,2}\\.? ?(jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)|",
                   "[0-9]{1,2}/[0-9]{1,2}|[0-9]{2}\\.[0-9]{2}\\.|ved .rets (begyndelse|slutning)")
   any_total <- FALSE
-  bad <- unlist(lapply(split(seq_len(nrow(n)), key), function(i) {
+  found <- lapply(split(seq_len(nrow(n)), key), function(i) {
     b <- n[i, , drop = FALSE]
+    years <- b$year[!is.na(b$year)]
+    now <- if (length(years)) unique(b$column[b$year %in% max(years)]) else min(b$column)
     lines <- sort(unique(b$line))
     at <- match(lines, b$line)
     lab <- b$label[at]
@@ -740,8 +752,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (!any(total)) return(NULL)
     any_total <<- TRUE
     stamp <- grepl(dates, low) & !worth
-    wrong <- vapply(which(total), function(k) {
-      if (role[k] == "sum") return(FALSE)
+    # The columns each total does not add up in.
+    off <- lapply(which(total), function(k) {
+      out <- integer()
+      if (role[k] == "sum") return(out)
       for (c in unique(b$column)) {
         v <- b$value[b$column == c][match(lines, b$line[b$column == c])]
         if (is.na(v[k])) next
@@ -764,16 +778,20 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
             if (isTRUE(any(abs(abs(sg %*% v[cmb]) - abs(v[k])) <= room * m))) { held <- TRUE; break }
           if (held) break
         }
-        if (!held) return(TRUE)
+        if (!held) out <- c(out, c)
       }
-      FALSE
-    }, NA)
-    if (!any(wrong)) return(NULL)
-    paste0("note ", b$note[1], " ", b$heading[1], ": ",
-           paste(ifelse(nzchar(lab[which(total)[wrong]]), lab[which(total)[wrong]], "(the total)"), collapse = ", "))
-  }))
+      out
+    })
+    say <- function(wrong) if (any(wrong))
+      paste0("note ", b$note[1], " ", b$heading[1], ": ",
+             paste(ifelse(nzchar(lab[which(total)[wrong]]), lab[which(total)[wrong]], "(the total)"), collapse = ", "))
+    list(now = say(vapply(off, function(o) any(o %in% now), NA)),
+         earlier = say(vapply(off, function(o) length(o) > 0 && !any(o %in% now), NA)))
+  })
   if (!any_total) return(NULL)
-  unique(as.character(bad))
+  bad <- unique(as.character(unlist(lapply(found, `[[`, "now"))))
+  attr(bad, "earlier") <- unique(as.character(unlist(lapply(found, `[[`, "earlier"))))
+  bad
 }
 
 

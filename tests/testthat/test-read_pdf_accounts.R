@@ -1394,3 +1394,16 @@ test_that("the deferred tax of the year may be one line of how the provision mov
   a$value[4] <- 5000000
   expect_false(agrees(a))
 })
+
+test_that("a note is held to this year's column, and an earlier one is told", {
+  n <- data.frame(file = "f.pdf", page = 5L, heading = "Andre eksterne omkostninger", note = "3",
+                  explains = "Andre eksterne omkostninger", line = rep(1:3, 2), column = rep(1:2, each = 3),
+                  year = rep(c(2023L, 2022L), each = 3),
+                  label = rep(c("Lokaleomkostninger", "Administration", "I alt"), 2),
+                  role = "line", value = c(100, 50, 150, 90, 40, 140), unit = 1)
+  bad <- .pdf_note_totals(n)
+  expect_length(bad, 0)
+  expect_equal(attr(bad, "earlier"), "note 3 Andre eksterne omkostninger: I alt")
+  n$value[3] <- 160
+  expect_equal(as.vector(.pdf_note_totals(n)), "note 3 Andre eksterne omkostninger: I alt")
+})

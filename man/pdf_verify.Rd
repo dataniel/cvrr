@@ -239,8 +239,9 @@ assets, is a line of each together.
 \item \strong{notes add up in themselves}: each note by itself, whatever the
 statement says: a total in it, "i alt", at the end of the year, or with no
 name under a rule, is the sum of the lines above it, and what an asset is
-worth is its cost less its depreciation, with its write-ups. \code{detail} names
-the note and the total that is not.
+worth is its cost less its depreciation, with its write-ups. As in the
+statements, this year's column is what counts; \code{detail} names the note and
+the total that is not, or that is not in an earlier column only.
 \item \strong{columns agree}: a column worked out from the others is what they give.
 Internal accounts set the budget beside the year and the variance beside
 both, or the months or quarters beside the year: the variance is the one

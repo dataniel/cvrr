@@ -412,7 +412,13 @@
   # tables of it, and held against the first table and the first
   # computation alone, 17 of the 20 reports it was asked of said no.
   deps <- tax[tax$kind %in% "depreciation", , drop = FALSE]
-  comps <- .pdf_this_year(tax[tax$kind %in% "computation", , drop = FALSE])
+  # This year's column of each computation by itself: one with years over it
+  # took away one without, and the second run of the internal reports had one
+  # yes fewer than the first.
+  comps <- tax[tax$kind %in% "computation", , drop = FALSE]
+  comps <- do.call(rbind, c(list(comps[0, , drop = FALSE]),
+                            lapply(split(comps, paste(comps$file, comps$page, comps$heading), drop = TRUE),
+                                   .pdf_this_year)))
   charge_of <- function(dep) {
     hit <- dep[!is.na(dep$rate), , drop = FALSE]
     if (!nrow(hit)) hit <- dep[dep$role == "line" & .says("afskriv|depreciation|allowance", tolower(dep$label)), , drop = FALSE]
