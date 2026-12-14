@@ -174,13 +174,17 @@
 #'   in the equity of the balance sheet.
 #' * **assets in the balance sheet**: the carrying amount of each class in the
 #'   fixed asset note is on another page of the report as well.
+#' * **taxable income adds up**: the computation of taxable income ("Opgørelse
+#'   af skattepligtig indkomst"), where the report has one, begins at the
+#'   result before tax in the income statement and comes, through what it adds
+#'   and takes off, to the taxable income. See `tax` below.
 #'
 #' Against the filing, asked only where `xbrl` has it:
 #' * **result as filed**, **gross profit as filed**, **assets as filed** and
 #'   **period as filed**: the same as in the XBRL filing for that company and
 #'   year.
 #'
-#' Four more tell what to look into, and do not count against a report:
+#' Five more tell what to look into, and do not count against a report:
 #' * **result carried over**: the result for the year is in the cash flow or
 #'   the statement of changes in equity. Where it is split between reserves
 #'   there, it is not found as one amount.
@@ -197,6 +201,10 @@
 #'   only figures have been put on other lines and the statements end where
 #'   they did, it says yes and `detail` names those lines. A year in
 #'   thousands may be a thousand off one in kroner.
+#' * **tax at the rate**: the taxable income at the rate the computation names,
+#'   or 22 per cent, is the tax in it, or else a tax in the notes or the
+#'   statement. It does not count, for a loss carried forward, joint taxation
+#'   or a deferred tax may well make it otherwise.
 #'
 #' `ok` is `NA` where there was nothing to ask. A report is `verified` if its
 #' income statement adds up and no check that counts says no; look at the
@@ -226,6 +234,15 @@
 #'     line is in the Danish XBRL taxonomy, as far as its name tells. See the
 #'     section on elements.}
 #'   \item{`movements`}{the fixed asset note, as [read_pdf_movements()]}
+#'   \item{`tax`}{the computation of taxable income, one row per line and
+#'     column, with the figures as printed: `role` is `"result before tax"`,
+#'     `"difference"` (what the tax law adds or takes off), `"sum"`,
+#'     `"taxable income"` or `"tax"`; `section` the words over a part of it,
+#'     as "Permanente forskelle"; `reconciled` that it adds up to the taxable
+#'     income. Its lines are named as lines of the income statement, as
+#'     "Indtægter af kapitalandele i dattervirksomheder", but they are
+#'     corrections, with the sign the tax law gives them, and no part of the
+#'     statement or its notes: a note ends where the computation begins.}
 #'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`}
 #' }
 #'
@@ -259,6 +276,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all, text = text)
   accounts <- .pdf_income_table(x)
   movements <- .pdf_movements_table(x)
+  tax <- .pdf_tax_table(x)
   docs <- x$reports
   reports <- docs[docs$holds != "notes", ]
   reports <- tibble::as_tibble(reports[c("id", "cvr", "name", "period_start", "period_end",
@@ -289,7 +307,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     checks[[k]] <- cbind(r[rep(1, length(.PDF_CHECKS)), c("id", "cvr", "name", "period_end", "report")],
                          .pdf_checks(accounts[mine, ], move,
                                      amounts[amounts$id %in% r$id, ], r, f,
-                                     accounts[accounts$id %in% .pdf_year_before(reports, k), ]),
+                                     accounts[accounts$id %in% .pdf_year_before(reports, k), ],
+                                     tax[tax$id %in% r$id, ]),
                          file = r$file)
   }
   checks <- if (length(checks)) tibble::as_tibble(do.call(rbind, checks)) else
@@ -330,7 +349,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     length(unique(paste(x$statement, x$explains, x$note)))
   }, 1L)
   reports$figures <- vapply(reports$id, function(i) sum(accounts$id == i), 1L)
-  list(reports = reports, accounts = accounts, movements = movements, checks = checks)
+  list(reports = reports, accounts = accounts, movements = movements, tax = tax, checks = checks)
 }
 
 # The checks, in the order they are shown. The last two tell what to look into
@@ -338,11 +357,12 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 .PDF_CHECKS <- c("income statement adds up", "balance sheet adds up", "assets equal liabilities",
                  "cash flow adds up", "cash as in the balance sheet", "equity as in the balance sheet",
                  "result carried over", "notes add up", "notes add up in themselves", "columns agree",
-                 "assets in the balance sheet",
+                 "assets in the balance sheet", "taxable income adds up",
                  "result as filed", "gross profit as filed", "assets as filed", "period as filed",
-                 "gross profit is specified", "depreciation agrees", "last year as reported then")
+                 "gross profit is specified", "depreciation agrees", "last year as reported then",
+                 "tax at the rate")
 .PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees",
-                 "last year as reported then")
+                 "last year as reported then", "tax at the rate")
 
 # This year's column of a statement: the latest year over it, or the first.
 .pdf_this_year <- function(s) {
@@ -358,7 +378,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
        detail = if (nrow(s) && now && !all(s$reconciled)) "this year adds up, an earlier column does not" else NA)
 }
 
-.pdf_checks <- function(a, move, amounts, r, f, before = NULL) {
+.pdf_checks <- function(a, move, amounts, r, f, before = NULL, tax = NULL) {
   check <- .PDF_CHECKS
   ok <- stats::setNames(rep(NA, length(check)), check)
   detail <- stats::setNames(rep(NA_character_, length(check)), check)
@@ -489,6 +509,12 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     ok["columns agree"] <- cw$ok
     detail["columns agree"] <- cw$detail
   }
+  # The computation of taxable income, held against the income statement.
+  tc <- .pdf_tax_checks(tax, s1, .pdf_this_year(n), near, kr)
+  ok["taxable income adds up"] <- tc$ok
+  detail["taxable income adds up"] <- tc$detail
+  ok["tax at the rate"] <- tc$rate_ok
+  detail["tax at the rate"] <- tc$rate_detail
   gross <- which(grepl("^\\W*(brutto(fortjeneste|resultat|avance)|gross (profit|result|margin|loss))", tolower(s1$label)))[1]
   if (!is.na(gross)) {
     g <- s1[gross, ]

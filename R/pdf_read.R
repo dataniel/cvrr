@@ -47,7 +47,7 @@
   if (is.null(reports)) reports <- .pdf_no_reports()
   out <- list(reports = .pdf_belongs(reports), income = stack("income"),
               movements = stack("movements"), tables = stack("tables"),
-              amounts = stack("amounts"))
+              amounts = stack("amounts"), tax = stack("tax"))
   out$reports$holds[is.na(out$reports$holds)] <- "no statement"
 
   # Accounts in several documents are read again, as one.
@@ -68,7 +68,7 @@
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
     }
   }
-  for (k in c("income", "movements", "tables")) if (!is.null(out[[k]])) {
+  for (k in c("income", "movements", "tables", "tax")) if (!is.null(out[[k]])) {
     r <- match(paste(out[[k]]$file, out[[k]]$report), paste(out$reports$file, out$reports$report))
     # The company and the period are the accounts', also for a page of notes
     # that does not say.
@@ -200,7 +200,10 @@
     s$holds[k] <- if (n > 0) "statement" else NA
     s$lines[k] <- n
     says <- rbind(says, .pdf_says(mine, f))
-    if (read) out$income <- rbind(out$income, place(.pdf_income(mine, L = L, kinds = kinds, found = found)))
+    if (read) {
+      out$income <- rbind(out$income, place(.pdf_income(mine, L = L, kinds = kinds, found = found)))
+      out$tax <- rbind(out$tax, place(.pdf_tax(L, .pdf_in_thousands(mine))))
+    }
     if ("movements" %in% parts) {
       out$movements <- rbind(out$movements, place(.pdf_notes(mine)))
       s$owns[k] <- .pdf_fixed_assets(mine)

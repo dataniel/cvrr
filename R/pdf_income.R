@@ -1015,6 +1015,11 @@ read_pdf_income <- function(path, cores = 1) {
   next_one <- which(!z$L$has[z$rows] & nzchar(plain(z$L$words[z$rows])) &
                       plain(z$L$words[z$rows]) %in% setdiff(plain(s$label), plain(s$label[j])))
   if (length(next_one)) z$rows <- z$rows[seq_len(next_one[1] - 1L)]
+  # The computation of taxable income ends the note, and is no note itself: it
+  # is read for itself (see .pdf_tax).
+  tax <- .pdf_tax_inside(z$L)
+  if (length(z$rows) && z$rows[1] > 1L && tax[z$rows[1] - 1L]) return(NULL)
+  if (any(tax[z$rows])) z$rows <- z$rows[seq_len(which(tax[z$rows])[1] - 1L)]
   i <- z$rows[z$L$has[z$rows]]
   # The number at the foot of the page.
   while (length(i) && .foot(z$L, utils::tail(i, 1))) i <- utils::head(i, -1)
@@ -1233,10 +1238,13 @@ read_pdf_income <- function(path, cores = 1) {
     if (!length(hit)) next
     label <- L$label[i]
     r <- .pdf_reduce(m$V, ifelse(nzchar(label), label, "i alt"))
+    tax <- .pdf_tax_inside(L)
     for (h in hit) {
       if (!r$sum[h]) next
       k <- r$from[h]:h
       if (any(paste(L$page[i[k]], L$line[i[k]]) %in% used)) next
+      # The tax at the rate is no specification of the tax.
+      if (any(tax[i[k]])) next
       over <- which(!L$has & seq_along(L$has) < i[k[1]] & seq_along(L$has) > i[k[1]] - 9)
       title <- over[!is.na(vapply(L$words[over], .pdf_title, ""))]
       title <- if (length(title)) utils::tail(title, 1) else NA

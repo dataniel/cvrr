@@ -34,6 +34,15 @@ is the amount in the filing for the same year?, and \code{element}: what the
 line is in the Danish XBRL taxonomy, as far as its name tells. See the
 section on elements.}
 \item{\code{movements}}{the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}}
+\item{\code{tax}}{the computation of taxable income, one row per line and
+column, with the figures as printed: \code{role} is \code{"result before tax"},
+\code{"difference"} (what the tax law adds or takes off), \code{"sum"},
+\code{"taxable income"} or \code{"tax"}; \code{section} the words over a part of it,
+as "Permanente forskelle"; \code{reconciled} that it adds up to the taxable
+income. Its lines are named as lines of the income statement, as
+"Indtægter af kapitalandele i dattervirksomheder", but they are
+corrections, with the sign the tax law gives them, and no part of the
+statement or its notes: a note ends where the computation begins.}
 \item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail}}
 }
 }
@@ -219,6 +228,10 @@ line of the assets.
 in the equity of the balance sheet.
 \item \strong{assets in the balance sheet}: the carrying amount of each class in the
 fixed asset note is on another page of the report as well.
+\item \strong{taxable income adds up}: the computation of taxable income ("Opgørelse
+af skattepligtig indkomst"), where the report has one, begins at the
+result before tax in the income statement and comes, through what it adds
+and takes off, to the taxable income. See \code{tax} below.
 }
 
 Against the filing, asked only where \code{xbrl} has it:
@@ -228,7 +241,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Four more tell what to look into, and do not count against a report:
+Five more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -246,6 +259,10 @@ result or the total of assets restated since, or misread in either. Where
 only figures have been put on other lines and the statements end where
 they did, it says yes and \code{detail} names those lines. A year in
 thousands may be a thousand off one in kroner.
+\item \strong{tax at the rate}: the taxable income at the rate the computation names,
+or 22 per cent, is the tax in it, or else a tax in the notes or the
+statement. It does not count, for a loss carried forward, joint taxation
+or a deferred tax may well make it otherwise.
 }
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its

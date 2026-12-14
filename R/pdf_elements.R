@@ -42,9 +42,18 @@
   key <- .pdf_label_key(d$label)
   kind <- paste(d$part, d$statement)
   if (!is.null(e) && nrow(e)) {
-    by_kind <- e$element[match(paste(kind, key), paste(e$kind, e$label))]
-    plain <- e[e$kind == "", , drop = FALSE]
-    out <- ifelse(is.na(by_kind), plain$element[match(key, plain$label)], by_kind)
+    look <- function(key) {
+      by_kind <- e$element[match(paste(kind, key), paste(e$kind, e$label))]
+      plain <- e[e$kind == "", , drop = FALSE]
+      ifelse(is.na(by_kind), plain$element[match(key, plain$label)], by_kind)
+    }
+    out <- look(key)
+    # The Danish act has said "dattervirksomheder" since 2016 where it said
+    # "tilknyttede virksomheder", and the taxonomy and many reports still do:
+    # one element. A name the dictionary does not know is asked the other way.
+    old <- gsub("dattervirksomhed", "tilknyttedevirksomhed", key, fixed = TRUE)
+    again <- is.na(out) & old != key
+    if (any(again)) out[again] <- look(old)[again]
   }
   if (!is.null(tx) && nrow(tx)) {
     # Only in the statements: in the notes its names were wrong as often as

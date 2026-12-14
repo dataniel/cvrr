@@ -1002,3 +1002,68 @@ test_that("a debt under the long term debt is long term, though its name is shor
   u <- .pdf_under(d2)
   expect_false(identical(d2$label[u[3]], "Kortfristede g\u00e6ldsforpligtelser i alt"))
 })
+
+# A holding company: a loss in a subsidiary, and the computation of taxable
+# income under the note on the tax, as internal accounts have it.
+holding <- list(
+  c("Resultatopgørelse"), c("Note", "2023", "2022"),
+  c("Nettoomsætning", "5.000.000", "4.500.000"),
+  c("Andre eksterne omkostninger", "-900.000", "-800.000"),
+  c("Bruttofortjeneste", "4.100.000", "3.700.000"),
+  c("Personaleomkostninger", "-3.500.000", "-3.300.000"),
+  c("Resultat før finansielle poster", "600.000", "400.000"),
+  c("Indtægter af kapitalandele i dattervirksomheder", "-200.000", "100.000"),
+  c("Finansielle omkostninger", "-50.000", "-40.000"),
+  c("Resultat før skat", "350.000", "460.000"),
+  c("5 Skat af årets resultat", "-127.600", "-79.200"),
+  c("Årets resultat", "222.400", "380.800"))
+computation <- function(start = "350.000", taxable = "580.000") list(
+  c("Opgørelse af skattepligtig indkomst"),
+  c("Resultat før skat ifølge resultatopgørelsen", start, "460.000"),
+  c("Permanente forskelle:"),
+  c("Indtægter af kapitalandele i dattervirksomheder", "200.000", "-100.000"),
+  c("Ikke fradragsberettigede omkostninger", "30.000", "0"),
+  c("", "230.000", "-100.000"),
+  c("Skattepligtig indkomst", taxable, "360.000"),
+  c("Skat heraf 22 %", "127.600", "79.200"))
+tax_note <- list(c("Noter"), c("", "2023", "2022"), c("5. Skat af årets resultat"),
+                 c("Beregnet skat af skattepligtig indkomst", "127.600", "79.200"),
+                 c("", "127.600", "79.200"))
+
+test_that("the computation of taxable income is no part of the note on the tax", {
+  a <- read_pdf_accounts(report(front, holding, c(tax_note, computation())))
+  n <- a$accounts[a$accounts$part == "note" & a$accounts$column == 1, ]
+  # The note is the tax computed, and the computation is not in it.
+  expect_equal(n$value, c(-127600, -127600))
+  expect_false(any(grepl("kapitalandele|fradrag|^Skattepligtig indkomst$", n$label)))
+  expect_true(a$reports$verified)
+  # It is read for itself, with the signs the tax law gives.
+  x <- a$tax[a$tax$year == 2023, ]
+  expect_equal(x$role, c("result before tax", "difference", "difference", "sum", "taxable income", "tax"))
+  expect_equal(x$value, c(350000, 200000, 30000, 230000, 580000, 127600))
+  expect_equal(x$section[x$role == "difference"], c("Permanente forskelle", "Permanente forskelle"))
+  expect_true(all(a$tax$reconciled))
+  ok <- function(check) a$checks$ok[a$checks$check == check]
+  expect_true(ok("taxable income adds up"))
+  expect_true(ok("tax at the rate"))
+  # The subsidiary in the statement has its element, under the act's new name.
+  s <- a$accounts[a$accounts$part == "statement" & grepl("kapitalandele", a$accounts$label), ]
+  expect_equal(unique(s$element), "IncomeFromInvestmentsInGroupEnterprises")
+})
+
+test_that("a computation that begins elsewhere than the result before tax is named", {
+  a <- read_pdf_accounts(report(front, holding, c(tax_note, computation("340.000", "570.000"))))
+  ch <- a$checks[a$checks$check %in% c("taxable income adds up", "tax at the rate"), ]
+  expect_equal(ch$ok, c(FALSE, FALSE))
+  expect_match(ch$detail[1], "340.000 to begin with, 350.000 before tax", fixed = TRUE)
+  expect_false(a$reports$verified)
+  expect_match(a$reports$failed, "taxable income adds up")
+  # The rate does not count against it.
+  expect_no_match(a$reports$failed, "tax at the rate")
+})
+
+test_that("a report with no computation has nothing to check of it", {
+  a <- read_pdf_accounts(report(front, statement, specs, more))
+  expect_equal(nrow(a$tax), 0)
+  expect_true(is.na(a$checks$ok[a$checks$check == "taxable income adds up"]))
+})

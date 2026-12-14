@@ -27,6 +27,8 @@
 #'   The XBRL element of each line, as far as its name tells, is to the right.
 #' * **Notes**: the notes to all of them, with the line each explains.
 #' * **Fixed assets**: the fixed asset note, as [read_pdf_movements()].
+#' * **Taxable income**: the computation of taxable income, `tax` of
+#'   [pdf_verify()], where a report has one.
 #' * **Data**: each fact once, as [pdf_lines()], with a filter on every
 #'   column; a verified figure is green, one that the next year's report gives
 #'   otherwise yellow.
@@ -75,6 +77,13 @@ pdf_write <- function(x, file, overwrite = TRUE) {
   mv <- as.data.frame(x$movements)
   if ("file" %in% names(mv)) mv$file <- basename(mv$file)
   wb <- .xl_table(wb, "Fixed assets", mv)
+  # Only where a report has one: few published accounts do.
+  if (!is.null(x$tax) && nrow(x$tax)) {
+    tx <- as.data.frame(x$tax[c("cvr", "name", "period_end", "heading", "section", "line", "label",
+                                "role", "column", "header", "year", "value", "reconciled", "page", "file")])
+    tx$file <- basename(tx$file)
+    wb <- .xl_table(wb, "Taxable income", tx)
+  }
   d <- as.data.frame(lines)
   d$file <- basename(d$file)
   wb <- .xl_table(wb, "Data", d)
