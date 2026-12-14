@@ -106,11 +106,13 @@ as the next report may print last year with other lines.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list of two tibbles:</p><dl><dt><code>status</code></dt>
 <dd><p>one row per company, year and basis: <code>copies</code> (the
-number of reports for it that were read; the same report read twice,
-as a draft and the signed copy, is set out once, from the best: the
-verified, then the one whose statement adds up), <code>differ</code> (do those
-copies give other figures, as a draft and the final report? Which is
-the last cannot be told from them; a warning names them), <code>verified</code> and
+number of reports for it that were read; the same accounts read twice,
+as a draft and the signed copy, or the public report and the internal
+one that sets out the costs, are set out once, from the best: one whose
+statement adds up, then the one with most lines, then the verified),
+<code>differ</code> (do those copies give other figures for the lines they both
+print, as a draft and the final report? Which is the last cannot be
+told from them; a warning names them), <code>verified</code> and
 <code>failed</code> as in <code><a href="pdf_verify.html">pdf_verify()</a></code>, <code>printed</code> (does the statement add
 up as printed: <code>"adds up"</code>, <code>"does not add up"</code>, <code>"not found"</code>...),
 <code>notes</code> (do the notes come to their lines: <code>"add up"</code>, <code>"do not add up"</code> or <code>"none"</code>), <code>details</code> (the rows in <code>lines</code> but the totals),

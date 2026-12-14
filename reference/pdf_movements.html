@@ -87,16 +87,19 @@ the start (<code>"opening"</code>) through the year (<code>"movement"</code>, by
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list of two tibbles:</p><dl><dt><code>status</code></dt>
-<dd><p>one row per report: <code>fixed_classes</code> (classes of fixed
-assets read), <code>fixed_adds_up</code> (do all of them come from their start to
-their end, and is the carrying amount cost less depreciation?),
-<code>fixed_in_balance</code> (is the carrying amount of each the line in the
-balance sheet, where the balance sheet has a line for it? <code>NA</code> where
-none could be held against one), <code>reserves</code>, <code>equity_adds_up</code> (does
-each reserve and the total come from the start to the end?),
-<code>equity_in_balance</code> (is the equity at the end that of the balance
-sheet?), <code>verified</code> (all of these that could be checked hold), and
-<code>file</code>.</p></dd>
+<dd><p>one row per company and year: <code>fixed_classes</code> (classes
+of fixed assets read), <code>fixed_adds_up</code> (do all of them come from their
+start to their end, and is the carrying amount cost less
+depreciation?), <code>fixed_in_balance</code> (is the carrying amount of each the
+line in the balance sheet, at the end of the year and at its start,
+where the balance sheet has a line for it? <code>NA</code> where none could be
+held against one), <code>reserves</code>, <code>equity_adds_up</code> (does each reserve and
+the total come from the start to the end?), <code>equity_in_balance</code> (is the
+equity at the end that of the balance sheet?), <code>verified</code> (all of these
+that could be checked hold), <code>file</code>, and <code>copies</code> (the reports read for
+that company and year: the same accounts read twice, as the public
+report and the internal one, are set out once, from the verified copy,
+then the one with most classes).</p></dd>
 
 <dt><code>lines</code></dt>
 <dd><p>one row per figure: <code>cvr</code>, <code>name</code>, <code>period_start</code>,
@@ -107,7 +110,11 @@ printed), <code>layer</code>, <code>item</code> (<code>"opening"</code>, <code>"
 <code>"transfers"</code>, <code>"charge"</code>, <code>"reversals"</code>, ..., <code>"closing"</code>; for equity
 <code>"opening"</code>, <code>"movement"</code>, <code>"closing"</code>), <code>label</code>, <code>value</code>, <code>adds_up</code>
 (does its layer come from start to end?), <code>in_balance</code> (for the end of
-a class or of equity: is it the line in the balance sheet?),
+a class or of equity: is it the line in the balance sheet? For the
+start of a class: is cost less depreciation at the start the line a
+year before? A start read as a movement, or a movement as the start,
+is told by that; and a layer with no start is worked out back from its
+end, with no <code>label</code> or <code>page</code>, where that makes it so),
 <code>verified</code>, <code>page</code> and <code>file</code>.</p></dd>
 
 

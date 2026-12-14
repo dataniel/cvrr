@@ -130,7 +130,12 @@ line replaced by the lines of its note where they add up to it, so that
 the details come to the result for the year, to the total of each side,
 or to the cash at the end less that at the start. Fixed assets come
 class by class, and equity reserve by reserve, from the start of the
-year to its end, which is the line in the balance sheet:</p>
+year to its end, which is the line in the balance sheet; the start of a
+class is the line a year before. A note that leaves out a cost or a
+depreciation at the start or the end has it worked out from the rest,
+and taken where the balance sheet says so. The public report and the
+internal one for the same year are one report, set out from the one with
+most lines:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">income</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pdf_extract.html">pdf_extract</a></span><span class="op">(</span><span class="va">a</span>, <span class="st">"income"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">income</span>, <span class="st">"status"</span><span class="op">)</span>                      <span class="co"># per report: adds up? kept as printed?</span></span>

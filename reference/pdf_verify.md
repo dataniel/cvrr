@@ -285,9 +285,13 @@ not add up, the check says yes all the same and `detail` says which.
   statement says: a total in it, "i alt", at the end of the year, or
   with no name under a rule, is the sum of the lines above it, and what
   an asset is worth is its cost less its depreciation, with its
-  write-ups. As in the statements, this year's column is what counts;
-  `detail` names the note and the total that is not, or that is not in
-  an earlier column only.
+  write-ups. A total over parts with sums of their own, as the external
+  costs over those of the premises, the cars and the office, is all of
+  them; and a line named as at the end of the year that the total below
+  takes in, as the stock taken off the goods for sale, is a line. As in
+  the statements, this year's column is what counts; `detail` names the
+  note and the total that is not, or that is not in an earlier column
+  only.
 
 - **columns agree**: a column worked out from the others is what they
   give. Internal accounts set the budget beside the year and the
@@ -346,9 +350,10 @@ Nine more tell what to look into, and do not count against a report:
   comes through what it adds and takes off to the taxable income, and
   begins at a line of the income statement: the result before tax where
   it says so, or another, as the operating result where a business works
-  out its tax result from that. See the tax pages above and `tax` below.
-  In 68 internal reports read in 2026, 24 of 56 computations did not, as
-  read.
+  out its tax result from that. A taxable income in kroner printed only
+  rounded down to a hundred adds up. See the tax pages above and `tax`
+  below. In 68 internal reports read in 2026, 24 of 56 computations did
+  not, as read.
 
 - **tax at the rate**: the taxable income at the rate the computation
   names is the tax in it, or else a tax in the notes or the statement.
@@ -361,7 +366,7 @@ Nine more tell what to look into, and do not count against a report:
 
 - **tax depreciation agrees**: the depreciation for tax is a line of a
   computation of taxable income: all of it, each pool, or each table of
-  it.
+  it, or what it is more or less than the depreciation in the accounts.
 
 - **deferred tax as in the balance sheet**: the deferred tax at the
   rate, in the table of what stands at one value in the accounts and

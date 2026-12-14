@@ -36,16 +36,19 @@ A list of two tibbles:
 
 - `status`:
 
-  one row per report: `fixed_classes` (classes of fixed assets read),
-  `fixed_adds_up` (do all of them come from their start to their end,
-  and is the carrying amount cost less depreciation?),
+  one row per company and year: `fixed_classes` (classes of fixed assets
+  read), `fixed_adds_up` (do all of them come from their start to their
+  end, and is the carrying amount cost less depreciation?),
   `fixed_in_balance` (is the carrying amount of each the line in the
-  balance sheet, where the balance sheet has a line for it? `NA` where
-  none could be held against one), `reserves`, `equity_adds_up` (does
-  each reserve and the total come from the start to the end?),
-  `equity_in_balance` (is the equity at the end that of the balance
-  sheet?), `verified` (all of these that could be checked hold), and
-  `file`.
+  balance sheet, at the end of the year and at its start, where the
+  balance sheet has a line for it? `NA` where none could be held against
+  one), `reserves`, `equity_adds_up` (does each reserve and the total
+  come from the start to the end?), `equity_in_balance` (is the equity
+  at the end that of the balance sheet?), `verified` (all of these that
+  could be checked hold), `file`, and `copies` (the reports read for
+  that company and year: the same accounts read twice, as the public
+  report and the internal one, are set out once, from the verified copy,
+  then the one with most classes).
 
 - `lines`:
 
@@ -57,8 +60,12 @@ A list of two tibbles:
   `"transfers"`, `"charge"`, `"reversals"`, ..., `"closing"`; for equity
   `"opening"`, `"movement"`, `"closing"`), `label`, `value`, `adds_up`
   (does its layer come from start to end?), `in_balance` (for the end of
-  a class or of equity: is it the line in the balance sheet?),
-  `verified`, `page` and `file`.
+  a class or of equity: is it the line in the balance sheet? For the
+  start of a class: is cost less depreciation at the start the line a
+  year before? A start read as a movement, or a movement as the start,
+  is told by that; and a layer with no start is worked out back from its
+  end, with no `label` or `page`, where that makes it so), `verified`,
+  `page` and `file`.
 
 ## See also
 

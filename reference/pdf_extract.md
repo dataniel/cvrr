@@ -97,11 +97,12 @@ the total of equity), `heading`, `layer` (`"cost"`, `"depreciation"`,
 With `verified = TRUE`, the default, only what has proved itself is
 given: a statement whose details come to its total (and for the balance
 sheet, assets equal to liabilities); a class of fixed assets whose every
-layer comes from its start to its end and whose carrying amount is the
-line in the balance sheet; equity whose every reserve comes from its
-start to its end and whose total is that of the balance sheet. A note
-that does not come to its line is not taken: the line stands as printed.
-With `verified = FALSE` all of it is given, with `verified` on each row.
+layer comes from its start to its end, whose carrying amount is the line
+in the balance sheet, and whose start is the line a year before; equity
+whose every reserve comes from its start to its end and whose total is
+that of the balance sheet. A note that does not come to its line is not
+taken: the line stands as printed. With `verified = FALSE` all of it is
+given, with `verified` on each row.
 
 ## With the filings
 

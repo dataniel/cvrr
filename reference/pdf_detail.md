@@ -57,11 +57,13 @@ A list of two tibbles:
 - `status`:
 
   one row per company, year and basis: `copies` (the number of reports
-  for it that were read; the same report read twice, as a draft and the
-  signed copy, is set out once, from the best: the verified, then the
-  one whose statement adds up), `differ` (do those copies give other
-  figures, as a draft and the final report? Which is the last cannot be
-  told from them; a warning names them), `verified` and `failed` as in
+  for it that were read; the same accounts read twice, as a draft and
+  the signed copy, or the public report and the internal one that sets
+  out the costs, are set out once, from the best: one whose statement
+  adds up, then the one with most lines, then the verified), `differ`
+  (do those copies give other figures for the lines they both print, as
+  a draft and the final report? Which is the last cannot be told from
+  them; a warning names them), `verified` and `failed` as in
   [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md),
   `printed` (does the statement add up as printed: `"adds up"`,
   `"does not add up"`, `"not found"`...), `notes` (do the notes come to
