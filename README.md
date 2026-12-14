@@ -455,6 +455,8 @@ The rest are the parts, in the order the route runs.
 | `pdf_text()` | Step 1: the text of every page, with its place; scanned pages and pictures recognised on the machine. Keep it with `saveRDS()`, and the recognition is done once |
 | `pdf_verify()` | Step 2: whose reports they are, the income statement, balance sheet, cash flow and equity with their notes, and the fixed assets, checked within each statement, between them and against the XBRL filing; printed, what passed and what failed for each report |
 | `pdf_extract()` | Step 3: `"income"`, `"balance"`, `"cash_flow"`, `"fixed_assets"` or `"equity"`, tidy and verified: the statements as far down as the notes go, so the details come to the result, the totals or the change in cash; fixed assets class by class and equity reserve by reserve from start to end, ending in the balance sheet |
+| `pdf_compare()` | The printed accounts against the filed, line by line: which agree, which differ, and which are in one of them only |
+| `xbrl_extract()` | The filed income statement, balance sheet, cash flow or fixed assets in the shape of `pdf_extract()`, each line set out from those under it where they add up; `pdf_extract(xbrl = )` puts the two together, the filing's lines with the PDF's specifications, and what one leaves out from the other |
 | `pdf_write()` | All of it as a workbook to read: what was found and verified, each statement as printed, and every figure |
 | `read_pdf_tables()` | Every table in a PDF, line by line, with its title, columns, and which lines are sums |
 

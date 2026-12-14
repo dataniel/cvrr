@@ -80,6 +80,8 @@ reference:
       - pdf_text
       - pdf_verify
       - pdf_extract
+      - xbrl_extract
+      - pdf_compare
       - pdf_write
       - read_pdf_tables
 

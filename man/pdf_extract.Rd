@@ -10,7 +10,8 @@ pdf_extract(
   what = c("income", "balance", "cash_flow", "fixed_assets", "equity"),
   verified = TRUE,
   scenario = "actual",
-  comparative = FALSE
+  comparative = FALSE,
+  xbrl = NULL
 )
 }
 \arguments{
@@ -26,6 +27,9 @@ pdf_extract(
 
 \item{comparative}{For the statements: also the earlier years printed
 beside a report's own, where no report of their own was read?}
+
+\item{xbrl}{The filings of the same companies, as \code{\link[=read_reports]{read_reports()}} returned
+them, to put together with the PDFs. See the section.}
 }
 \value{
 A tibble, with the status of each report in \code{attr(, "status")}.
@@ -78,6 +82,20 @@ the balance sheet; equity whose every reserve comes from its start to its
 end and whose total is that of the balance sheet. A note that does not come
 to its line is not taken: the line stands as printed. With
 \code{verified = FALSE} all of it is given, with \code{verified} on each row.
+}
+
+\section{With the filings}{
+
+Given \code{xbrl}, the printed and the filed are put together. For a report
+that has both, each line of the filing is set out with the lines of the PDF
+that make it, where they come to it: the PDF's specifications under the
+filing's lines, and lines the filing has no element for, as ships among
+the fixed assets, where they come to the line the filing has for them. A
+line of the filing that the PDF does not come to is taken from the filing.
+A report that is only filed is taken from the filing, one that is only
+printed from the PDF. \code{source} on each row says which: \code{"xbrl"}, \code{"pdf"},
+or \code{"both"} where the two have the same line and agree. Only what is
+verified on either side is used. \code{\link[=pdf_compare]{pdf_compare()}} shows where they differ.
 
 What passed and what failed for each report is in \code{attr(, "status")}, and
 printing what \code{\link[=pdf_verify]{pdf_verify()}} returned gives it for all the statements.

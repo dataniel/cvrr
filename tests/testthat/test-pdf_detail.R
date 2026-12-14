@@ -109,7 +109,7 @@ test_that("a report without an income statement is told of, and nothing is nothi
   expect_true("adds_up" %in% names(d$status))
   expect_named(d$lines, c("cvr", "name", "period_start", "period_end", "basis", "scenario",
                           "statement", "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
-                          "value", "verified", "confirmed", "note", "page", "file"))
+                          "line_element", "value", "verified", "confirmed", "note", "page", "file"))
 })
 
 test_that("what is printed twice is set out once", {
@@ -365,4 +365,93 @@ test_that("it says what is wrong with its arguments", {
   a <- list(reports = data.frame(), accounts = data.frame(), checks = data.frame())
   expect_error(pdf_detail(a, comparative = NA), "TRUE")
   expect_error(pdf_detail(a, scenario = "forecast"), "should be one of")
+})
+
+# The same company filed: the lines of the statements, and of what the PDF
+# specifies, only the sums.
+fiskehuset_filed <- function(env = parent.frame()) {
+  d <- withr::local_tempdir(.local_envir = env)
+  f <- file.path(d, "12345674.xml")
+  write_filing(f, "12345674", year = 2023)
+  add_facts(f,
+    list("Revenue", 5000000, "y"), list("RawMaterialsAndConsumablesUsed", 2100000, "y"),
+    list("OtherExternalExpenses", 900000, "y"), list("EmployeeBenefitsExpense", 1400000, "y"),
+    list("ProfitLossFromOrdinaryActivitiesBeforeTax", 600000, "y"), list("TaxExpense", 100000, "y"),
+    list("ProfitLoss", 500000, "y"),
+    list("Assets", 2500000, "i"), list("PropertyPlantAndEquipment", 1800000, "i"),
+    list("CurrentAssets", 700000, "i"),
+    list("LiabilitiesAndEquity", 2500000, "i"), list("Equity", 1700000, "i"),
+    list("ShorttermLiabilitiesOtherThanProvisions", 800000, "i"),
+    drop = c("GrossProfitLoss", "EmployeeBenefitsExpense", "ProfitLossFromOrdinaryOperatingActivities",
+             "OtherFinanceExpenses", "ProfitLossFromOrdinaryActivitiesBeforeTax", "TaxExpense",
+             "ProfitLoss", "Assets", "LiabilitiesAndEquity", "Equity", "Provisions",
+             "ShorttermLiabilitiesOtherThanProvisions"))
+  suppressWarnings(read_reports(f))
+}
+
+test_that("the filed accounts come out in the shape of the printed", {
+  filed <- fiskehuset_filed()
+  inc <- xbrl_extract(filed, "income")
+  expect_true(all(attr(inc, "status")$adds_up))
+  det <- inc[inc$kind == "detail", ]
+  expect_equal(sum(det$value), 500000)
+  # Costs are negative, as printed.
+  expect_equal(det$value[det$element == "EmployeeBenefitsExpense"], -1400000)
+  expect_equal(inc$value[inc$kind == "total"], 500000)
+  expect_true(all(c("statement_line", "detail_1", "line_element", "verified") %in% names(inc)))
+
+  bal <- xbrl_extract(filed, "balance")
+  expect_true(attr(bal, "status")$adds_up)
+  expect_setequal(unique(bal$statement), c("assets", "liabilities"))
+  expect_equal(sum(bal$value[bal$kind == "detail" & bal$statement == "assets"]), 2500000)
+
+  expect_error(xbrl_extract(list(a = 1)), "read_reports")
+  expect_equal(nrow(xbrl_extract(filed, "cash_flow")), 0)
+})
+
+test_that("the printed and the filed are held against each other", {
+  a <- suppressWarnings(pdf_verify(detail_report(front, statement, notes)))
+  filed <- fiskehuset_filed()
+  cmp <- pdf_compare(a, filed, "income")
+  y <- cmp[cmp$period_end == as.Date("2023-12-31"), ]
+  expect_false(any(y$status == "differ"))
+  # Lines named otherwise in the two are in one only, not counted as differing.
+  expect_equal(y$status[y$element == "Revenue"], "agree")
+  expect_equal(y$status[y$element == "EmployeeBenefitsExpense"], "agree")
+  expect_equal(y$status[y$element == "ProfitLoss"], "agree")
+  expect_equal(attr(cmp, "status")$differ, 0L)
+
+  # A figure misprinted in the filing is told.
+  wrong <- fiskehuset_filed()
+  wrong$facts$value[wrong$facts$elementid == "TaxExpense"] <- 110000
+  w <- pdf_compare(a, wrong, "income")
+  expect_equal(w$status[w$element %in% "TaxExpense" & w$period_end == as.Date("2023-12-31")], "differ")
+})
+
+test_that("the printed and the filed are put together", {
+  a <- suppressWarnings(pdf_verify(detail_report(front, statement, notes, assets, liabilities,
+                                                  balance_notes)))
+  filed <- fiskehuset_filed()
+  inc <- pdf_extract(a, "income", xbrl = filed)
+  y <- inc[inc$period_end == as.Date("2023-12-31"), ]
+  # The filing's revenue and staff costs, with the specifications of the PDF.
+  expect_true(all(c("Salg af fisk", "Lønninger") %in% y$label))
+  expect_equal(unique(y$source[y$label %in% c("Salg af fisk", "Pension")]), "pdf")
+  expect_equal(sum(y$value[y$kind == "detail"]), 500000)
+  expect_true(attr(inc, "status")$adds_up[attr(inc, "status")$period_end == as.Date("2023-12-31")])
+  # The year only printed comes from the PDF.
+  expect_true(all(inc$source[inc$period_end == as.Date("2022-12-31")] %in% "pdf") ||
+                !any(inc$period_end == as.Date("2022-12-31")))
+
+  bal <- pdf_extract(a, "balance", xbrl = filed)
+  b <- bal[bal$period_end == as.Date("2023-12-31"), ]
+  # Land and buildings, which the filing has only as property, plant and
+  # equipment, from the PDF where it comes to that line.
+  expect_true("Grunde og bygninger" %in% b$label)
+  expect_equal(b$source[b$label == "Grunde og bygninger"], "pdf")
+  expect_equal(sum(b$value[b$kind == "detail" & b$statement == "assets"]), 2500000)
+  expect_equal(sum(b$value[b$kind == "detail" & b$statement == "liabilities"]), 2500000)
+
+  # Without the filing, as before.
+  expect_false("source" %in% names(pdf_extract(a, "income")))
 })

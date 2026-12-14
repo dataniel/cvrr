@@ -287,12 +287,13 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   if (length(v) && all(v %% 1000 == 0)) 500 * length(v) + 1 else max(1.01, 0.5 * length(v))
 }
 
-.pdf_detail_row <- function(f, kind, depth, top, path) {
+.pdf_detail_row <- function(f, kind, depth, top, path, top_element = f$element) {
   data.frame(cvr = f$cvr, name = f$name, period_start = f$period_start, period_end = f$period_end,
              basis = f$basis, scenario = f$scenario, statement = f$statement,
              kind = rep(kind, nrow(f)), depth = rep(depth, nrow(f)),
              statement_line = rep(top, length.out = nrow(f)), path = rep(path, length.out = nrow(f)),
-             label = f$label, element = f$element, value = f$value, verified = f$verified,
+             label = f$label, element = f$element,
+             line_element = rep(top_element, length.out = nrow(f)), value = f$value, verified = f$verified,
              confirmed = f$confirmed, note = f$note, page = f$page, file = f$file,
              stringsAsFactors = FALSE)
 }
@@ -324,16 +325,16 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
     }
     list(rows = NULL, had = had)
   }
-  down <- function(f, depth, top, path) {
+  down <- function(f, depth, top, path, te = f$element) {
     z <- note_for(f$label, depth + 1L, f$value)
     if (is.null(z$rows)) {
       if (z$had && depth == 0L) kept <<- c(kept, f$label)
-      return(.pdf_detail_row(f, "detail", depth, top, path))
+      return(.pdf_detail_row(f, "detail", depth, top, path, te))
     }
     if (depth == 0L) expanded <<- expanded + 1L
     do.call(rbind, lapply(seq_len(nrow(z$rows)), function(i) {
       g <- z$rows[i, , drop = FALSE]
-      down(g, depth + 1L, top, paste(path, g$label, sep = "\r"))
+      down(g, depth + 1L, top, paste(path, g$label, sep = "\r"), te)
     }))
   }
   leaf <- s[s$role %in% "line", , drop = FALSE]
