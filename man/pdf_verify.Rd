@@ -104,7 +104,9 @@ says. The owner's tax is told by its lines, whatever its heading: personal
 and capital income, the labour market contribution, the taxes to the state
 and the municipality. Each table is read into \code{tax} with its kind and held
 against the accounts in the checks below; the owner's tax is never held
-against the business.
+against the business. None of those checks counts against a report: the
+tax pages are kept apart from the statements, and a computation that does
+not add up as read says the table was misread, not the accounts.
 }
 
 \section{Accounts in several documents}{
@@ -260,12 +262,6 @@ line of the assets.
 in the equity of the balance sheet.
 \item \strong{assets in the balance sheet}: the carrying amount of each class in the
 fixed asset note is on another page of the report as well.
-\item \strong{taxable income adds up}: the computation of taxable income ("Opgørelse
-af skattepligtig indkomst"), where the report has one, comes through what
-it adds and takes off to the taxable income, and begins at a line of the
-income statement: the result before tax where it says so, or another, as
-the operating result where a business works out its tax result from that.
-See the tax pages above and \code{tax} below.
 }
 
 Against the filing, asked only where \code{xbrl} has it:
@@ -275,7 +271,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Eight more tell what to look into, and do not count against a report:
+Nine more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -293,13 +289,22 @@ result or the total of assets restated since, or misread in either. Where
 only figures have been put on other lines and the statements end where
 they did, it says yes and \code{detail} names those lines. A year in
 thousands may be a thousand off one in kroner.
-\item \strong{tax at the rate}: the taxable income at the rate the computation names,
-or 22 per cent, is the tax in it, or else a tax in the notes or the
-statement. It does not count, for a loss carried forward, joint taxation
-or a deferred tax may well make it otherwise. The taxable income is
-rounded down to a hundred kroner first, so it may be that much off.
-\item \strong{tax depreciation agrees}: the depreciation for tax, pool by pool, is a
-line of the computation of taxable income: all of it, or each pool.
+\item \strong{taxable income adds up}: the computation of taxable income ("Opgørelse
+af skattepligtig indkomst"), where the report has one, comes through what
+it adds and takes off to the taxable income, and begins at a line of the
+income statement: the result before tax where it says so, or another, as
+the operating result where a business works out its tax result from that.
+See the tax pages above and \code{tax} below. In 68 internal reports read in
+2026, 24 of 56 computations did not, as read.
+\item \strong{tax at the rate}: the taxable income at the rate the computation names
+is the tax in it, or else a tax in the notes or the statement. Where no
+rate is named, the tax is the Danish 22 per cent of it, or the Greenlandic
+25 per cent, and up to 26.5 with the surcharge of 6 per cent on what was
+not paid on account. A loss carried forward, joint taxation or a deferred
+tax may well make it otherwise. The taxable income is rounded down to a
+hundred kroner first, so it may be that much off.
+\item \strong{tax depreciation agrees}: the depreciation for tax is a line of a
+computation of taxable income: all of it, each pool, or each table of it.
 \item \strong{deferred tax as in the balance sheet}: the deferred tax at the rate, in
 the table of what stands at one value in the accounts and another for tax,
 is the provision, or the asset, in the balance sheet.

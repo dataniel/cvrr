@@ -1059,10 +1059,61 @@ test_that("a computation that begins elsewhere than the result before tax is nam
   ch <- a$checks[a$checks$check %in% c("taxable income adds up", "tax at the rate"), ]
   expect_equal(ch$ok, c(FALSE, FALSE))
   expect_match(ch$detail[1], "340.000 to begin with, 350.000 before tax", fixed = TRUE)
-  expect_false(a$reports$verified)
-  expect_match(a$reports$failed, "taxable income adds up")
-  # The rate does not count against it.
-  expect_no_match(a$reports$failed, "tax at the rate")
+  # The tax pages are kept apart: neither counts against the statements.
+  expect_true(a$reports$verified)
+  expect_true(is.na(a$reports$failed))
+})
+
+test_that("a tax the computation names no rate for is at the Danish or the Greenlandic", {
+  tax <- data.frame(kind = "computation", file = "f.pdf", page = 6L,
+                    heading = "Opgørelse af skattepligtig indkomst", line = 1:3,
+                    label = c("Resultat før skat", "Ikke fradragsberettigede omkostninger", "Skattepligtig indkomst"),
+                    role = c("start", "line", "end"), column = 1L, header = "2023", year = 2023L,
+                    value = c(950000, 50000, 1000000), rate = NA_real_, unit = 1, reconciled = TRUE)
+  paid <- function(x) data.frame(
+    id = 1L, part = c("statement", "statement", "note"), statement = "income",
+    label = c("Resultat før skat", "Skat af årets resultat", "Aktuel skat"), role = "line",
+    column = 1L, year = 2023L, value = c(950000, -x, -x), unit = 1, file = "f.pdf",
+    page = c(3L, 3L, 5L), note = c(NA, "4", "4"), explains = c(NA, NA, "Skat af årets resultat"),
+    line = c(5L, 6L, 2L))
+  kr <- function(x) format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE)
+  near <- function(x, ux, y, uy) abs(x - y) <= 1.01
+  at_rate <- function(x) .pdf_tax_checks(tax, paid(x), near, kr)
+  # Denmark; Greenland with all of it paid on account, some, and none.
+  for (x in c(220000, 250000, 258000, 265000)) expect_true(at_rate(x)$ok[["tax at the rate"]])
+  no <- at_rate(240000)
+  expect_false(no$ok[["tax at the rate"]])
+  expect_equal(no$detail[["tax at the rate"]], "1.000.000 of taxable income, and the tax is 240.000: 24 % of it")
+  # Where it says its rate, that is the one.
+  tax$heading <- "Opgørelse af skattepligtig indkomst (skat 22 %)"
+  expect_false(at_rate(250000)$ok[["tax at the rate"]])
+})
+
+test_that("the depreciation for tax may be in a table for each pool", {
+  tax <- rbind(
+    data.frame(kind = "computation", heading = "Opgørelse af skattepligtig indkomst", line = 1:4,
+               label = c("Resultat før skat", "Regnskabsmæssige afskrivninger",
+                         "Skattemæssige afskrivninger", "Skattepligtig indkomst"),
+               role = c("start", "line", "line", "end"), value = c(950000, 300000, -274000, 976000), rate = NA),
+    data.frame(kind = "depreciation", heading = "Skattemæssige afskrivninger, driftsmidler", line = 1:3,
+               label = c("Saldo primo", "Afskrivning 30 %", "Saldo ultimo"),
+               role = c("start", "line", "end"), value = c(580000, -174000, 406000), rate = c(NA, 0.30, NA)),
+    data.frame(kind = "depreciation", heading = "Skattemæssige afskrivninger, bygninger", line = 5:7,
+               label = c("Anskaffelsessum", "Afskrivning 5 %", "Nedskreven værdi"),
+               role = c("start", "line", "end"), value = c(2000000, -100000, 1900000), rate = c(NA, 0.05, NA)))
+  tax <- cbind(tax, file = "f.pdf", page = c(6L, 6L, 6L, 6L, 7L, 7L, 7L, 8L, 8L, 8L), column = 1L,
+               header = NA, year = NA_integer_, unit = 1, reconciled = TRUE)
+  a <- data.frame(id = 1L, part = "statement", statement = "income", label = "Resultat før skat",
+                  role = "line", column = 1L, year = NA_integer_, value = 950000, unit = 1, file = "f.pdf",
+                  page = 3L, note = NA, explains = NA, line = 5L)
+  kr <- function(x) format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE)
+  near <- function(x, ux, y, uy) abs(x - y) <= 1.01
+  expect_true(.pdf_tax_checks(tax, a, near, kr)$ok[["tax depreciation agrees"]])
+  tax$value[3] <- -250000
+  tc <- .pdf_tax_checks(tax, a, near, kr)
+  expect_false(tc$ok[["tax depreciation agrees"]])
+  expect_equal(tc$detail[["tax depreciation agrees"]],
+               "274.000 of depreciation for tax is not in the computation of taxable income")
 })
 
 test_that("a report with no computation has nothing to check of it", {

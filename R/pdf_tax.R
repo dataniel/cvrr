@@ -86,11 +86,19 @@
   "|\\bkommuneskat|kommunal (indkomst)?skat|\\bkirkeskat|sundhedsbidrag|\\brestskat\\b|overskydende skat",
   "|forel.big(e)? skat|virksomhedsskat|kapitalafkast|opsparet overskud|h.vet overskud",
   "|personal income|labour market contribution")
-# The rates a line may be at without saying so: the corporate tax since 2016,
-# the pool of plant and machinery, the labour market contribution, buildings.
-# Others, as earlier corporate rates or those of Greenland, are found where the
-# line or the heading says them.
-.PDF_TAX_RATES <- c(0.22, 0.25, 0.08, 0.04)
+# The rates a line may be at without saying so. In Denmark the corporate tax
+# since 2016, the pool of plant and machinery, the labour market contribution
+# and buildings. In Greenland the corporate tax of 25 %, 26.5 % with the
+# surcharge of 6 % on what was not paid on account, and plant and machinery
+# at 30 % of the pool. In 68 internal reports (dev/pdf_skat_validering.R,
+# 2026) the tables that said a rate said 25 %, 26.5 % or 30 %; none was at
+# 22 %. Others, as earlier rates, are found where the line or the heading
+# says them.
+.PDF_TAX_RATES <- c(0.22, 0.25, 0.265, 0.30, 0.08, 0.04)
+# The corporate tax of a computation that does not say its rate: 22 % in
+# Denmark; in Greenland 25 %, and up to 26.5 % with the surcharge, which is
+# only on the part not paid on account.
+.PDF_TAX_CORPORATE <- list(denmark = c(0.22, 0.22), greenland = c(0.25, 0.265))
 # Only a line that says it is a tax, a depreciation or a contribution is at a
 # rate it does not say.
 .PDF_TAX_RATED <- "skat|afskriv|bidrag|\\btax|depreciation|allowance"
@@ -364,11 +372,12 @@
     if (length(why)) detail["taxable income adds up"] <- paste(why, collapse = "; ")
 
     # The rate: the one the tax is at, the one said in its line or the
-    # heading, or the Danish company rate.
+    # heading, or else the corporate tax of Denmark or Greenland.
     if (nrow(end)) {
       lines <- ct[ct$role == "tax", , drop = FALSE]
-      rate <- c(lines$rate[!is.na(lines$rate)], .pdf_rates_said(c(lines$label, comp$heading[1])), 0.22)[1]
-      want <- max(end$value[1], 0) * rate
+      said <- unique(c(lines$rate[!is.na(lines$rate)], .pdf_rates_said(c(lines$label, comp$heading[1]))))
+      rates <- if (length(said)) lapply(said, rep, 2L) else .PDF_TAX_CORPORATE
+      income <- max(end$value[1], 0)
       # The tax at the rate in the computation, or the tax of the year in a note
       # or the statement: the current tax, which a deferred tax may hide there.
       have <- lines$value
@@ -382,36 +391,54 @@
       }
       if (length(have)) {
         u <- max(end$unit[1], unit)
-        room <- rate * max(100, u) + u / 2 + 1
-        ok["tax at the rate"] <- any(abs(abs(have) - want) <= room)
+        # From the lower rate to the higher, with the rounding at either end.
+        at <- function(r) {
+          room <- r[2] * max(100, u) + u / 2 + 1
+          any(abs(have) >= income * r[1] - room & abs(have) <= income * r[2] + room)
+        }
+        ok["tax at the rate"] <- any(vapply(rates, at, NA))
         if (!ok["tax at the rate"])
-          detail["tax at the rate"] <- paste0(kr(end$value[1]), " at ", format(rate * 100), " % is ",
-                                              kr(round(want)), "; the tax is ", kr(have[1]))
+          detail["tax at the rate"] <- if (income > 0)
+            paste0(kr(end$value[1]), " of taxable income, and the tax is ", kr(abs(have[1])), ": ",
+                   format(round(100 * abs(have[1]) / income, 1), decimal.mark = ","), " % of it") else
+            paste0("no taxable income, and the tax is ", kr(abs(have[1])))
       }
     }
   }
 
-  # The depreciation for tax is one of the lines of the computation: all of it,
-  # or each pool.
-  dep <- first("depreciation")
-  if (nrow(dep) && nrow(ct)) {
+  # The depreciation for tax is one of the lines of a computation: all of it,
+  # each pool, or each table of it. A pool may have a table of its own, and
+  # last year's may stand beside this year's: 68 internal reports had 40
+  # tables of it, and held against the first table and the first
+  # computation alone, 17 of the 20 reports it was asked of said no.
+  deps <- tax[tax$kind %in% "depreciation", , drop = FALSE]
+  comps <- .pdf_this_year(tax[tax$kind %in% "computation", , drop = FALSE])
+  charge_of <- function(dep) {
     hit <- dep[!is.na(dep$rate), , drop = FALSE]
     if (!nrow(hit)) hit <- dep[dep$role == "line" & .says("afskriv|depreciation|allowance", tolower(dep$label)), , drop = FALSE]
-    if (nrow(hit)) {
-      if (any(!is.na(dep$year))) {
-        hit <- .pdf_this_year(hit)
-        charge <- sum(abs(hit$value))
-      } else {
-        # A column for each pool, and one for them all where there is one.
-        whole <- dep[dep$line %in% hit$line, , drop = FALSE]
-        them_all <- .says("i ?alt|total|samlet", tolower(whole$header))
-        charge <- if (any(them_all)) sum(abs(whole$value[them_all])) else sum(abs(hit$value))
-      }
-      room <- max(dep$unit, ct$unit) * 1.5 + 1
-      seen <- function(x) any(abs(abs(ct$value) - x) <= room)
-      ok["tax depreciation agrees"] <- seen(charge) || all(vapply(abs(hit$value), seen, NA))
+    if (!nrow(hit)) return(NULL)
+    if (any(!is.na(dep$year))) {
+      hit <- .pdf_this_year(hit)
+      return(list(total = sum(abs(hit$value)), each = abs(hit$value)))
+    }
+    # A column for each pool, and one for them all where there is one.
+    whole <- dep[dep$line %in% hit$line, , drop = FALSE]
+    them_all <- .says("i ?alt|total|samlet", tolower(whole$header))
+    list(total = if (any(them_all)) sum(abs(whole$value[them_all])) else sum(abs(hit$value)),
+         each = abs(hit$value))
+  }
+  if (nrow(deps) && nrow(comps)) {
+    per <- lapply(split(deps, paste(deps$file, deps$page, deps$heading), drop = TRUE),
+                  function(d) charge_of(d[order(d$line), , drop = FALSE]))
+    per <- per[!vapply(per, is.null, NA)]
+    if (length(per)) {
+      room <- max(deps$unit, comps$unit) * 1.5 + 1
+      seen <- function(x) any(abs(abs(comps$value) - x) <= room)
+      total <- sum(vapply(per, `[[`, 0, "total"))
+      ok["tax depreciation agrees"] <- seen(total) ||
+        any(vapply(per, function(p) seen(p$total) || all(vapply(p$each, seen, NA)), NA))
       if (!ok["tax depreciation agrees"])
-        detail["tax depreciation agrees"] <- paste(kr(charge), "of depreciation for tax is not in the computation of taxable income")
+        detail["tax depreciation agrees"] <- paste(kr(total), "of depreciation for tax is not in the computation of taxable income")
     }
   }
 
