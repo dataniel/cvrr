@@ -83,6 +83,10 @@ turned because recognition lost it (<code>corrected</code>) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.</p></li>
 <li><p><strong>Notes</strong>: the notes to all of them, with the line each explains.</p></li>
 <li><p><strong>Fixed assets</strong>: the fixed asset note, as <code><a href="read_pdf_movements.html">read_pdf_movements()</a></code>.</p></li>
+<li><p><strong>Tax</strong>: the tax tables behind the accounts, <code>tax</code> of <code><a href="pdf_verify.html">pdf_verify()</a></code>,
+where a report has any: the computation of taxable income, the
+depreciation for tax, the deferred tax, the losses carried forward and the
+owner's tax, each with its <code>kind</code>.</p></li>
 <li><p><strong>Data</strong>: each fact once, as <code><a href="pdf_lines.html">pdf_lines()</a></code>, with a filter on every
 column; a verified figure is green, one that the next year's report gives
 otherwise yellow.</p></li>

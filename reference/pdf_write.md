@@ -61,6 +61,12 @@ The sheets:
 - **Fixed assets**: the fixed asset note, as
   [`read_pdf_movements()`](https://dataniel.github.io/cvrr/reference/read_pdf_movements.md).
 
+- **Tax**: the tax tables behind the accounts, `tax` of
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md),
+  where a report has any: the computation of taxable income, the
+  depreciation for tax, the deferred tax, the losses carried forward and
+  the owner's tax, each with its `kind`.
+
 - **Data**: each fact once, as
   [`pdf_lines()`](https://dataniel.github.io/cvrr/reference/pdf_lines.md),
   with a filter on every column; a verified figure is green, one that
