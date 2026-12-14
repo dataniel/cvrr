@@ -8,3 +8,4 @@
 ^inst/examples$
 ^tmp_pgm$
 __pycache__
+^CLAUDE\.md$
