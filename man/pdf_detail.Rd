@@ -28,11 +28,13 @@ as the next report may print last year with other lines.}
 A list of two tibbles:
 \describe{
 \item{\code{status}}{one row per company, year and basis: \code{copies} (the
-number of reports for it that were read; the same report read twice,
-as a draft and the signed copy, is set out once, from the best: the
-verified, then the one whose statement adds up), \code{differ} (do those
-copies give other figures, as a draft and the final report? Which is
-the last cannot be told from them; a warning names them), \code{verified} and
+number of reports for it that were read; the same accounts read twice,
+as a draft and the signed copy, or the public report and the internal
+one that sets out the costs, are set out once, from the best: one whose
+statement adds up, then the one with most lines, then the verified),
+\code{differ} (do those copies give other figures for the lines they both
+print, as a draft and the final report? Which is the last cannot be
+told from them; a warning names them), \code{verified} and
 \code{failed} as in \code{\link[=pdf_verify]{pdf_verify()}}, \code{printed} (does the statement add
 up as printed: \code{"adds up"}, \code{"does not add up"}, \code{"not found"}...),
 \code{notes} (do the notes come to their lines: \code{"add up"}, \code{"do not add up"} or \code{"none"}), \code{details} (the rows in \code{lines} but the totals),

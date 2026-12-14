@@ -1407,3 +1407,68 @@ test_that("a note is held to this year's column, and an earlier one is told", {
   n$value[3] <- 160
   expect_equal(as.vector(.pdf_note_totals(n)), "note 3 Andre eksterne omkostninger: I alt")
 })
+
+test_that("a total over parts with sums of their own is all of them, and the stock at the end is a line", {
+  note <- function(label, value, heading = "Andre eksterne omkostninger")
+    data.frame(file = "f.pdf", page = 5L, heading = heading, note = "3", explains = heading,
+               line = seq_along(label), column = 1L, year = 2023L, label = label, role = "line",
+               value = value, unit = 1)
+  # Four groups, each with a sum with no name, and the costs in all.
+  groups <- note(c("Annoncer", "Repræsentation", "", "Husleje", "El", "", "Kontor", "Telefon", "",
+                   "Bil", "Forsikring", "", "Andre eksterne omkostninger i alt"),
+                 1000 * c(100, 20, 120, 300, 50, 350, 30, 10, 40, 60, 15, 75, 585))
+  expect_length(.pdf_note_totals(groups), 0)
+  groups$value[13] <- 595000
+  expect_equal(as.vector(.pdf_note_totals(groups)),
+               "note 3 Andre eksterne omkostninger: Andre eksterne omkostninger i alt")
+  expect_equal(attr(.pdf_note_totals(groups), "where")$line, 13L)
+  # The stock at the end taken off the goods for sale, under a sum and not.
+  for (n in list(note(c("Varelager primo", "Varekøb", "", "Varelager ultimo", "Vareforbrug i alt"),
+                      c(100, 500, 600, -120, 480), "Vareforbrug"),
+                 note(c("Varelager primo", "Varekøb", "Varelager ultimo", "Vareforbrug i alt"),
+                      c(100, 500, 120, 480), "Vareforbrug")))
+    expect_length(.pdf_note_totals(n), 0)
+  # Also where the table found the goods used to be the sum they are.
+  used <- note(c("Varelager primo", "Varekøb", "", "Varelager ultimo", "Vareforbrug i alt"),
+               c(100, 500, 600, -120, 480), "Vareforbrug")
+  used$role[c(3, 5)] <- "sum"
+  expect_length(.pdf_note_totals(used), 0)
+  # A cost at the end that is not what came before stays wrong, though what
+  # the asset is worth is that cost less its depreciation.
+  cost <- note(c("Kostpris 1. januar", "Tilgang", "Kostpris 31. december", "Af- og nedskrivninger 1. januar",
+                 "Årets afskrivninger", "Af- og nedskrivninger 31. december", "Regnskabsmæssig værdi"),
+               c(1000, 2000, 1200, 300, 50, 350, 850), "Grunde og bygninger")
+  expect_equal(as.vector(.pdf_note_totals(cost)), "note 3 Grunde og bygninger: Kostpris 31. december")
+})
+
+test_that("a taxable income rounded down to a hundred kroner adds up, and the tax depreciation may be a difference", {
+  b <- list(e = 3L, V = matrix(c(950000, 50050, 1000000)), r = list(sum = c(FALSE, FALSE, FALSE)))
+  expect_true(.pdf_tax_rounded(b))
+  b$V[3] <- 999000
+  expect_false(.pdf_tax_rounded(b))
+  b$V[3] <- 1000040
+  expect_false(.pdf_tax_rounded(b))
+
+  tax <- rbind(
+    data.frame(kind = "computation", heading = "Opgørelse af skattepligtig indkomst", line = 1:3,
+               label = c("Resultat før skat", "Forskel mellem regnskabsmæssige og skattemæssige afskrivninger",
+                         "Skattepligtig indkomst"),
+               role = c("start", "line", "end"), value = c(950000, -74000, 876000), rate = NA),
+    data.frame(kind = "depreciation", heading = "Skattemæssige afskrivninger, driftsmidler", line = 1:3,
+               label = c("Saldo primo", "Afskrivning 30 %", "Saldo ultimo"),
+               role = c("start", "line", "end"), value = c(580000, -174000, 406000), rate = c(NA, 0.30, NA)),
+    data.frame(kind = "depreciation", heading = "Skattemæssige afskrivninger, bygninger", line = 5:7,
+               label = c("Anskaffelsessum", "Afskrivning 5 %", "Nedskreven værdi"),
+               role = c("start", "line", "end"), value = c(2000000, -100000, 1900000), rate = c(NA, 0.05, NA)))
+  tax <- cbind(tax, file = "f.pdf", page = c(6L, 6L, 6L, 7L, 7L, 7L, 8L, 8L, 8L), column = 1L,
+               header = NA, year = NA_integer_, unit = 1, reconciled = TRUE)
+  a <- data.frame(id = 1L, part = "statement", statement = "income",
+                  label = c("Afskrivninger", "Resultat før skat"), role = "line", column = 1L,
+                  year = NA_integer_, value = c(-200000, 950000), unit = 1, file = "f.pdf", page = 3L,
+                  note = NA, explains = NA, line = 4:5)
+  kr <- function(x) format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE)
+  near <- function(x, ux, y, uy) abs(x - y) <= 1.01
+  expect_true(.pdf_tax_checks(tax, a, near, kr)$ok[["tax depreciation agrees"]])
+  a$value[1] <- -150000
+  expect_false(.pdf_tax_checks(tax, a, near, kr)$ok[["tax depreciation agrees"]])
+})

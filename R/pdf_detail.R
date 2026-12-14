@@ -44,11 +44,13 @@
 #' @return A list of two tibbles:
 #' \describe{
 #'   \item{`status`}{one row per company, year and basis: `copies` (the
-#'     number of reports for it that were read; the same report read twice,
-#'     as a draft and the signed copy, is set out once, from the best: the
-#'     verified, then the one whose statement adds up), `differ` (do those
-#'     copies give other figures, as a draft and the final report? Which is
-#'     the last cannot be told from them; a warning names them), `verified` and
+#'     number of reports for it that were read; the same accounts read twice,
+#'     as a draft and the signed copy, or the public report and the internal
+#'     one that sets out the costs, are set out once, from the best: one whose
+#'     statement adds up, then the one with most lines, then the verified),
+#'     `differ` (do those copies give other figures for the lines they both
+#'     print, as a draft and the final report? Which is the last cannot be
+#'     told from them; a warning names them), `verified` and
 #'     `failed` as in [pdf_verify()], `printed` (does the statement add
 #'     up as printed: `"adds up"`, `"does not add up"`, `"not found"`...),
 #'     `notes` (do the notes come to their lines: `"add up"`, `"do not add
@@ -109,18 +111,42 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   if (statement == "income") l <- l[!is.na(l$period_start), , drop = FALSE]
   r <- x$reports
   ch <- x$checks
-  # The same report read twice, as the copy for the board and the signed
-  # one, is one report: the best of them, the others counted.
-  r <- r[order(!r$verified %in% TRUE, !r[[statement]] %in% "adds up", -r$figures), , drop = FALSE]
-  who_r <- paste(ifelse(is.na(r$cvr), paste0("name:", r$name), r$cvr), r$period_end)
-  copies <- as.vector(table(who_r)[who_r])
-  # Copies with other figures, as a draft and the final report: which is the
-  # last cannot be told from the figures, so it is said.
   acc <- x$accounts
   own <- acc$statement %in% sides & acc$part %in% "statement" &
     acc$year %in% as.integer(format(r$period_end[match(acc$id, r$id)], "%Y"))
-  figs <- vapply(r$id, function(i) paste(sort(acc$value[own & acc$id %in% i]), collapse = " "), "")
-  differ <- as.vector(tapply(figs, who_r, function(z) length(unique(z)) > 1)[who_r])
+  # The same accounts read twice, as the copy for the board and the signed
+  # one, or the public report and the internal one with the costs set out,
+  # are one report: the best of them, the others counted. The best is one
+  # whose statement adds up, then the one with most lines, then the verified:
+  # 7 of 8 companies with two reports for a year among 68 internal ones (2026)
+  # had a public report from the gross profit and an internal one from the
+  # revenue, and the notes of the longer one are more often against it.
+  size <- tabulate(match(acc$id[own], r$id), nrow(r))
+  r <- r[order(!r[[statement]] %in% c("adds up", "adds up this year"), -size, !r$verified %in% TRUE,
+               -r$figures), , drop = FALSE]
+  who_r <- paste(ifelse(is.na(r$cvr), paste0("name:", r$name), r$cvr), r$period_end)
+  copies <- as.vector(table(who_r)[who_r])
+  # Copies with other figures for the lines they both print, as a draft and
+  # the final report: which is the last cannot be told from the figures, so
+  # it is said. Lines one of them has and the other not are no difference.
+  mine <- acc[own, c("id", "label", "value", "unit"), drop = FALSE]
+  mine$key <- .pdf_label_key(mine$label)
+  mine <- mine[nzchar(mine$key) & !is.na(mine$value), , drop = FALSE]
+  apart <- function(ids) {
+    s <- lapply(ids, function(i) {
+      z <- mine[mine$id %in% i, , drop = FALSE]
+      z[!duplicated(z$key), , drop = FALSE]
+    })
+    for (p in seq_along(s)[-1]) {
+      both <- intersect(s[[1]]$key, s[[p]]$key)
+      if (!length(both)) return(TRUE)
+      a1 <- s[[1]][match(both, s[[1]]$key), ]
+      a2 <- s[[p]][match(both, s[[p]]$key), ]
+      if (any(abs(a1$value - a2$value) > pmax(1.01, 0.501 * pmax(a1$unit, a2$unit)))) return(TRUE)
+    }
+    FALSE
+  }
+  differ <- as.vector(tapply(r$id, who_r, function(ids) length(ids) > 1 && apart(ids))[who_r])
   keep <- !duplicated(who_r)
   if (any(differ[keep])) {
     d <- r[keep & differ, , drop = FALSE]

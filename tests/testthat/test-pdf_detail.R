@@ -455,3 +455,88 @@ test_that("the printed and the filed are put together", {
   # Without the filing, as before.
   expect_false("source" %in% names(pdf_extract(a, "income")))
 })
+
+test_that("the start of a class is the balance sheet a year before, read as a movement or worked out", {
+  mv <- function(class, layer, item, value) data.frame(
+    id = 1L, cvr = "12345674", period_end = as.Date("2023-12-31"), report = 1L, category = "tangible",
+    class = class, heading = class, layer = layer, item = item, label = paste(layer, item), value = value,
+    unit = 1, reconciled = TRUE, page = 6L, file = "f.pdf")
+  r <- data.frame(id = 1L, name = "Fiskehuset A/S", period_start = as.Date("2023-01-01"))
+  bal <- function(el, before, now) data.frame(cvr = "12345674", period_end = as.Date(c("2022-12-31", "2023-12-31")),
+                                             element = el, value = c(before, now))
+  # The write-ups at the start, read as made in the year.
+  ip <- mv("InvestmentProperty", c("cost", "cost", "cost", "revaluation", "revaluation", "revaluation", "carrying"),
+           c("opening", "additions", "closing", "revaluations", "revaluations", "closing", "closing"),
+           c(1000, 100, 1100, 200, 50, 250, 1350))
+  out <- .pdf_roll_fixed(ip, r, bal("InvestmentProperty", 1200, 1350))
+  expect_equal(out$item[out$layer == "revaluation"], c("opening", "revaluations", "closing"))
+  expect_true(all(out$verified))
+  expect_true(all(out$in_balance[out$item == "opening"]))
+  # Where the year before had none, they were made in the year.
+  out <- .pdf_roll_fixed(ip, r, bal("InvestmentProperty", 1000, 1350))
+  expect_equal(out$item[out$layer == "revaluation"], c("revaluations", "revaluations", "closing"))
+  expect_true(all(out$verified))
+  # And where nothing makes the start the year before, it is not verified.
+  out <- .pdf_roll_fixed(ip, r, bal("InvestmentProperty", 5000, 1350))
+  expect_false(any(out$verified[out$item == "opening"]))
+  # A note that begins with the additions: the cost at the start worked out.
+  lb <- mv("LandAndBuildings", c("cost", "cost", "depreciation", "depreciation", "depreciation", "carrying"),
+           c("additions", "closing", "opening", "charge", "closing", "closing"), c(100, 1100, 300, 50, 350, 750))
+  out <- .pdf_roll_fixed(lb, r, bal("LandAndBuildings", 700, 750))
+  start <- out[out$layer == "cost" & out$item == "opening", ]
+  expect_equal(start$value, 1000)
+  expect_true(is.na(start$label))
+  expect_true(all(out$verified))
+})
+
+test_that("a fixed asset note with no end to cost or depreciation is worked out to the balance sheet", {
+  more_assets <- assets
+  more_assets[[3]] <- c("4. Grunde og bygninger", "2.000.000", "1.900.000")
+  more_assets[[7]] <- c("Aktiver i alt", "2.700.000", "2.500.000")
+  more_debt <- liabilities
+  more_debt[[5]] <- c("G\u00e6ld til pengeinstitutter", "800.000", "1.100.000")
+  more_debt[[7]] <- c("Passiver i alt", "2.700.000", "2.500.000")
+  short <- list(
+    c("Noter"),
+    c("4. Grunde og bygninger", "2023", "2022"),
+    c("Kostpris 1. januar 2023", "2.500.000", "2.500.000"),
+    c("Tilgang", "200.000", "0"),
+    c("Afskrivninger 1. januar 2023", "600.000", "500.000"),
+    c("\u00c5rets afskrivninger", "100.000", "100.000"),
+    c("Regnskabsm\u00e6ssig v\u00e6rdi 31. december 2023", "2.000.000", "1.900.000"))
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes, more_assets, more_debt, short),
+                                          all = TRUE))
+  f <- pdf_extract(a, "fixed_assets")
+  expect_equal(f$item[f$layer == "cost"], c("opening", "additions", "closing"))
+  expect_equal(f$value[f$layer == "cost" & f$item == "closing"], 2700000)
+  expect_true(is.na(f$label[f$layer == "cost" & f$item == "closing"]))
+  expect_equal(f$value[f$layer == "depreciation" & f$item == "closing"], 700000)
+  expect_equal(f$value[f$layer == "carrying"], 2000000)
+  expect_true(all(f$verified))
+})
+
+test_that("the public report and the internal one for a year are one, set out from the longer", {
+  public <- list(
+    c("Resultatopg\u00f8relse"), c("Note", "2023", "2022"),
+    c("Bruttofortjeneste", "2.900.000", "2.600.000"),
+    c("2. Personaleomkostninger", "-1.400.000", "-1.300.000"),
+    c("3. Andre eksterne omkostninger", "-900.000", "-850.000"),
+    c("Resultat f\u00f8r skat", "600.000", "450.000"),
+    c("Skat af \u00e5rets resultat", "-100.000", "-90.000"),
+    c("\u00c5rets resultat", "500.000", "360.000"))
+  # The internal one sets out the external costs, and one sum of it is off.
+  off <- notes
+  off[[length(off)]] <- c("I alt", "360.000", "345.000")
+  dir <- withr::local_tempdir()
+  file.copy(detail_report(front, public, notes[-(2:6)]), file.path(dir, "aarsrapport 2023.pdf"))
+  file.copy(detail_report(front, statement, off), file.path(dir, "internt regnskab 2023.pdf"))
+  a <- suppressWarnings(read_pdf_accounts(dir))
+  expect_equal(nrow(a$reports), 2)
+  expect_false(all(a$reports$verified))
+  expect_no_warning(d <- pdf_detail(a))
+  expect_equal(nrow(d$status), 1)
+  expect_equal(d$status$copies, 2L)
+  expect_false(d$status$differ)
+  expect_equal(basename(d$status$file), "internt regnskab 2023.pdf")
+  expect_true("Nettooms\u00e6tning" %in% d$lines$statement_line)
+})

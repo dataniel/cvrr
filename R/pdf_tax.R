@@ -253,6 +253,23 @@
   inside
 }
 
+# The taxable income is rounded down to a hundred kroner, and some print
+# only the rounded figure: an end in kroner, of a hundred, that the lines
+# above come to less under a hundred, adds up. In 68 internal reports
+# (2026), 7 of 118 computations were under a hundred kroner from their end.
+.pdf_tax_rounded <- function(b) {
+  if (b$e < 2) return(FALSE)
+  run <- seq_len(b$e - 1L)
+  run <- run[!b$r$sum[run]]
+  ok <- vapply(seq_len(ncol(b$V)), function(j) {
+    v <- b$V[b$e, j]
+    if (is.na(v) || v == 0) return(NA)
+    s <- sum(b$V[run, j], na.rm = TRUE)
+    v %% 100 == 0 && sign(s) == sign(v) && abs(s) - abs(v) >= 0 && abs(s) - abs(v) < 100
+  }, NA)
+  any(ok %in% TRUE) && !any(ok %in% FALSE)
+}
+
 # Every tax table on the pages, as printed: the figures are not turned, for
 # their sign is the tax law's. `reconciled` says it adds up: from its first
 # line, through what is added and taken off, to its last.
@@ -265,6 +282,7 @@
     label <- L1$label[i]
     top <- if (is.na(b$title)) NULL else b$title
     u <- .pdf_units(list(L = L1, rows = i, at = b$at, top = top), big[L1$doc])
+    if (!b$ok && b$kind == "computation" && all(u$unit == 1)) b$ok <- .pdf_tax_rounded(b)
     # The years may be written once at the top of the page, over the notes: the
     # nearest line above of nothing but a year for each column.
     if (all(is.na(.pdf_year(u$header)))) {
@@ -441,8 +459,16 @@
       room <- max(deps$unit, comps$unit) * 1.5 + 1
       seen <- function(x) any(abs(abs(comps$value) - x) <= room)
       total <- sum(vapply(per, `[[`, 0, "total"))
+      # Or the computation takes the depreciation in the accounts back and
+      # sets that for tax against it in one line: the difference. 2 of 40
+      # tables of it in 68 internal reports (2026) were so.
+      book <- .pdf_this_year(a[a$part %in% "statement" & a$statement %in% "income" &
+                                 .says("afskriv|nedskriv|depreciation|amorti", tolower(a$label)), , drop = FALSE])
+      book <- abs(book$value[!is.na(book$value) & book$value != 0])
+      gap <- abs(total - unique(c(book, sum(book))))
       ok["tax depreciation agrees"] <- seen(total) ||
-        any(vapply(per, function(p) seen(p$total) || all(vapply(p$each, seen, NA)), NA))
+        any(vapply(per, function(p) seen(p$total) || all(vapply(p$each, seen, NA)), NA)) ||
+        any(vapply(gap[gap > 2 * room], seen, NA))
       if (!ok["tax depreciation agrees"])
         detail["tax depreciation agrees"] <- paste(kr(total), "of depreciation for tax is not in the computation of taxable income")
     }

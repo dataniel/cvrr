@@ -176,9 +176,13 @@
 #' * **notes add up in themselves**: each note by itself, whatever the
 #'   statement says: a total in it, "i alt", at the end of the year, or with no
 #'   name under a rule, is the sum of the lines above it, and what an asset is
-#'   worth is its cost less its depreciation, with its write-ups. As in the
-#'   statements, this year's column is what counts; `detail` names the note and
-#'   the total that is not, or that is not in an earlier column only.
+#'   worth is its cost less its depreciation, with its write-ups. A total over
+#'   parts with sums of their own, as the external costs over those of the
+#'   premises, the cars and the office, is all of them; and a line named as at
+#'   the end of the year that the total below takes in, as the stock taken off
+#'   the goods for sale, is a line. As in the statements, this year's column
+#'   is what counts; `detail` names the note and the total that is not, or that
+#'   is not in an earlier column only.
 #' * **columns agree**: a column worked out from the others is what they give.
 #'   Internal accounts set the budget beside the year and the variance beside
 #'   both, or the months or quarters beside the year: the variance is the one
@@ -226,8 +230,9 @@
 #'   it adds and takes off to the taxable income, and begins at a line of the
 #'   income statement: the result before tax where it says so, or another, as
 #'   the operating result where a business works out its tax result from that.
-#'   See the tax pages above and `tax` below. In 68 internal reports read in
-#'   2026, 24 of 56 computations did not, as read.
+#'   A taxable income in kroner printed only rounded down to a hundred adds
+#'   up. See the tax pages above and `tax` below. In 68 internal reports read
+#'   in 2026, 24 of 56 computations did not, as read.
 #' * **tax at the rate**: the taxable income at the rate the computation names
 #'   is the tax in it, or else a tax in the notes or the statement. Where no
 #'   rate is named, the tax is the Danish 22 per cent of it, or the Greenlandic
@@ -236,7 +241,8 @@
 #'   tax may well make it otherwise. The taxable income is rounded down to a
 #'   hundred kroner first, so it may be that much off.
 #' * **tax depreciation agrees**: the depreciation for tax is a line of a
-#'   computation of taxable income: all of it, each pool, or each table of it.
+#'   computation of taxable income: all of it, each pool, or each table of it,
+#'   or what it is more or less than the depreciation in the accounts.
 #' * **deferred tax as in the balance sheet**: the deferred tax at the rate, in
 #'   the table of what stands at one value in the accounts and another for tax,
 #'   is the provision, or the asset, in the balance sheet.
@@ -717,12 +723,18 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 # end of the year, what an asset is worth, or one with no name under a rule.
 # It is the sum of the lines since the total before, or, for what an asset is
 # worth, its cost less its depreciation, and with its write-ups, at the date.
+# A total over parts that each have a sum of their own, as the external costs
+# over the costs of the premises, of the cars and of the office, is all the
+# lines above it, or those sums. A line named as a total that is not what
+# stands above it, but that the total below it takes in, is a line of that
+# one: the stock at the end of the year, taken off the goods for sale.
 #
 # Only this year's column counts, as in the statements: the latest year over
 # the note, or the first column. Totals that do not add up in an earlier
-# column alone are in attr(, "earlier"). In 68 internal reports (2026), 32 of
-# 61 notes that did not add up did so in this year's column and failed only
-# in another, and the notes alone left 24 reports unverified.
+# column alone are in attr(, "earlier"); where those of this year stand, by
+# note, line and column, in attr(, "where"). Over the 149 public reports,
+# holding a note to this year's column moved three notes and one report; over
+# 68 internal reports (2026) it moved none.
 .pdf_note_totals <- function(n) {
   n <- as.data.frame(n)
   key <- paste(n$file, n$page, n$heading, n$note, n$explains)
@@ -745,52 +757,88 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     prose <- grepl("indg.r med|udg.r|svarende til|\\bp.$", low) | nchar(lab) > 70
     worth <- grepl("regnskabsm|bogf.rt|carrying", low)
     # A movement in the year is no total, though it names the end of it.
-    move <- grepl("^\\W*(\u00e6ndring|\u00e5rets|effekt|regulering|tilgang|afgang|overf\u00f8r)", low)
+    move <- grepl("^\\W*(ændring|årets|effekt|regulering|tilgang|afgang|overfør)", low)
     total <- (grepl("\\bi ?alt\\b|total|ultimo|31\\.? ?(12|dec)|saldo", low) | !nzchar(trimws(lab)) | worth) &
       !prose & !move
     total[1] <- FALSE
     if (!any(total)) return(NULL)
     any_total <<- TRUE
     stamp <- grepl(dates, low) & !worth
+    tot <- which(total)
     # The columns each total does not add up in.
-    off <- lapply(which(total), function(k) {
-      out <- integer()
-      if (role[k] == "sum") return(out)
-      for (c in unique(b$column)) {
-        v <- b$value[b$column == c][match(lines, b$line[b$column == c])]
+    off <- vector("list", length(tot))
+    for (c in unique(b$column)) {
+      v <- b$value[b$column == c][match(lines, b$line[b$column == c])]
+      bad <- integer()
+      alone <- integer()
+      part <- integer()
+      for (k in tot) {
         if (is.na(v[k])) next
+        # A sum the table already found is right; it may still tell which
+        # line above it, named as a total, is a part of it.
+        proven <- role[k] == "sum"
         # A rate in per cent beside the amount is no part of it.
         room <- max(c(2, 2 * b$unit, 1e-4 * abs(v[k])), na.rm = TRUE)
-        prev <- max(c(0, which(total & seq_along(lines) < k)))
-        seg <- seq_len(k - 1)
-        seg <- seg[seg > prev]
-        if (length(seg) && abs(abs(sum(v[seg], na.rm = TRUE)) - abs(v[k])) <= room * length(seg)) next
+        near <- function(j, x = v[j]) length(j) > 0 && abs(abs(sum(x, na.rm = TRUE)) - abs(v[k])) <= room * length(j)
+        above <- seq_len(k - 1)
+        prev <- max(c(0, tot[tot < k]))
+        seg <- above[above > prev]
+        if (near(seg)) next
+        # Over parts with sums of their own: all the lines above, or the sums.
+        plain <- above[!total[above] & role[above] != "sum"]
+        sums <- above[(total[above] | role[above] == "sum") & !worth[above] & !above %in% bad]
+        if (length(plain) > length(seg) && near(plain)) next
+        if (length(sums) > 1 && near(sums)) next
+        # A total above that did not hold, taken in as a line of this one, of
+        # either sign, as the stock at the end is taken off.
+        if (length(bad)) {
+          seg2 <- above[above > max(c(0, setdiff(tot[tot < k], bad)))]
+          inn <- intersect(bad, seg2)
+          if (length(inn)) {
+            x <- v[seg2]
+            j <- match(inn, seg2)
+            x[j] <- -x[j]
+            if (near(seg2) || near(seg2, x)) { part <- c(part, inn); next }
+          }
+        }
         # Right under another total, a total is what the totals above come to:
         # cost less depreciation, where the line has lost its name.
-        if (!length(seg) && prev > 0) worth[k] <- TRUE
-        if (worth[k] && v[k] == 0) next
+        w <- worth[k] || (!length(seg) && prev > 0)
+        if (w && v[k] == 0) next
         live <- seq_along(lines) < k & !is.na(v) & v != 0
         pool <- unique(c(utils::tail(which(stamp & live), 6), utils::tail(which((total | role == "sum") & live), 4)))
         held <- FALSE
-        if (worth[k]) for (m in seq_len(min(3, length(pool)))) {
+        if (w) for (m in seq_len(min(3, length(pool)))) {
           sg <- as.matrix(expand.grid(rep(list(c(1, -1)), m)))
           for (cmb in utils::combn(pool, m, simplify = FALSE))
-            if (isTRUE(any(abs(abs(sg %*% v[cmb]) - abs(v[k])) <= room * m))) { held <- TRUE; break }
+            if (isTRUE(any(abs(abs(sg %*% v[cmb]) - abs(v[k])) <= room * m))) {
+              held <- TRUE
+              part <- c(part, intersect(cmb, alone))
+              break
+            }
           if (held) break
         }
-        if (!held) out <- c(out, c)
+        if (!held && !proven) {
+          bad <- c(bad, k)
+          if (!length(seg) && prev > 0) alone <- c(alone, k)
+        }
       }
-      out
-    })
+      for (k in setdiff(bad, part)) off[[match(k, tot)]] <- c(off[[match(k, tot)]], c)
+    }
     say <- function(wrong) if (any(wrong))
       paste0("note ", b$note[1], " ", b$heading[1], ": ",
-             paste(ifelse(nzchar(lab[which(total)[wrong]]), lab[which(total)[wrong]], "(the total)"), collapse = ", "))
-    list(now = say(vapply(off, function(o) any(o %in% now), NA)),
-         earlier = say(vapply(off, function(o) length(o) > 0 && !any(o %in% now), NA)))
+             paste(ifelse(nzchar(lab[tot[wrong]]), lab[tot[wrong]], "(the total)"), collapse = ", "))
+    hit <- vapply(off, function(o) any(o %in% now), NA)
+    where <- if (any(hit)) data.frame(key = key[i][1], line = lines[tot[hit]],
+                                      column = vapply(off[hit], function(o) o[o %in% now][1], 1L),
+                                      label = lab[tot[hit]], stringsAsFactors = FALSE)
+    list(now = say(hit), earlier = say(vapply(off, function(o) length(o) > 0 && !any(o %in% now), NA)),
+         where = where)
   })
   if (!any_total) return(NULL)
   bad <- unique(as.character(unlist(lapply(found, `[[`, "now"))))
   attr(bad, "earlier") <- unique(as.character(unlist(lapply(found, `[[`, "earlier"))))
+  attr(bad, "where") <- do.call(rbind, lapply(found, `[[`, "where"))
   bad
 }
 

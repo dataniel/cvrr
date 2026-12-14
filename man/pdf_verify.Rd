@@ -239,9 +239,13 @@ assets, is a line of each together.
 \item \strong{notes add up in themselves}: each note by itself, whatever the
 statement says: a total in it, "i alt", at the end of the year, or with no
 name under a rule, is the sum of the lines above it, and what an asset is
-worth is its cost less its depreciation, with its write-ups. As in the
-statements, this year's column is what counts; \code{detail} names the note and
-the total that is not, or that is not in an earlier column only.
+worth is its cost less its depreciation, with its write-ups. A total over
+parts with sums of their own, as the external costs over those of the
+premises, the cars and the office, is all of them; and a line named as at
+the end of the year that the total below takes in, as the stock taken off
+the goods for sale, is a line. As in the statements, this year's column
+is what counts; \code{detail} names the note and the total that is not, or that
+is not in an earlier column only.
 \item \strong{columns agree}: a column worked out from the others is what they give.
 Internal accounts set the budget beside the year and the variance beside
 both, or the months or quarters beside the year: the variance is the one
@@ -295,8 +299,9 @@ af skattepligtig indkomst"), where the report has one, comes through what
 it adds and takes off to the taxable income, and begins at a line of the
 income statement: the result before tax where it says so, or another, as
 the operating result where a business works out its tax result from that.
-See the tax pages above and \code{tax} below. In 68 internal reports read in
-2026, 24 of 56 computations did not, as read.
+A taxable income in kroner printed only rounded down to a hundred adds
+up. See the tax pages above and \code{tax} below. In 68 internal reports read
+in 2026, 24 of 56 computations did not, as read.
 \item \strong{tax at the rate}: the taxable income at the rate the computation names
 is the tax in it, or else a tax in the notes or the statement. Where no
 rate is named, the tax is the Danish 22 per cent of it, or the Greenlandic
@@ -305,7 +310,8 @@ not paid on account. A loss carried forward, joint taxation or a deferred
 tax may well make it otherwise. The taxable income is rounded down to a
 hundred kroner first, so it may be that much off.
 \item \strong{tax depreciation agrees}: the depreciation for tax is a line of a
-computation of taxable income: all of it, each pool, or each table of it.
+computation of taxable income: all of it, each pool, or each table of it,
+or what it is more or less than the depreciation in the accounts.
 \item \strong{deferred tax as in the balance sheet}: the deferred tax at the rate, in
 the table of what stands at one value in the accounts and another for tax,
 is the provision, or the asset, in the balance sheet.

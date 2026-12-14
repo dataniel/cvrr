@@ -28,10 +28,11 @@
 #' With `verified = TRUE`, the default, only what has proved itself is given:
 #' a statement whose details come to its total (and for the balance sheet,
 #' assets equal to liabilities); a class of fixed assets whose every layer
-#' comes from its start to its end and whose carrying amount is the line in
-#' the balance sheet; equity whose every reserve comes from its start to its
-#' end and whose total is that of the balance sheet. A note that does not come
-#' to its line is not taken: the line stands as printed. With
+#' comes from its start to its end, whose carrying amount is the line in the
+#' balance sheet, and whose start is the line a year before; equity whose
+#' every reserve comes from its start to its end and whose total is that of
+#' the balance sheet. A note that does not come to its line is not taken: the
+#' line stands as printed. With
 #' `verified = FALSE` all of it is given, with `verified` on each row.
 #'
 #' @section With the filings:
@@ -127,9 +128,9 @@ pdf_extract <- function(x, what = c("income", "balance", "cash_flow", "fixed_ass
     status <- m$status
     status <- if (what == "fixed_assets")
       status[c("cvr", "name", "period_start", "period_end", "fixed_classes", "fixed_adds_up",
-               "fixed_in_balance", "file")] else
+               "fixed_in_balance", "file", "copies")] else
       status[c("cvr", "name", "period_start", "period_end", "reserves", "equity_adds_up",
-               "equity_in_balance", "file")]
+               "equity_in_balance", "file", "copies")]
     if (verified && nrow(out)) {
       # A class, or the equity of a report, is taken whole or not at all.
       unit <- if (what == "fixed_assets") paste(out$file, out$period_end, out$class, out$heading) else

@@ -12,16 +12,19 @@ pdf_movements(x)
 \value{
 A list of two tibbles:
 \describe{
-\item{\code{status}}{one row per report: \code{fixed_classes} (classes of fixed
-assets read), \code{fixed_adds_up} (do all of them come from their start to
-their end, and is the carrying amount cost less depreciation?),
-\code{fixed_in_balance} (is the carrying amount of each the line in the
-balance sheet, where the balance sheet has a line for it? \code{NA} where
-none could be held against one), \code{reserves}, \code{equity_adds_up} (does
-each reserve and the total come from the start to the end?),
-\code{equity_in_balance} (is the equity at the end that of the balance
-sheet?), \code{verified} (all of these that could be checked hold), and
-\code{file}.}
+\item{\code{status}}{one row per company and year: \code{fixed_classes} (classes
+of fixed assets read), \code{fixed_adds_up} (do all of them come from their
+start to their end, and is the carrying amount cost less
+depreciation?), \code{fixed_in_balance} (is the carrying amount of each the
+line in the balance sheet, at the end of the year and at its start,
+where the balance sheet has a line for it? \code{NA} where none could be
+held against one), \code{reserves}, \code{equity_adds_up} (does each reserve and
+the total come from the start to the end?), \code{equity_in_balance} (is the
+equity at the end that of the balance sheet?), \code{verified} (all of these
+that could be checked hold), \code{file}, and \code{copies} (the reports read for
+that company and year: the same accounts read twice, as the public
+report and the internal one, are set out once, from the verified copy,
+then the one with most classes).}
 \item{\code{lines}}{one row per figure: \code{cvr}, \code{name}, \code{period_start},
 \code{period_end}, \code{what} (\code{"fixed assets"} or \code{"equity"}), \code{category}
 (\code{"intangible"}, \code{"tangible"} or \code{"equity"}), \code{class} (the element of
@@ -30,7 +33,11 @@ printed), \code{layer}, \code{item} (\code{"opening"}, \code{"additions"}, \code
 \code{"transfers"}, \code{"charge"}, \code{"reversals"}, ..., \code{"closing"}; for equity
 \code{"opening"}, \code{"movement"}, \code{"closing"}), \code{label}, \code{value}, \code{adds_up}
 (does its layer come from start to end?), \code{in_balance} (for the end of
-a class or of equity: is it the line in the balance sheet?),
+a class or of equity: is it the line in the balance sheet? For the
+start of a class: is cost less depreciation at the start the line a
+year before? A start read as a movement, or a movement as the start,
+is told by that; and a layer with no start is worked out back from its
+end, with no \code{label} or \code{page}, where that makes it so),
 \code{verified}, \code{page} and \code{file}.}
 }
 }

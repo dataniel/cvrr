@@ -357,6 +357,12 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
   base <- which(layer == "cost")
   last_cost <- max(base[!B$opening[base] | B$closing[base]], base[1])
   carry <- which(layer == "carrying")[1]
+  # With no line for the cost at the end, the cost runs from its start to
+  # where the depreciation or the carrying amount begins.
+  if (last_cost == base[1] && B$opening[base[1]]) {
+    nxt <- which(seq_len(n) > base[1] & layer %in% c("depreciation", "revaluation", "carrying"))[1]
+    if (!is.na(nxt)) last_cost <- nxt - 1L
+  }
   after <- seq_len(n) > last_cost & seq_len(n) < carry
   layer[seq_len(last_cost)] <- "cost"
 
@@ -377,6 +383,12 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
     item[i] <- "move"
     end <- utils::tail(i[!moves | B$closing[i]], 1)
     if (!length(end)) end <- utils::tail(i, 1)
+    # A layer that starts and then only moves has no end of its own in print:
+    # it is worked out, and what is left at the end tells if it was read right.
+    if (length(i) > 1 && end == i[1] && B$opening[i[1]] && !B$closing[i[1]]) {
+      item[i[1]] <- "opening"
+      next
+    }
     item[end] <- "closing"
     if (i[1] != end && !moves[1] && (B$opening[i[1]] || !B$closing[i[1]]))
       item[i[1]] <- "opening"
@@ -418,6 +430,13 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
     # As printed, then by the usual direction, then any that fits.
     down <- it[mv] %in% c("disposals", "reversals")
     usual <- ifelse(down, -abs(z[mv]), z[mv])
+    # With no end in print, the end is the start and what moved, the usual way.
+    if (!any(it == "closing")) {
+      z[mv] <- usual
+      value[i] <- z
+      end[la] <- open + sum(usual)
+      next
+    }
     if (abs(open + sum(z[mv]) - close) > room) {
       if (abs(open + sum(usual) - close) <= room) z[mv] <- usual
       else {

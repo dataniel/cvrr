@@ -95,7 +95,11 @@ flow come as far down as the notes go, each line replaced by the lines of its
 note where they add up to it, so that the details come to the result for the
 year, to the total of each side, or to the cash at the end less that at the
 start. Fixed assets come class by class, and equity reserve by reserve, from
-the start of the year to its end, which is the line in the balance sheet:
+the start of the year to its end, which is the line in the balance sheet; the
+start of a class is the line a year before. A note that leaves out a cost or
+a depreciation at the start or the end has it worked out from the rest, and
+taken where the balance sheet says so. The public report and the internal one
+for the same year are one report, set out from the one with most lines:
 
 ```{r}
 income <- pdf_extract(a, "income")
