@@ -75,7 +75,9 @@ carried forward, and the owner’s tax behind a business that is taxed in
 its owner. They are read apart, into `a$tax` with their `kind`, and held
 against the accounts: the computation against the result before tax, the
 depreciation for tax against the computation, the deferred tax against
-the balance sheet. The owner’s tax is never held against the business.
+the balance sheet. The owner’s tax is never held against the business,
+and none of these checks counts against a report: the statements are
+verified by themselves.
 
 [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
 takes out what is wanted, tidy, one row per figure, and only what has
