@@ -82,6 +82,42 @@ test_that("the details come to the result for the year", {
   expect_equal(unique(l$statement_line[l$label == "Pension"]), "Personaleomkostninger")
 })
 
+test_that("a note that ends in its line but adds up wrong gets a residual", {
+  wrong <- notes
+  # 1.300.000 + 90.000 is not the 1.400.000 under it.
+  wrong[[9]] <- c("Pension", "90.000", "90.000")
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, wrong)))
+  d <- pdf_detail(a)
+  st <- d$status
+  expect_true(st$adds_up)
+  expect_equal(st$expanded, 2L)
+  expect_equal(st$residual, 1L)
+  expect_equal(st$kept, "Andre eksterne omkostninger")
+  det <- d$lines[d$lines$kind == "detail", ]
+  expect_equal(sum(det$value), 500000)
+  staff <- det[det$statement_line == "Personaleomkostninger", ]
+  expect_equal(staff$detail_1, c("Lønninger", "Pension", "Residual"))
+  expect_equal(staff$value, c(-1300000, -90000, -10000))
+  expect_equal(staff$residual, c(FALSE, FALSE, TRUE))
+  expect_true(is.na(staff$element[3]))
+  # The note did not add up, so none of it is verified.
+  expect_false(any(staff$verified))
+  expect_false(any(det$residual[det$statement_line != "Personaleomkostninger"]))
+  # pdf_extract() gives it too, marked.
+  ex <- pdf_extract(a, "income")
+  expect_equal(sum(ex$residual), 1L)
+
+  # A note that is a small part of its line under a total of the line is no
+  # breakdown of it: the line stands as printed.
+  part <- notes
+  part[[8]] <- c("Lønninger", "300.000", "1.210.000")
+  part[[9]] <- c("Pension", "100.000", "90.000")
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, part)))
+  st <- pdf_detail(a)$status
+  expect_equal(st$residual, 0L)
+  expect_equal(st$kept, "Personaleomkostninger; Andre eksterne omkostninger")
+})
+
 test_that("earlier years come only where asked for", {
   a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, notes)))
   d <- pdf_detail(a, comparative = TRUE)
@@ -109,7 +145,7 @@ test_that("a report without an income statement is told of, and nothing is nothi
   expect_true("adds_up" %in% names(d$status))
   expect_named(d$lines, c("cvr", "name", "period_start", "period_end", "basis", "scenario",
                           "statement", "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
-                          "line_element", "value", "verified", "confirmed", "note", "page", "file"))
+                          "line_element", "value", "residual", "verified", "confirmed", "note", "page", "file"))
 })
 
 test_that("what is printed twice is set out once", {

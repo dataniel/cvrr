@@ -21,9 +21,19 @@
 #' it. A note that tells a part of its line, or another thing, or that was
 #' read wrong, is left out and the line stands as printed; `status` names it.
 #' So the details always come to the statement's own lines, and these to its
-#' total, wherever the statement itself adds up. A note of how a line moved
-#' over the year, as the cost and depreciation of fixed assets, is no
-#' breakdown of it: that is in [pdf_movements()].
+#' total, wherever the statement itself adds up.
+#'
+#' A note to a line of the income statement may end in the line's amount and
+#' still not add up to it: the note was added wrong, or a line of it was not
+#' read. There the lines of the note are taken all the same, with a detail
+#' named `"Residual"` for the rest of the line, so that the details come to it.
+#' That is only where the lines of the note make the most of the line, and
+#' never in the balance sheet or the cash flow, whose notes end in the line's
+#' amount by chance more often than they add up wrong. The lines of such a
+#' note are not verified, nor is the residual, and `residual` marks it.
+#'
+#' A note of how a line moved over the year, as the cost and depreciation of
+#' fixed assets, is no breakdown of it: that is in [pdf_movements()].
 #'
 #' @section Why it exists:
 #' [pdf_lines()] gives every fact, statement and notes alike, and the totals
@@ -55,7 +65,9 @@
 #'     up as printed: `"adds up"`, `"does not add up"`, `"not found"`...),
 #'     `notes` (do the notes come to their lines: `"add up"`, `"do not add
 #'     up"` or `"none"`), `details` (the rows in `lines` but the totals),
-#'     `expanded` (statement lines replaced by their notes), `kept` (statement
+#'     `expanded` (statement lines replaced by their notes), `residual` (of
+#'     those, the lines whose note ends in them without adding up, and is made
+#'     up by a residual), `kept` (statement
 #'     lines with a note that does not come to them, and so kept as printed,
 #'     by name), `total` (the result for the year, or the total of assets),
 #'     `adds_up` (do the details come to the total, and for the balance sheet
@@ -71,6 +83,7 @@
 #'     statement it is part of), `detail_1` (the line of its note), `detail_2`
 #'     (of the note to that), and so on as deep as any goes, `NA` below the
 #'     depth of a figure; then `label` (its own line), `element`, `value`,
+#'     `residual` (is it the rest of a line its note does not come to?),
 #'     `verified`, `confirmed`, `note`, `page` and `file`. The details of a
 #'     statement add up to its total where `adds_up` is `TRUE`.}
 #' }
@@ -180,7 +193,7 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
     base <- data.frame(cvr = r$cvr[k], name = r$name[k], period_start = r$period_start[k],
                        period_end = r$period_end[k], basis = NA_character_, copies = copies[k],
                        differ = differ[k], verified = r$verified[k], failed = r$failed[k],
-                       printed = r[[statement]][k], notes = notes, details = 0L, expanded = 0L,
+                       printed = r[[statement]][k], notes = notes, details = 0L, expanded = 0L, residual = 0L,
                        kept = NA_character_, total = NA_real_, adds_up = FALSE, difference = NA_real_,
                        unverified = 0L, file = r$file[k], stringsAsFactors = FALSE)
     before <- length(stat)
@@ -196,12 +209,13 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
         # The last line is the total, whether it was read as a sum or not.
         tot <- s[nrow(s), , drop = FALSE]
         out <- .pdf_detail_one(s[-nrow(s), , drop = FALSE],
-                               d[d$statement == side & d$part == "note", , drop = FALSE])
+                               d[d$statement == side & d$part == "note", , drop = FALSE],
+                               residual = side == "income")
         det <- out$lines
         diff <- sum(det$value) - tot$value
         list(lines = rbind(det, .pdf_detail_row(tot, "total", 0L, tot$label, tot$label)),
              det = det, total = tot, expanded = out$expanded, kept = out$kept,
-             ok = abs(diff) <= .pdf_detail_room(c(det$value, tot$value)), diff = diff)
+             residuals = out$residuals, ok = abs(diff) <= .pdf_detail_room(c(det$value, tot$value)), diff = diff)
       })
       got <- got[!vapply(got, is.null, NA)]
       if (!length(got)) next
@@ -222,6 +236,7 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
       row$basis <- b
       row$details <- nrow(det)
       row$expanded <- sum(vapply(got, `[[`, 1L, "expanded"))
+      row$residual <- sum(vapply(got, `[[`, 1L, "residuals"))
       row$kept <- if (length(kept)) paste(kept, collapse = "; ") else NA_character_
       row$total <- totals[1]
       row$adds_up <- ok
@@ -238,7 +253,8 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
     cvr = character(), name = character(), period_start = as.Date(character()),
     period_end = as.Date(character()), basis = character(), copies = integer(), differ = logical(),
     verified = logical(), failed = character(), printed = character(), notes = character(),
-    details = integer(), expanded = integer(), kept = character(), total = numeric(),
+    details = integer(), expanded = integer(), residual = integer(), kept = character(),
+    total = numeric(),
     adds_up = logical(), difference = numeric(), unverified = integer(), file = character(),
     stringsAsFactors = FALSE)
   lines <- .pdf_detail_columns(lines)
@@ -283,6 +299,7 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   }
   diff <- sum(det$value) - total$value
   list(lines = lines, det = det, total = total, expanded = out$expanded, kept = out$kept,
+       residuals = out$residuals,
        ok = abs(diff) <= .pdf_detail_room(c(det$value, total$value)), diff = diff)
 }
 
@@ -299,6 +316,10 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
         lines[-seq_len(at)], stringsAsFactors = FALSE)
 }
 
+# What a note leaves out of its line, or added wrong, where the note itself
+# says what the line is: the label of the residual detail that makes it up.
+.RESIDUAL <- "Residual"
+
 # Lines of a note that tell of a part of the sum, or are no amount.
 .PDF_ASIDE <- paste0("^\\W*(heraf|hvoraf|deraf|herunder|of which|including|af dette)\\b|\\bantal\\b|number of|",
                      "^\\W*gennemsnitlig|^\\W*average")
@@ -313,25 +334,29 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   if (length(v) && all(v %% 1000 == 0)) 500 * length(v) + 1 else max(1.01, 0.5 * length(v))
 }
 
-.pdf_detail_row <- function(f, kind, depth, top, path, top_element = f$element) {
+.pdf_detail_row <- function(f, kind, depth, top, path, top_element = f$element, residual = FALSE) {
   data.frame(cvr = f$cvr, name = f$name, period_start = f$period_start, period_end = f$period_end,
              basis = f$basis, scenario = f$scenario, statement = f$statement,
              kind = rep(kind, nrow(f)), depth = rep(depth, nrow(f)),
              statement_line = rep(top, length.out = nrow(f)), path = rep(path, length.out = nrow(f)),
              label = f$label, element = f$element,
-             line_element = rep(top_element, length.out = nrow(f)), value = f$value, verified = f$verified,
+             line_element = rep(top_element, length.out = nrow(f)), value = f$value,
+             residual = rep(residual, length.out = nrow(f)), verified = f$verified,
              confirmed = f$confirmed, note = f$note, page = f$page, file = f$file,
              stringsAsFactors = FALSE)
 }
 
-# One statement, its lines replaced by their notes where these add up.
-.pdf_detail_one <- function(s, n) {
+# One statement, its lines replaced by their notes where these add up, and
+# with `residual`, where a note ends in its line without adding up to it.
+.pdf_detail_one <- function(s, n, residual = FALSE) {
   expanded <- 0L
   kept <- character()
+  residuals <- 0L
   # The lines of a note to `label` at `level` that come to `value`, if any.
   note_for <- function(label, level, value) {
     m <- n[n$level == level & n$explains %in% label & n$role %in% "line", , drop = FALSE]
     had <- FALSE
+    short <- NULL
     # A line may have its note twice, from two documents: each by itself.
     for (g in split(seq_len(nrow(m)), paste(m$note, m$heading, m$file))) {
       z <- m[g, , drop = FALSE]
@@ -348,7 +373,11 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
       room <- vapply(seq_along(part), function(i) .pdf_detail_room(c(z$value[part[seq_len(i)]], value)), 1)
       hit <- which(abs(run - value) <= room)
       if (length(hit)) return(list(rows = z[part[seq_len(hit[1])], , drop = FALSE], had = TRUE))
+      if (residual && is.null(short)) short <- .pdf_note_short(z, part, value)
     }
+    # No note comes to the line, but one ends in it: a summing error in
+    # the note, or a line of it not read.
+    if (!is.null(short)) return(list(rows = short, had = TRUE))
     list(rows = NULL, had = had)
   }
   down <- function(f, depth, top, path, te = f$element) {
@@ -358,8 +387,12 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
       return(.pdf_detail_row(f, "detail", depth, top, path, te))
     }
     if (depth == 0L) expanded <<- expanded + 1L
+    rest <- if ("residual" %in% names(z$rows)) z$rows$residual else logical(nrow(z$rows))
+    if (any(rest)) residuals <<- residuals + 1L
     do.call(rbind, lapply(seq_len(nrow(z$rows)), function(i) {
       g <- z$rows[i, , drop = FALSE]
+      if (rest[i]) return(.pdf_detail_row(g, "detail", depth + 1L, top,
+                                          paste(path, g$label, sep = "\r"), te, residual = TRUE))
       down(g, depth + 1L, top, paste(path, g$label, sep = "\r"), te)
     }))
   }
@@ -367,5 +400,48 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   lines <- do.call(rbind, lapply(seq_len(nrow(leaf)), function(i)
     down(leaf[i, , drop = FALSE], 0L, leaf$label[i], leaf$label[i])))
   if (is.null(lines)) lines <- .pdf_detail_row(s[0, , drop = FALSE], character(), integer(), character(), character())
-  list(lines = lines, expanded = expanded, kept = unique(kept))
+  list(lines = lines, expanded = expanded, kept = unique(kept), residuals = residuals)
+}
+
+# A note to a line of the income statement whose total is the line, with
+# the lines above it not coming to it: the note added wrong, or one of its
+# lines was not read. Those lines are the details, and a residual is the
+# rest of the line, so that the details still come to it. Two lines at the
+# least, as it takes two to add wrong. The total is the line's amount with
+# or without the minus: a note that does not add up has not been given the
+# sign of its line (see .pdf_turn_note), and is given it here.
+#
+# Only the income statement, and only a residual of less than half the
+# line: the lines of the note must make the most of it. Over 342 public
+# reports (2020-2024) this rule took one note in the income statement, the
+# staff costs, at 1 % of the line; the filing shows a digit lost in reading
+# (27,000 for 257,000), so the residual is that, and the lines are
+# `verified = FALSE`. Let loose on the balance sheet and the cash flow it
+# took 20 notes, none a breakdown of its line: work in progress (the sales
+# value less what was invoiced), deferred tax as it moved, the share
+# capital as it was paid in. A line of such a note had the line's amount by
+# chance, and the residual was from 18 % to 38 times the line.
+# The lines of the note, with `residual`, or NULL.
+.pdf_note_short <- function(z, part, value) {
+  if (is.na(value) || value == 0 || length(part) < 3) return(NULL)
+  v <- z$value[part]
+  at <- which(seq_along(part) >= 3 & !is.na(v) &
+                abs(abs(v) - abs(value)) <= .pdf_detail_room(c(v, value)))
+  if (!length(at)) return(NULL)
+  at <- at[1]
+  rows <- z[part[seq_len(at - 1L)], , drop = FALSE]
+  if (anyNA(rows$value)) return(NULL)
+  if (sign(v[at]) != sign(value)) rows$value <- -rows$value
+  if (abs(value - sum(rows$value)) >= abs(value) / 2) return(NULL)
+  rest <- z[part[at], , drop = FALSE]
+  rest$label <- .RESIDUAL
+  rest$element <- NA_character_
+  rest$value <- value - sum(rows$value)
+  # Worked out, not printed; and the lines that do not add up cannot all be right.
+  rest$verified <- FALSE
+  rows$verified <- FALSE
+  rest$confirmed <- FALSE
+  rows$residual <- FALSE
+  rest$residual <- TRUE
+  rbind(rows, rest)
 }

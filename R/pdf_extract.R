@@ -32,7 +32,9 @@
 #' balance sheet, and whose start is the line a year before; equity whose
 #' every reserve comes from its start to its end and whose total is that of
 #' the balance sheet. A note that does not come to its line is not taken: the
-#' line stands as printed. With
+#' line stands as printed. A note to a line of the income statement that ends
+#' in the line without adding up to it is taken, with a residual for the rest
+#' (see [pdf_detail()]); its lines are `verified = FALSE`. With
 #' `verified = FALSE` all of it is given, with `verified` on each row.
 #'
 #' @section With the filings:
@@ -71,6 +73,8 @@
 #' `statement_line` (the line of the statement), `detail_1` (the line of its
 #' note), `detail_2` (of the note to that), and so on as deep as any goes,
 #' `label`, `element` (the XBRL element, where the name tells), `value`,
+#' `residual` (the rest of a line its note in the income statement does not
+#' come to, labelled `"Residual"`),
 #' `verified`, `confirmed` (the same amount stands in two places), `note`,
 #' `page` and `file`. The details add up to the total; costs are negative.
 #'

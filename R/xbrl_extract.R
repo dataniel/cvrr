@@ -202,6 +202,14 @@ xbrl_extract <- function(x, what = c("income", "balance", "cash_flow", "fixed_as
 # come to stands for them. Each line under is set out the same way where what
 # is under it comes to it. Returns the details and how many lines were taken
 # as they stand, or NULL where nothing under the line comes to it.
+#
+# A line whose lines do not come to it is taken as it stands, with no
+# residual for the rest as pdf_detail() gives a printed note. Over 1,755
+# filings (2022-2023) a residual would have been wrong every time it was
+# tried: the debt tagged both as long- and short-term and line by line, so
+# that the lines are it twice; the paid-in capital beside the capital; a cash
+# flow with the other sign; and in the staff costs, two lines of the same
+# amount taken once (see below). None was a note that added wrong.
 .xbrl_walk <- function(kids, target, f, sgn, path, cascade = TRUE, te = NULL) {
   if (!nrow(kids)) return(NULL)
   rows <- list()
@@ -252,7 +260,7 @@ xbrl_extract <- function(x, what = c("income", "balance", "cash_flow", "fixed_as
              basis = f$basis, scenario = "actual", statement = side, kind = f$kind,
              depth = f$depth, statement_line = sub("\r.*", "", f$path), path = f$path,
              label = f$label, element = f$elementid, line_element = f$top_element,
-             value = f$value, verified = ok,
+             value = f$value, residual = rep(FALSE, nrow(f)), verified = ok,
              confirmed = NA, note = NA_character_, page = NA_integer_, file = f$file,
              stringsAsFactors = FALSE)
 }
@@ -263,6 +271,7 @@ xbrl_extract <- function(x, what = c("income", "balance", "cash_flow", "fixed_as
              statement = character(), kind = character(), depth = integer(),
              statement_line = character(), path = character(), label = character(),
              element = character(), line_element = character(), value = numeric(),
+             residual = logical(),
              verified = logical(), confirmed = logical(),
              note = character(), page = integer(), file = character(), stringsAsFactors = FALSE)
 }

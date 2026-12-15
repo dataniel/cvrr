@@ -38,7 +38,9 @@ told from them; a warning names them), \code{verified} and
 \code{failed} as in \code{\link[=pdf_verify]{pdf_verify()}}, \code{printed} (does the statement add
 up as printed: \code{"adds up"}, \code{"does not add up"}, \code{"not found"}...),
 \code{notes} (do the notes come to their lines: \code{"add up"}, \code{"do not add up"} or \code{"none"}), \code{details} (the rows in \code{lines} but the totals),
-\code{expanded} (statement lines replaced by their notes), \code{kept} (statement
+\code{expanded} (statement lines replaced by their notes), \code{residual} (of
+those, the lines whose note ends in them without adding up, and is made
+up by a residual), \code{kept} (statement
 lines with a note that does not come to them, and so kept as printed,
 by name), \code{total} (the result for the year, or the total of assets),
 \code{adds_up} (do the details come to the total, and for the balance sheet
@@ -54,6 +56,7 @@ its note, 2 of a note to that), \code{statement_line} (the line of the
 statement it is part of), \code{detail_1} (the line of its note), \code{detail_2}
 (of the note to that), and so on as deep as any goes, \code{NA} below the
 depth of a figure; then \code{label} (its own line), \code{element}, \code{value},
+\code{residual} (is it the rest of a line its note does not come to?),
 \code{verified}, \code{confirmed}, \code{note}, \code{page} and \code{file}. The details of a
 statement add up to its total where \code{adds_up} is \code{TRUE}.}
 }
@@ -69,9 +72,19 @@ A line is replaced by its note only where the lines of the note add up to
 it. A note that tells a part of its line, or another thing, or that was
 read wrong, is left out and the line stands as printed; \code{status} names it.
 So the details always come to the statement's own lines, and these to its
-total, wherever the statement itself adds up. A note of how a line moved
-over the year, as the cost and depreciation of fixed assets, is no
-breakdown of it: that is in \code{\link[=pdf_movements]{pdf_movements()}}.
+total, wherever the statement itself adds up.
+
+A note to a line of the income statement may end in the line's amount and
+still not add up to it: the note was added wrong, or a line of it was not
+read. There the lines of the note are taken all the same, with a detail
+named \code{"Residual"} for the rest of the line, so that the details come to it.
+That is only where the lines of the note make the most of the line, and
+never in the balance sheet or the cash flow, whose notes end in the line's
+amount by chance more often than they add up wrong. The lines of such a
+note are not verified, nor is the residual, and \code{residual} marks it.
+
+A note of how a line moved over the year, as the cost and depreciation of
+fixed assets, is no breakdown of it: that is in \code{\link[=pdf_movements]{pdf_movements()}}.
 }
 \section{Why it exists}{
 

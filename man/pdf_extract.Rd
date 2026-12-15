@@ -42,6 +42,8 @@ For the statements: \code{cvr}, \code{name}, \code{period_start}, \code{period_e
 \code{statement_line} (the line of the statement), \code{detail_1} (the line of its
 note), \code{detail_2} (of the note to that), and so on as deep as any goes,
 \code{label}, \code{element} (the XBRL element, where the name tells), \code{value},
+\code{residual} (the rest of a line its note in the income statement does not
+come to, labelled \code{"Residual"}),
 \code{verified}, \code{confirmed} (the same amount stands in two places), \code{note},
 \code{page} and \code{file}. The details add up to the total; costs are negative.
 
@@ -81,7 +83,9 @@ comes from its start to its end, whose carrying amount is the line in the
 balance sheet, and whose start is the line a year before; equity whose
 every reserve comes from its start to its end and whose total is that of
 the balance sheet. A note that does not come to its line is not taken: the
-line stands as printed. With
+line stands as printed. A note to a line of the income statement that ends
+in the line without adding up to it is taken, with a residual for the rest
+(see \code{\link[=pdf_detail]{pdf_detail()}}); its lines are \code{verified = FALSE}. With
 \code{verified = FALSE} all of it is given, with \code{verified} on each row.
 }
 
