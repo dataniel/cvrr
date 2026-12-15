@@ -10,9 +10,20 @@ A line is replaced by its note only where the lines of the note add up
 to it. A note that tells a part of its line, or another thing, or that
 was read wrong, is left out and the line stands as printed; `status`
 names it. So the details always come to the statement's own lines, and
-these to its total, wherever the statement itself adds up. A note of how
-a line moved over the year, as the cost and depreciation of fixed
-assets, is no breakdown of it: that is in
+these to its total, wherever the statement itself adds up.
+
+A note to a line of the income statement may end in the line's amount
+and still not add up to it: the note was added wrong, or a line of it
+was not read. There the lines of the note are taken all the same, with a
+detail named `"Residual"` for the rest of the line, so that the details
+come to it. That is only where the lines of the note make the most of
+the line, and never in the balance sheet or the cash flow, whose notes
+end in the line's amount by chance more often than they add up wrong.
+The lines of such a note are not verified, nor is the residual, and
+`residual` marks it.
+
+A note of how a line moved over the year, as the cost and depreciation
+of fixed assets, is no breakdown of it: that is in
 [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md).
 
 ## Usage
@@ -69,13 +80,15 @@ A list of two tibbles:
   `"does not add up"`, `"not found"`...), `notes` (do the notes come to
   their lines: `"add up"`, `"do not add up"` or `"none"`), `details`
   (the rows in `lines` but the totals), `expanded` (statement lines
-  replaced by their notes), `kept` (statement lines with a note that
-  does not come to them, and so kept as printed, by name), `total` (the
-  result for the year, or the total of assets), `adds_up` (do the
-  details come to the total, and for the balance sheet are assets and
-  liabilities equal? `FALSE` where the statement was not read),
-  `difference` (the largest by which they do not), `unverified` (details
-  that are not verified), and `file` (the report set out).
+  replaced by their notes), `residual` (of those, the lines whose note
+  ends in them without adding up, and is made up by a residual), `kept`
+  (statement lines with a note that does not come to them, and so kept
+  as printed, by name), `total` (the result for the year, or the total
+  of assets), `adds_up` (do the details come to the total, and for the
+  balance sheet are assets and liabilities equal? `FALSE` where the
+  statement was not read), `difference` (the largest by which they do
+  not), `unverified` (details that are not verified), and `file` (the
+  report set out).
 
 - `lines`:
 
@@ -86,7 +99,8 @@ A list of two tibbles:
   of a note to that), `statement_line` (the line of the statement it is
   part of), `detail_1` (the line of its note), `detail_2` (of the note
   to that), and so on as deep as any goes, `NA` below the depth of a
-  figure; then `label` (its own line), `element`, `value`, `verified`,
+  figure; then `label` (its own line), `element`, `value`, `residual`
+  (is it the rest of a line its note does not come to?), `verified`,
   `confirmed`, `note`, `page` and `file`. The details of a statement add
   up to its total where `adds_up` is `TRUE`.
 

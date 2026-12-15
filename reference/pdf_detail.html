@@ -8,9 +8,17 @@ A line is replaced by its note only where the lines of the note add up to
 it. A note that tells a part of its line, or another thing, or that was
 read wrong, is left out and the line stands as printed; status names it.
 So the details always come to the statement's own lines, and these to its
-total, wherever the statement itself adds up. A note of how a line moved
-over the year, as the cost and depreciation of fixed assets, is no
-breakdown of it: that is in pdf_movements()."><meta property="og:description" content="The income statement or the balance sheet of each report with every line
+total, wherever the statement itself adds up.
+A note to a line of the income statement may end in the line's amount and
+still not add up to it: the note was added wrong, or a line of it was not
+read. There the lines of the note are taken all the same, with a detail
+named &quot;Residual&quot; for the rest of the line, so that the details come to it.
+That is only where the lines of the note make the most of the line, and
+never in the balance sheet or the cash flow, whose notes end in the line's
+amount by chance more often than they add up wrong. The lines of such a
+note are not verified, nor is the residual, and residual marks it.
+A note of how a line moved over the year, as the cost and depreciation of
+fixed assets, is no breakdown of it: that is in pdf_movements()."><meta property="og:description" content="The income statement or the balance sheet of each report with every line
 replaced by the lines of its note, and those by the lines of theirs, as far
 down as they go, so that the details add up to the result for the year, or
 to the total of assets and of liabilities; and beside it, for each report,
@@ -19,9 +27,17 @@ A line is replaced by its note only where the lines of the note add up to
 it. A note that tells a part of its line, or another thing, or that was
 read wrong, is left out and the line stands as printed; status names it.
 So the details always come to the statement's own lines, and these to its
-total, wherever the statement itself adds up. A note of how a line moved
-over the year, as the cost and depreciation of fixed assets, is no
-breakdown of it: that is in pdf_movements()."></head><body>
+total, wherever the statement itself adds up.
+A note to a line of the income statement may end in the line's amount and
+still not add up to it: the note was added wrong, or a line of it was not
+read. There the lines of the note are taken all the same, with a detail
+named &quot;Residual&quot; for the rest of the line, so that the details come to it.
+That is only where the lines of the note make the most of the line, and
+never in the balance sheet or the cash flow, whose notes end in the line's
+amount by chance more often than they add up wrong. The lines of such a
+note are not verified, nor is the residual, and residual marks it.
+A note of how a line moved over the year, as the cost and depreciation of
+fixed assets, is no breakdown of it: that is in pdf_movements()."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -63,9 +79,17 @@ what passed and what failed.</p>
 it. A note that tells a part of its line, or another thing, or that was
 read wrong, is left out and the line stands as printed; <code>status</code> names it.
 So the details always come to the statement's own lines, and these to its
-total, wherever the statement itself adds up. A note of how a line moved
-over the year, as the cost and depreciation of fixed assets, is no
-breakdown of it: that is in <code><a href="pdf_movements.html">pdf_movements()</a></code>.</p>
+total, wherever the statement itself adds up.</p>
+<p>A note to a line of the income statement may end in the line's amount and
+still not add up to it: the note was added wrong, or a line of it was not
+read. There the lines of the note are taken all the same, with a detail
+named <code>"Residual"</code> for the rest of the line, so that the details come to it.
+That is only where the lines of the note make the most of the line, and
+never in the balance sheet or the cash flow, whose notes end in the line's
+amount by chance more often than they add up wrong. The lines of such a
+note are not verified, nor is the residual, and <code>residual</code> marks it.</p>
+<p>A note of how a line moved over the year, as the cost and depreciation of
+fixed assets, is no breakdown of it: that is in <code><a href="pdf_movements.html">pdf_movements()</a></code>.</p>
     </div>
 
     <div class="section level2">
@@ -116,7 +140,9 @@ told from them; a warning names them), <code>verified</code> and
 <code>failed</code> as in <code><a href="pdf_verify.html">pdf_verify()</a></code>, <code>printed</code> (does the statement add
 up as printed: <code>"adds up"</code>, <code>"does not add up"</code>, <code>"not found"</code>...),
 <code>notes</code> (do the notes come to their lines: <code>"add up"</code>, <code>"do not add up"</code> or <code>"none"</code>), <code>details</code> (the rows in <code>lines</code> but the totals),
-<code>expanded</code> (statement lines replaced by their notes), <code>kept</code> (statement
+<code>expanded</code> (statement lines replaced by their notes), <code>residual</code> (of
+those, the lines whose note ends in them without adding up, and is made
+up by a residual), <code>kept</code> (statement
 lines with a note that does not come to them, and so kept as printed,
 by name), <code>total</code> (the result for the year, or the total of assets),
 <code>adds_up</code> (do the details come to the total, and for the balance sheet
@@ -134,6 +160,7 @@ its note, 2 of a note to that), <code>statement_line</code> (the line of the
 statement it is part of), <code>detail_1</code> (the line of its note), <code>detail_2</code>
 (of the note to that), and so on as deep as any goes, <code>NA</code> below the
 depth of a figure; then <code>label</code> (its own line), <code>element</code>, <code>value</code>,
+<code>residual</code> (is it the rest of a line its note does not come to?),
 <code>verified</code>, <code>confirmed</code>, <code>note</code>, <code>page</code> and <code>file</code>. The details of a
 statement add up to its total where <code>adds_up</code> is <code>TRUE</code>.</p></dd>
 
