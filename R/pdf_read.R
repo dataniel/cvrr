@@ -29,10 +29,17 @@
   }
   got <- .run_portions(rep(1L, length(files)),
                        function(i) if (is.null(text)) files[i] else list(file = files[i], pages = text$pages[[i]]),
-                       .pdf_read_file,
+                       .pdf_read_file_or_error,
                        parts = parts, ocr = ocr, focus = focus, cache = cache,
                        label = "Reading PDFs", cores = cores, name = function(i) basename(files[i]))
   state <- vapply(got, `[[`, "", "state")
+  if (any(state == "error")) {
+    why <- vapply(got[state == "error"], `[[`, "", "why")
+    cli::cli_warn(c(
+      "{sum(state == 'error')} file{?s} could not be read for an error in cvrr, and {?is/are} left out: {.file {basename(files[state == 'error'])}}.",
+      "x" = .cli_literal(why[1]),
+      "i" = "The rest is read. Send the error to the maintainer; the file need not go with it."))
+  }
   if (any(state == "bad"))
     cli::cli_warn("{sum(state == 'bad')} file{?s} could not be read as PDF: {.file {basename(files[state == 'bad'])}}.")
   if (any(state == "scan"))
@@ -60,9 +67,16 @@
           if (!is.null(text)) attr(b, "pages") <- text$pages[unique(b$file)]
           b
         },
-        .pdf_read_bundle, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus, cache = cache,
+        .pdf_read_bundle_or_error, kinds = .pdf_kinds(parts), ocr = ocr, focus = focus, cache = cache,
         label = "Putting documents together", cores = cores,
         name = function(i) basename(out$reports$file[out$reports$id == more[i]][1]))
+      # Accounts that could not be put together keep what each document gave.
+      fine <- !vapply(again, inherits, NA, "cvrr_pdf_failed")
+      if (any(!fine)) cli::cli_warn(c(
+        "{sum(!fine)} set{?s} of accounts in several documents could not be put together, for an error in cvrr.",
+        "x" = .cli_literal(attr(again[!fine][[1]], "why"))))
+      more <- more[fine]
+      again <- again[fine]
       main <- out$reports[out$reports$id %in% more & out$reports$holds %in% "statement", ]
       gone <- paste(out$income$file, out$income$report) %in% paste(main$file, main$report)
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
@@ -151,6 +165,16 @@
 
 # All that is asked of one file. Runs in another process, so it takes only
 # what it is handed, and hands back no more than is needed.
+# The same, but an error in reading one file leaves that file out and not the
+# run: in a run of 1,322 internal reports (2026) one file stopped it all.
+.pdf_read_file_or_error <- function(f, ...) {
+  tryCatch(.pdf_read_file(f, ...), error = function(e) list(state = "error", why = conditionMessage(e)))
+}
+.pdf_read_bundle_or_error <- function(r, ...) {
+  tryCatch(.pdf_read_bundle(r, ...), error = function(e)
+    structure(list(), why = conditionMessage(e), class = "cvrr_pdf_failed"))
+}
+
 .pdf_read_file <- function(f, parts, ocr = FALSE, focus = FALSE, cache = NULL) {
   if (!is.null(cache)) {
     old <- options(cvrr.ocr_cache = cache)

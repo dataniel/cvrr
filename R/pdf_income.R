@@ -789,8 +789,14 @@ read_pdf_income <- function(path, cores = 1) {
 # The words that end on the edge of a column or stand in the middle of it, from
 # the nearest line and up for as long as there are any.
 .pdf_column_names <- function(w, at) {
-  wide <- if (length(at) > 1) min(diff(at)) else 80
   out <- rep("", length(at))
+  # A word with no place, or a column with no edge, says nothing of where a
+  # heading stands. In a run of 1,322 internal reports (2026) one such stopped
+  # the whole run.
+  w <- w[!is.na(w$x) & !is.na(w$right), , drop = FALSE]
+  edge <- at[!is.na(at)]
+  if (!length(edge) || !nrow(w)) return(rep(NA_character_, length(at)))
+  wide <- if (length(edge) > 1) min(diff(sort(edge))) else 80
   got <- FALSE
   for (l in rev(split(w, w$line))) {
     # The thousand of "DKK 1.000" is a word of the heading.

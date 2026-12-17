@@ -1472,3 +1472,24 @@ test_that("a taxable income rounded down to a hundred kroner adds up, and the ta
   a$value[1] <- -150000
   expect_false(.pdf_tax_checks(tax, a, near, kr)$ok[["tax depreciation agrees"]])
 })
+
+test_that("a heading over columns is read past a word or a column with no place", {
+  w <- data.frame(line = c(1L, 1L), x = c(400, NA), right = c(430, 530), text = c("2023", "2022"),
+                  figure = FALSE)
+  expect_equal(.pdf_column_names(w, c(430, 530)), c("2023", NA))
+  expect_equal(.pdf_column_names(w[1, ], c(430, NA)), c("2023", NA))
+  expect_equal(.pdf_column_names(w[2, ], c(430, 530)), c(NA_character_, NA_character_))
+})
+
+test_that("a file that cannot be read for an error leaves itself out, and not the rest", {
+  dir <- withr::local_tempdir()
+  report(front, statement, specs, more, f = file.path(dir, "a.pdf"))
+  report(front, statement, f = file.path(dir, "b.pdf"))
+  t <- pdf_text(dir)
+  # Pages that are no pages: reading them is an error.
+  t$pages[[2]] <- list("no page")
+  expect_warning(a <- pdf_verify(t), "could not be read for an error")
+  expect_equal(nrow(a$reports), 1)
+  expect_equal(basename(a$reports$file), "a.pdf")
+  expect_true(a$reports$verified)
+})

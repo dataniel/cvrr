@@ -106,8 +106,11 @@
         if (mirai::is_error_value(r)) {
           why <- .cli_literal(if (mirai::is_mirai_error(r)) as.character(r) else
             paste("the process stopped, code", unclass(r)))
+          # Named, so that the one file can be read again by itself.
+          where <- if (!is.null(name)) .cli_literal(name(as.integer(k)))
           cli::cli_abort(c("A portion of the filings could not be processed.",
                            "x" = why,
+                           "i" = if (!is.null(where)) paste("In", where),
                            "i" = "{.code cores = 1} runs the same work in this session."))
         }
         out[as.integer(k)] <- list(r)
