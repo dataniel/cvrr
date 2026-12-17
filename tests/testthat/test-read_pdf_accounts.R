@@ -1227,7 +1227,7 @@ test_that("the tax pages are read as tables of their own, each of its kind, and 
   expect_equal(d$role[d$column == 3], c("start", "line", "end", "tax"))
   expect_equal(d$value[d$column == 1], c(800000, 300000))
   ok <- stats::setNames(a$checks$ok, a$checks$check)
-  for (k in c("taxable income adds up", "tax at the rate", "tax depreciation agrees",
+  for (k in c("taxable income adds up", "tax at the rate", "tax depreciation agrees", "depreciation in the computation agrees",
               "deferred tax as in the balance sheet", "change in deferred tax agrees"))
     expect_true(ok[[k]], label = k)
 })

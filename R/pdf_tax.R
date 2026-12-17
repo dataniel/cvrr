@@ -341,12 +341,14 @@
 }
 
 .PDF_TAX_CHECKS <- c("taxable income adds up", "tax at the rate", "tax depreciation agrees",
+                     "depreciation in the computation agrees",
                      "deferred tax as in the balance sheet", "change in deferred tax agrees")
 
 # The checks of a report's tax tables, each against the accounts `a`, in this
 # year's column: does the computation of taxable income add up from a line of
 # the income statement; is the tax the rate of the taxable income; is the
-# depreciation for tax the one in the computation; is the deferred tax at the
+# depreciation for tax the one in the computation, and that in the accounts
+# there the one in the statement; is the deferred tax at the
 # rate the one in the balance sheet; and is the deferred tax of the year the
 # change in the balance sheet? The owner's tax is in none of them: it is not
 # the company's.
@@ -471,6 +473,37 @@
         any(vapply(gap[gap > 2 * room], seen, NA))
       if (!ok["tax depreciation agrees"])
         detail["tax depreciation agrees"] <- paste(kr(total), "of depreciation for tax is not in the computation of taxable income")
+    }
+  }
+
+  # The depreciation in the accounts, which a computation adds back before it
+  # takes off that for tax, is the depreciation of the income statement, its
+  # notes or the cash flow: one line of it, or the lines of it together. A
+  # computation that adds up may still be of other figures than the accounts
+  # it stands behind, as a draft's.
+  if (nrow(comps)) {
+    low <- tolower(comps$label)
+    dep <- comps$role == "line" & .says("afskriv|nedskriv|amorti|depreciation|impairment", low) &
+      !.says("skattem|saldo|for tax|tax depreciation|allowance", low)
+    said <- dep & .says("regnskabsm|accounting|in the accounts|book", low)
+    # Where it does not say so, the one added back is that in the accounts:
+    # the one for tax is taken off.
+    book <- comps[if (any(said)) said else dep & comps$value > 0, , drop = FALSE]
+    acc <- .pdf_this_year(a[a$statement %in% c("income", "cash flow") &
+                              .says("afskriv|nedskriv|depreciation|amorti", tolower(a$label)) &
+                              !is.na(a$value) & a$value != 0, , drop = FALSE])
+    if (nrow(book) && nrow(acc)) {
+      in_is <- acc$part %in% "statement" & acc$statement %in% "income"
+      cand <- c(abs(acc$value), if (sum(in_is) > 1) sum(abs(acc$value[in_is])))
+      u <- c(acc$unit, if (sum(in_is) > 1) max(acc$unit[in_is]))
+      have <- c(abs(book$value), if (nrow(book) > 1) sum(abs(book$value)))
+      hu <- c(book$unit, if (nrow(book) > 1) max(book$unit))
+      ok["depreciation in the computation agrees"] <- any(vapply(seq_along(have), function(k)
+        any(near(have[k], hu[k], cand, u)), NA))
+      if (!ok["depreciation in the computation agrees"])
+        detail["depreciation in the computation agrees"] <- paste(
+          kr(sum(abs(book$value))), "of depreciation in the accounts in the computation,",
+          kr(abs(acc$value[in_is | !any(in_is)][1])), "in the", if (any(in_is)) "income statement" else "accounts")
     }
   }
 

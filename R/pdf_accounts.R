@@ -208,7 +208,7 @@
 #'   **period as filed**: the same as in the XBRL filing for that company and
 #'   year.
 #'
-#' Nine more tell what to look into, and do not count against a report:
+#' Ten more tell what to look into, and do not count against a report:
 #' * **result carried over**: the result for the year is in the cash flow or
 #'   the statement of changes in equity. Where it is split between reserves
 #'   there, it is not found as one amount.
@@ -243,6 +243,11 @@
 #' * **tax depreciation agrees**: the depreciation for tax is a line of a
 #'   computation of taxable income: all of it, each pool, or each table of it,
 #'   or what it is more or less than the depreciation in the accounts.
+#' * **depreciation in the computation agrees**: the depreciation in the
+#'   accounts that a computation of taxable income adds back is that of the
+#'   income statement, its notes or the cash flow: one line of it, or the
+#'   lines together. A computation may add up and still be of other figures,
+#'   as a draft's.
 #' * **deferred tax as in the balance sheet**: the deferred tax at the rate, in
 #'   the table of what stands at one value in the accounts and another for tax,
 #'   is the provision, or the asset, in the balance sheet.
@@ -423,9 +428,11 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
                  "result as filed", "gross profit as filed", "assets as filed", "period as filed",
                  "gross profit is specified", "depreciation agrees", "last year as reported then",
                  "taxable income adds up", "tax at the rate", "tax depreciation agrees",
+                 "depreciation in the computation agrees",
                  "deferred tax as in the balance sheet", "change in deferred tax agrees")
 .PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees", "taxable income adds up",
                  "last year as reported then", "tax at the rate", "tax depreciation agrees",
+                 "depreciation in the computation agrees",
                  "deferred tax as in the balance sheet", "change in deferred tax agrees")
 
 # This year's column of a statement: the latest year over it, or the first.

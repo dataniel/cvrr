@@ -276,7 +276,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Nine more tell what to look into, and do not count against a report:
+Ten more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -312,6 +312,11 @@ hundred kroner first, so it may be that much off.
 \item \strong{tax depreciation agrees}: the depreciation for tax is a line of a
 computation of taxable income: all of it, each pool, or each table of it,
 or what it is more or less than the depreciation in the accounts.
+\item \strong{depreciation in the computation agrees}: the depreciation in the
+accounts that a computation of taxable income adds back is that of the
+income statement, its notes or the cash flow: one line of it, or the
+lines together. A computation may add up and still be of other figures,
+as a draft's.
 \item \strong{deferred tax as in the balance sheet}: the deferred tax at the rate, in
 the table of what stands at one value in the accounts and another for tax,
 is the provision, or the asset, in the balance sheet.
