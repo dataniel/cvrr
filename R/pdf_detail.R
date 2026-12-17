@@ -57,7 +57,9 @@
 #'     number of reports for it that were read; the same accounts read twice,
 #'     as a draft and the signed copy, or the public report and the internal
 #'     one that sets out the costs, are set out once, from the best: one whose
-#'     statement adds up, then the one with most lines, then the verified),
+#'     statement adds up, then the one with most lines, then the verified;
+#'     a line the best has no note to is set out by the note of another
+#'     copy, where that comes to it, and `file` and `page` in `lines` say so),
 #'     `differ` (do those copies give other figures for the lines they both
 #'     print, as a draft and the final report? Which is the last cannot be
 #'     told from them; a warning names them), `verified` and
@@ -169,13 +171,21 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
                       rep("*", nrow(d))),
       "i" = "A draft and the final report? Leave the draft out, or see {.field file} in {.field status}."))
   }
+  # The other copies of each, whose notes may set out what the best leaves as
+  # it is: the public report has a note on the staff costs that the internal
+  # one, with its costs set out, may not repeat.
+  others <- split(r$id, who_r)
   differ <- differ[keep]
   r <- r[keep, , drop = FALSE]
+  who_r <- who_r[keep]
   copies <- copies[keep]
   rows <- list()
   stat <- list()
   for (k in seq_len(nrow(r))) {
     mine <- l[l$id %in% r$id[k], , drop = FALSE]
+    # Not from a draft: copies that give other figures are not one report.
+    theirs <- if (differ[k]) l[0, , drop = FALSE] else
+      l[l$id %in% setdiff(others[[who_r[k]]], r$id[k]) & l$part %in% "note", , drop = FALSE]
     # A statement is set out as one report printed it: the next report may
     # have other lines for the same year. Earlier years only where no report
     # of their own was read.
@@ -209,7 +219,9 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
         # The last line is the total, whether it was read as a sum or not.
         tot <- s[nrow(s), , drop = FALSE]
         out <- .pdf_detail_one(s[-nrow(s), , drop = FALSE],
-                               d[d$statement == side & d$part == "note", , drop = FALSE],
+                               .pdf_detail_lend(d[d$statement == side & d$part == "note", , drop = FALSE],
+                                                theirs[theirs$period_end == e & theirs$basis %in% b &
+                                                         theirs$statement == side, , drop = FALSE], s),
                                residual = side == "income")
         det <- out$lines
         diff <- sum(det$value) - tot$value
@@ -301,6 +313,21 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   list(lines = lines, det = det, total = total, expanded = out$expanded, kept = out$kept,
        residuals = out$residuals,
        ok = abs(diff) <= .pdf_detail_room(c(det$value, total$value)), diff = diff)
+}
+
+# The notes `n` of the copy set out, with those of another copy of the same
+# accounts, `t`, to the lines it has no note to: a note to a line of the
+# statement is to the line as this copy names it, and is taken only where it
+# comes to this copy's amount (.pdf_detail_one), so a note that is of other
+# figures stays out. Each figure keeps the file and page it was read on.
+.pdf_detail_lend <- function(n, t, s) {
+  if (!nrow(t)) return(n)
+  key <- .pdf_label_key
+  t <- t[!paste(t$level, key(t$explains)) %in% paste(n$level, key(n$explains)), , drop = FALSE]
+  top <- t$level == 1L
+  m <- match(key(t$explains[top]), key(s$label))
+  t$explains[top] <- ifelse(is.na(m), t$explains[top], s$label[m])
+  rbind(n, t)
 }
 
 # The way down from the line of the statement, a column for each step:
