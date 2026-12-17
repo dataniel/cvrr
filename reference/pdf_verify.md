@@ -323,7 +323,7 @@ Against the filing, asked only where `xbrl` has it:
   and **period as filed**: the same as in the XBRL filing for that
   company and year.
 
-Nine more tell what to look into, and do not count against a report:
+Ten more tell what to look into, and do not count against a report:
 
 - **result carried over**: the result for the year is in the cash flow
   or the statement of changes in equity. Where it is split between
@@ -367,6 +367,12 @@ Nine more tell what to look into, and do not count against a report:
 - **tax depreciation agrees**: the depreciation for tax is a line of a
   computation of taxable income: all of it, each pool, or each table of
   it, or what it is more or less than the depreciation in the accounts.
+
+- **depreciation in the computation agrees**: the depreciation in the
+  accounts that a computation of taxable income adds back is that of the
+  income statement, its notes or the cash flow: one line of it, or the
+  lines together. A computation may add up and still be of other
+  figures, as a draft's.
 
 - **deferred tax as in the balance sheet**: the deferred tax at the
   rate, in the table of what stands at one value in the accounts and

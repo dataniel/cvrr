@@ -71,9 +71,11 @@ A list of two tibbles:
   for it that were read; the same accounts read twice, as a draft and
   the signed copy, or the public report and the internal one that sets
   out the costs, are set out once, from the best: one whose statement
-  adds up, then the one with most lines, then the verified), `differ`
-  (do those copies give other figures for the lines they both print, as
-  a draft and the final report? Which is the last cannot be told from
+  adds up, then the one with most lines, then the verified; a line the
+  best has no note to is set out by the note of another copy, where that
+  comes to it, and `file` and `page` in `lines` say so), `differ` (do
+  those copies give other figures for the lines they both print, as a
+  draft and the final report? Which is the last cannot be told from
   them; a warning names them), `verified` and `failed` as in
   [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md),
   `printed` (does the statement add up as printed: `"adds up"`,
