@@ -83,6 +83,7 @@ reference:
       - xbrl_extract
       - pdf_compare
       - pdf_write
+      - pdf_copy_ascii
       - read_pdf_tables
 
   - title: Does it add up?

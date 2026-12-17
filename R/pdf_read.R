@@ -102,11 +102,21 @@
                    call = call)
   if (!is.character(path) || !length(path) || anyNA(path))
     cli::cli_abort("{.arg path} must be PDF files, or a folder of them.", call = call)
-  gone <- path[!file.exists(path)]
+  copy <- "Copy them to names R can read with {.fn pdf_copy_ascii}, and read the copies."
+  there <- tryCatch(file.exists(path), error = function(e) NULL)
+  if (is.null(there))
+    cli::cli_abort(c("R cannot read the names of some of the files in {.arg path}.", "i" = copy), call = call)
+  gone <- path[!there]
   if (length(gone))
     cli::cli_abort("{cli::qty(length(gone))}File{?s} not found: {.file {gone}}.", call = call)
   files <- unlist(lapply(path, function(p) if (dir.exists(p))
     list.files(p, "\\.pdf$", full.names = TRUE, recursive = TRUE, ignore.case = TRUE) else p))
+  # Names R cannot read are not listed as PDF, and would be left out unsaid:
+  # 739 of 1,322 in one folder of internal reports (2026).
+  bad <- .pdf_unreadable_names(path)
+  if (bad)
+    cli::cli_warn(c("{bad} file{?s} in {.file {path[dir.exists(path)]}} {?has a name/have names} R cannot read, and {?is/are} left out.",
+                    "i" = copy), call = call)
   if (!length(files))
     cli::cli_abort("There are no PDF files in {.file {path}}.", call = call)
   unique(files)
