@@ -126,6 +126,9 @@
 - [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md)
   : Printed accounts as a workbook to read
 
+- [`pdf_copy_ascii()`](https://dataniel.github.io/cvrr/reference/pdf_copy_ascii.md)
+  : Copy PDFs to names that R can read
+
 - [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md)
   : The tables of a printed report
 
