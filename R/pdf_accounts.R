@@ -208,7 +208,7 @@
 #'   **period as filed**: the same as in the XBRL filing for that company and
 #'   year.
 #'
-#' Ten more tell what to look into, and do not count against a report:
+#' Seventeen more tell what to look into, and do not count against a report:
 #' * **result carried over**: the result for the year is in the cash flow or
 #'   the statement of changes in equity. Where it is split between reserves
 #'   there, it is not found as one amount.
@@ -261,6 +261,41 @@
 #'   other five the printed notes disagree with each other too, or a company
 #'   was bought.
 #'
+#' And the statements against each other, as [check_cashflow()] and the
+#' checks between the statements of [xbrl_accounts()] hold a filing. A cash
+#' flow can add up and still be wrong, for an amount read onto the wrong line
+#' leaves every total as it was; the rest of the report shows it. None of these
+#' is an identity, so they are judged within 5 per cent of the larger amount,
+#' and `detail` says which way a gap runs, for that tells a reason from a
+#' mistake. A thousand apart is said to be a unit read wrong.
+#' * **purchases as in the fixed asset note**: what the cash flow says was
+#'   bought is what the note says was added. Less is a lease, or assets that
+#'   came with a company bought; more is cash spent on what the note never
+#'   received.
+#' * **depreciation in the cash flow agrees**: what the cash flow adds back is
+#'   the charge in the income statement.
+#' * **inventories as in the balance sheet**: the change in the cash flow is
+#'   the change between the two years of the balance sheet.
+#' * **debt as in the balance sheet**: debt raised less repaid is what the
+#'   long term debt, with the part of it due within a year, moved by; or with
+#'   short term bank debt too. Borrowed more than owed is the one to look into:
+#'   it is what a grant booked as a loan looks like.
+#' * **capital as in the balance sheet**: a capital increase for cash is what
+#'   the capital and the share premium moved by.
+#' * **dividend as proposed**: the dividend paid is the one proposed at the
+#'   end of last year.
+#' * **equity carried forward**: last year's equity, the result for the year
+#'   and at most three of what else the report shows moved it (the dividend,
+#'   the capital, treasury shares, the lines of the statement of changes in
+#'   equity) come to this year's. It needs no statement of changes in equity,
+#'   which internal accounts often leave out. Over 149 public reports read in
+#'   2026 it was asked of 123, and 114 agreed.
+#'
+#' Each check that says no has the amount it is off by in `diff`, where it
+#' can tell, and that over the total assets in `share`: a krone out and half
+#' the balance sheet out are both a no. [pdf_review()] sorts them by cause and
+#' size, with the pages to open.
+#'
 #' `ok` is `NA` where there was nothing to ask. A report is `verified` if its
 #' income statement adds up and no check that counts says no; look at the
 #' others by hand.
@@ -271,6 +306,10 @@
 #'   or [read_xbrl()] returned, or a folder of XBRL files. `NULL` for none.
 #' @param cores How many R processes to share the reports between. `1`, the
 #'   default, uses only this session. See the section on many reports.
+#' @param previous What `pdf_verify()` returned for earlier years, to hold
+#'   each report's figures for last year against: `NULL` for none. A report
+#'   for the year before read in the same run is used first. So last year's
+#'   reports, verified once, need not be read again.
 #'
 #' @return An object of class `cvrr_pdf_accounts`, a list of tibbles:
 #' \describe{
@@ -281,7 +320,16 @@
 #'     adds up: `"adds up"`, `"adds up this year"` (an earlier column does not),
 #'     `"does not add up"` or `"not found"`. `notes` is the
 #'     number of notes read, `figures` the number of figures, `ocr_pages` the
-#'     number of pages read by text recognition.}
+#'     number of pages read by text recognition. `currency` is the currency
+#'     the report says it is in (`"DKK"`, `"USD"`, `"EUR"`, ...): in a
+#'     sentence on how it is presented, else over its columns, else in its text;
+#'     `NA` where it says none. `unit` is what most figures of the statements
+#'     were printed in, 1 or 1,000, and `value` is in units; 1,000,000 for a
+#'     report in millions, whose figures are as printed and named in a warning.
+#'     `group` says if it has the statements of a group, by the words over a
+#'     column or by two statements of which the parent's holds its shares in
+#'     subsidiaries; see `basis` in [pdf_extract()]. `why` is `"verified"`
+#'     or why not, as [pdf_review()] tells it.}
 #'   \item{`accounts`}{every statement and its notes, as [read_pdf_income()],
 #'     with `statement` (`"income"`, `"assets"`, `"liabilities"`, `"cash flow"`
 #'     or `"equity"`; for a note, the statement its line is in), `as_filed`:
@@ -307,7 +355,9 @@
 #'     of the statements or their notes: a note ends where a tax table begins,
 #'     and a note that begins with the computation of taxable income is what
 #'     comes after it, the tax at the rate and what is added to that.}
-#'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`}
+#'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`,
+#'     `diff` (what it is off by, where it can tell) and `share` (that over
+#'     the total assets)}
 #' }
 #'
 #' @seealso [pdf_text()], the step before; [pdf_extract()], the step after;
@@ -318,24 +368,30 @@
 #' t <- pdf_text("internt")
 #' a <- pdf_verify(t, xbrl = read_reports("materiale/xbrl"))
 #' a                                    # what passed and what failed
-#' a$checks[a$checks$ok %in% FALSE, ]   # why
+#' pdf_review(a)                        # what failed, why, and where to look
+#'
+#' # Next year, with this year's verified reports to hold last year against
+#' b <- pdf_verify(pdf_text("internt-2024"), previous = a)
 #' pdf_extract(a, "income")
 #' pdf_write(a, "regnskaber.xlsx")
 #' }
 #' @export
-pdf_verify <- function(x, xbrl = NULL, cores = 1) {
+pdf_verify <- function(x, xbrl = NULL, cores = 1, previous = NULL) {
   if (is.character(x)) x <- pdf_text(x, cores)
   if (!inherits(x, "cvrr_pdf_text"))
     cli::cli_abort("{.arg x} must be what {.fn pdf_text} returned, or PDF files.")
-  out <- read_pdf_accounts(NULL, xbrl, cores, text = x)
+  out <- read_pdf_accounts(NULL, xbrl, cores, text = x, previous = previous)
   class(out) <- c("cvrr_pdf_accounts", "list")
   out
 }
 
 # The route as one call, from files or from their text. For the package's own
 # use and its tests; pdf_text() and pdf_verify() are the way in.
-read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE, text = NULL) {
+read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FALSE, text = NULL,
+                              previous = NULL) {
   if (!isTRUE(all) && !isFALSE(all)) cli::cli_abort("{.arg all} must be {.code TRUE} or {.code FALSE}.")
+  if (!is.null(previous) && !inherits(previous, "cvrr_pdf_accounts"))
+    cli::cli_abort("{.arg previous} must be what {.fn pdf_verify} returned for other years, or {.code NULL}.")
   facts <- .pdf_filed(xbrl)
   x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all, text = text)
   accounts <- .pdf_income_table(x)
@@ -345,9 +401,11 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   reports <- docs[docs$holds != "notes", ]
   reports <- tibble::as_tibble(reports[c("id", "cvr", "name", "period_start", "period_end",
                                          "report", "first_page", "last_page", "file")])
-  reports$documents <- vapply(reports$id, function(i)
-    paste(unique(basename(docs$file[docs$id == i])), collapse = "; "), "")
-  reports$ocr_pages <- vapply(reports$id, function(i) as.integer(sum(docs$ocr[docs$id == i])), 1L)
+  of_doc <- split(seq_len(nrow(docs)), docs$id)
+  reports$documents <- vapply(as.character(reports$id), function(i)
+    paste(unique(basename(docs$file[of_doc[[i]]])), collapse = "; "), "", USE.NAMES = FALSE)
+  reports$ocr_pages <- vapply(as.character(reports$id), function(i)
+    as.integer(sum(docs$ocr[of_doc[[i]]])), 1L, USE.NAMES = FALSE)
   amounts <- x$amounts
   if (is.null(amounts)) amounts <- data.frame(report = integer(), page = integer(),
                                               value = numeric(), file = character())
@@ -358,47 +416,81 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   # from others reconciled with them.
   accounts <- .pdf_columns_mend(accounts)
   accounts$element <- .pdf_elements(accounts)
+  movements <- .pdf_movements_scale(movements, accounts)
+  # Split once by report, and the filings by company: a run of 1,322 reports
+  # would otherwise go through every table, and every fact filed, once for
+  # each of them.
+  ids <- as.character(reports$id)
+  of <- function(d) split(seq_len(nrow(d)), factor(d$id, levels = ids))
+  acc_of <- of(accounts)
+  move_of <- of(movements)
+  amount_of <- of(amounts)
+  tax_of <- of(tax)
+  fact_of <- if (!is.null(facts)) split(seq_len(nrow(facts)), facts$cvr)
+  # Last year's report: read in this run, or verified before and handed in as
+  # `previous`, with ids of its own below nought.
+  pool <- reports[c("id", "cvr", "period_end")]
+  before_acc <- accounts[0, ]
+  if (!is.null(previous) && nrow(previous$reports)) {
+    p <- previous$reports[c("id", "cvr", "period_end")]
+    p$id <- -abs(p$id)
+    pool <- rbind(pool, p)
+    before_acc <- previous$accounts
+    before_acc$id <- -abs(before_acc$id)
+  }
+  before_of <- split(seq_len(nrow(before_acc)), before_acc$id)
+  last_year <- function(i) {
+    if (!length(i) || is.na(i)) return(accounts[0, ])
+    if (i > 0) accounts[acc_of[[as.character(i)]], ] else before_acc[before_of[[as.character(i)]], ]
+  }
   checks <- vector("list", nrow(reports))
+  pb <- .file_progress(ids, "Checking the reports")
   for (k in seq_len(nrow(reports))) {
+    .file_tick(pb)
     r <- reports[k, ]
-    mine <- which(accounts$id == r$id)
-    move <- movements[movements$id == r$id, ]
-    f <- .pdf_filing(facts, r)
+    mine <- acc_of[[k]]
+    f <- if (!is.na(r$cvr) && !is.null(fact_of[[r$cvr]])) .pdf_filing(facts[fact_of[[r$cvr]], ], r)
     if (!is.null(f$now)) {
       i <- mine[accounts$year[mine] %in% as.integer(format(r$period_end, "%Y"))]
       accounts$as_filed[i] <- .pdf_in(accounts$value[i], accounts$unit[i], f$now$value)
     }
     checks[[k]] <- cbind(r[rep(1, length(.PDF_CHECKS)), c("id", "cvr", "name", "period_end", "report")],
-                         .pdf_checks(accounts[mine, ], move,
-                                     amounts[amounts$id %in% r$id, ], r, f,
-                                     accounts[accounts$id %in% .pdf_year_before(reports, k), ],
-                                     tax[tax$id %in% r$id, ]),
+                         .pdf_checks(accounts[mine, ], movements[move_of[[k]], ],
+                                     amounts[amount_of[[k]], ], r, f,
+                                     last_year(.pdf_year_before(pool, k)),
+                                     tax[tax_of[[k]], ]),
                          file = r$file)
   }
+  .file_done(pb)
   checks <- if (length(checks)) tibble::as_tibble(do.call(rbind, checks)) else
     tibble::tibble(id = integer(), cvr = character(), name = character(), period_end = as.Date(character()),
                    report = integer(), check = character(), ok = logical(),
-                   detail = character(), file = character())
-  of <- function(k) checks$id == reports$id[k] &
-    !checks$check %in% .PDF_ADVICE
+                   detail = character(), diff = numeric(), share = numeric(), unit_off = logical(),
+                   file = character())
+  counts <- checks[!checks$check %in% .PDF_ADVICE, , drop = FALSE]
+  count_of <- split(seq_len(nrow(counts)), factor(counts$id, levels = ids))
   each <- seq_len(nrow(reports))
   reports$verified <- vapply(each, function(k) {
-    ok <- checks$ok[of(k)]
+    ok <- counts$ok[count_of[[k]]]
     isTRUE(ok[1]) && !any(ok %in% FALSE)
   }, NA)
   reports$failed <- vapply(each, function(k) {
-    no <- checks$check[of(k) & checks$ok %in% FALSE]
+    i <- count_of[[k]]
+    no <- counts$check[i][counts$ok[i] %in% FALSE]
     if (length(no)) paste(no, collapse = ", ") else NA_character_
   }, "")
   reports$passed <- vapply(each, function(k) {
-    ok <- checks$ok[of(k)]
+    ok <- counts$ok[count_of[[k]]]
     paste(sum(ok %in% TRUE), "of", sum(!is.na(ok)))
   }, "")
   # Each statement at a glance: found, and if so, does it add up?
-  state <- function(kinds) vapply(reports$id, function(i) {
-    x <- accounts[accounts$id == i & accounts$part == "statement" & accounts$statement %in% kinds, ]
+  st_rows <- accounts[accounts$part == "statement", , drop = FALSE]
+  st_of <- split(seq_len(nrow(st_rows)), factor(st_rows$id, levels = ids))
+  state <- function(kinds) vapply(each, function(k) {
+    x <- st_rows[st_of[[k]], , drop = FALSE]
+    x <- x[x$statement %in% kinds, , drop = FALSE]
     # A scanned report read for its income statement only.
-    if (!"income" %in% kinds && isTRUE(any(docs$focus[docs$id == i]))) return("not read")
+    if (!"income" %in% kinds && isTRUE(any(docs$focus[of_doc[[ids[k]]]]))) return("not read")
     if (!nrow(x)) return("not found")
     if (!all(kinds %in% x$statement)) return("does not add up")
     if (all(x$reconciled)) return("adds up")
@@ -408,11 +500,15 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   reports$balance <- state(c("assets", "liabilities"))
   reports$cash_flow <- state("cash flow")
   reports$equity <- state("equity")
-  reports$notes <- vapply(reports$id, function(i) {
-    x <- accounts[accounts$id == i & accounts$part == "note", ]
+  reports$notes <- vapply(each, function(k) {
+    x <- accounts[acc_of[[k]], , drop = FALSE]
+    x <- x[x$part == "note", , drop = FALSE]
     length(unique(paste(x$statement, x$explains, x$note)))
   }, 1L)
-  reports$figures <- vapply(reports$id, function(i) sum(accounts$id == i), 1L)
+  reports$figures <- lengths(acc_of, use.names = FALSE)
+  reports <- .pdf_report_money(reports, docs, accounts)
+  # Why each report that is not verified is not: see pdf_review().
+  reports$why <- attr(.pdf_review(reports, accounts, movements, tax, checks), "reports")$why
   list(reports = reports, accounts = accounts, movements = movements, tax = tax, checks = checks)
 }
 
@@ -429,11 +525,17 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
                  "gross profit is specified", "depreciation agrees", "last year as reported then",
                  "taxable income adds up", "tax at the rate", "tax depreciation agrees",
                  "depreciation in the computation agrees",
-                 "deferred tax as in the balance sheet", "change in deferred tax agrees")
+                 "deferred tax as in the balance sheet", "change in deferred tax agrees",
+                 "purchases as in the fixed asset note", "depreciation in the cash flow agrees",
+                 "inventories as in the balance sheet", "debt as in the balance sheet",
+                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward")
 .PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees", "taxable income adds up",
                  "last year as reported then", "tax at the rate", "tax depreciation agrees",
                  "depreciation in the computation agrees",
-                 "deferred tax as in the balance sheet", "change in deferred tax agrees")
+                 "deferred tax as in the balance sheet", "change in deferred tax agrees",
+                 "purchases as in the fixed asset note", "depreciation in the cash flow agrees",
+                 "inventories as in the balance sheet", "debt as in the balance sheet",
+                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward")
 
 # This year's column of a statement: the latest year over it, or the first.
 .pdf_this_year <- function(s) {
@@ -453,6 +555,17 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   check <- .PDF_CHECKS
   ok <- stats::setNames(rep(NA, length(check)), check)
   detail <- stats::setNames(rep(NA_character_, length(check)), check)
+  # What a check that says no is off by, in kroner: x less the nearest of y.
+  off <- stats::setNames(rep(NA_real_, length(check)), check)
+  # And whether the two are a thousand apart: one of them was read in the
+  # wrong unit, and the difference says nothing of the accounts.
+  kilo <- stats::setNames(rep(FALSE, length(check)), check)
+  gap <- function(x, y, what = NULL) {
+    if (!length(y)) return(x)
+    near_y <- y[which.min(abs(y - x))]
+    if (!is.null(what)) kilo[what] <<- any(vapply(y, function(z) .pdf_thousand_apart(x, z), NA))
+    x - near_y
+  }
   kr <- function(x) paste(format(x, big.mark = ".", decimal.mark = ",", scientific = FALSE, trim = TRUE), collapse = " / ")
   # Two amounts are one where they differ by less than the rounding of either.
   near <- function(x, ux, y, uy) abs(x - y) <= pmax(1.01, ifelse(ux == 1000 | uy == 1000, 501, 0))
@@ -494,6 +607,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     ok["assets equal liabilities"] <- near(x$value, x$unit, y$value, y$unit)
     if (!ok["assets equal liabilities"])
       detail["assets equal liabilities"] <- paste(kr(x$value), "in assets,", kr(y$value), "in liabilities")
+    if (!ok["assets equal liabilities"]) {
+      off["assets equal liabilities"] <- x$value - y$value
+      kilo["assets equal liabilities"] <- .pdf_thousand_apart(x$value, y$value)
+    }
   }
   if (nrow(cf)) {
     u <- .pdf_adds_up(cf)
@@ -505,6 +622,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
       # A company with no cash may leave the line out of the balance sheet.
       ok["cash as in the balance sheet"] <- if (x$value == 0 && !nrow(cash)) TRUE else
         any(near(abs(cash$value), cash$unit, abs(x$value), x$unit))
+      if (!ok["cash as in the balance sheet"]) off["cash as in the balance sheet"] <- gap(abs(x$value), abs(cash$value), "cash as in the balance sheet")
       if (!ok["cash as in the balance sheet"])
         detail["cash as in the balance sheet"] <- paste(kr(x$value), "at the end of the cash flow,",
                                                        if (nrow(cash)) kr(cash$value) else "no cash", "in the balance sheet")
@@ -519,6 +637,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     # With no column of totals, the columns together.
     ok["equity as in the balance sheet"] <- any(near(end$value, end$unit, own$value[1], own$unit[1])) ||
       near(sum(end$value), max(end$unit), own$value[1], own$unit[1])
+    if (!ok["equity as in the balance sheet"])
+      off["equity as in the balance sheet"] <- gap(own$value[1], c(end$value, sum(end$value)), "equity as in the balance sheet")
     if (!ok["equity as in the balance sheet"])
       detail["equity as in the balance sheet"] <- paste(kr(own$value[1]), "in the balance sheet,",
                                                        kr(end$value), "at the end of the statement of changes")
@@ -560,6 +680,20 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
         all(abs(mine$value) < whole, na.rm = TRUE)
     }, NA)
     if (any(read & !part)) ok["notes add up"] <- all(tied[read & !part])
+    # Off by: the line less the nearest amount of its note this year, the
+    # largest of those that do not come to their line.
+    wrong <- which(read & !tied & !part)
+    if (length(wrong)) {
+      by <- vapply(wrong, function(k) {
+        line <- st$value[st$label == ref$label[k] & !is.na(st$value)]
+        mine <- .pdf_this_year(n[vapply(strsplit(as.character(n$explains), "; ", fixed = TRUE),
+                                        function(e) ref$label[k] %in% e, NA), ])
+        v <- mine$value[!is.na(mine$value)]
+        if (!length(line) || !length(v)) return(NA_real_)
+        gap(abs(line[1]), abs(v), "notes add up")
+      }, 0)
+      if (any(!is.na(by))) off["notes add up"] <- by[which.max(abs(by))]
+    }
     say <- function(i, what) if (any(i))
       paste0(what, paste0(ref$label[i], " (note ", ref$note[i], ")", collapse = "; "))
     d <- c(say(read & !tied & !part, "another amount: "), say(part, "a part of it: "),
@@ -615,6 +749,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (nrow(d) && charge > 0) {
       room <- max(d$unit, move$unit) * 1.5 + 1
       ok["depreciation agrees"] <- any(abs(abs(d$value) - charge) <= room)
+      if (!ok["depreciation agrees"]) off["depreciation agrees"] <- gap(charge, abs(d$value), "depreciation agrees")
       if (!ok["depreciation agrees"]) detail["depreciation agrees"] <- paste(kr(charge), "in the note,", kr(abs(d$value[1])), "in the statement")
     }
   }
@@ -624,6 +759,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
       if (is.null(line) || !length(v) || !nrow(line)) return()
       hit <- .pdf_in(line$value[1], line$unit[1], v, sign = TRUE)
       ok[what] <<- hit
+      if (isFALSE(hit)) off[what] <<- gap(line$value[1], v, what)
       if (!isTRUE(hit)) detail[what] <<- paste(kr(line$value[1]), "here,", kr(unique(v)), "filed")
     }
     if (nrow(s1)) same(s1[nrow(s1), ], "^ProfitLoss$", "result as filed")
@@ -659,6 +795,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
       keep <- !is.na(et$value)
       ends <- cut(eh$value[keep], eh$unit[keep], et$value[keep], et$unit[keep])
       ok["last year as reported then"] <- all(ends)
+      if (!all(ends)) off["last year as reported then"] <- {
+        d <- eh$value[keep][!ends] - et$value[keep][!ends]
+        d[which.max(abs(d))]
+      }
       what <- paste0(x$label, ": ", vapply(x$value, kr, ""), ", then ", vapply(z$value, kr, ""))
       if (!all(ends)) {
         detail["last year as reported then"] <- paste(utils::head(c(
@@ -671,7 +811,23 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
       }
     }
   }
-  data.frame(check = check, ok = unname(ok), detail = unname(detail))
+  # The statements against each other, as the filings are held.
+  tie <- .pdf_tie_checks(a, move, kr)
+  ok[names(tie$ok)] <- tie$ok
+  detail[names(tie$detail)] <- tie$detail
+  off[names(tie$diff)] <- tie$diff
+  kilo[names(tie$thousand)] <- tie$thousand
+  # How much it matters: what a check is off by, over the total assets. A
+  # krone off and half the balance sheet off are both a no. The total is the
+  # largest amount of the assets this year, which it is wherever they add up;
+  # their last line was not always it, and 149 public reports had shares of 8.
+  v <- abs(.pdf_this_year(ast)$value)
+  size <- if (length(v) && any(!is.na(v))) max(v, na.rm = TRUE) else NA_real_
+  share <- if (isTRUE(size > 0)) abs(off) / size else rep(NA_real_, length(off))
+  # A thousand apart is a unit read wrong, and its size no size of anything.
+  share[kilo] <- NA
+  data.frame(check = check, ok = unname(ok), detail = unname(detail),
+             diff = unname(off), share = unname(round(share, 4)), unit_off = unname(kilo & ok %in% FALSE))
 }
 
 # Is each amount one of the filed ones? To the thousand where either is.
@@ -854,15 +1010,105 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 print.cvrr_pdf_accounts <- function(x, ...) {
   r <- x$reports
   cat(sprintf("%d report%s, %d verified.\n", nrow(r), if (nrow(r) == 1) "" else "s", sum(r$verified %in% TRUE)))
+  # With many reports, what they have in common before any one of them: why
+  # those not verified are not, and which checks say no most often.
+  if ("why" %in% names(r) && any(r$why != "verified")) {
+    w <- table(factor(r$why[r$why != "verified"],
+                      c("small", "material", "unknown size", "scan", "not found")))
+    w <- w[w > 0]
+    cat("Not verified:", paste(w, names(w), collapse = ", "), "\n")
+  }
+  if (nrow(r) > 20 && !is.null(x$checks) && nrow(x$checks)) {
+    no <- x$checks$check[x$checks$ok %in% FALSE & !x$checks$check %in% .PDF_ADVICE]
+    if (length(no)) {
+      top <- utils::head(sort(table(no), decreasing = TRUE), 5)
+      cat("Said no most often:", paste0(names(top), " (", top, ")", collapse = ", "), "\n")
+    }
+  }
   if (nrow(r)) {
     short <- function(z, n) ifelse(is.na(z), "", ifelse(nchar(z) > n, paste0(substr(z, 1, n - 1), "\u2026"), z))
     shown <- data.frame(name = short(r$name, 28), year_end = format(r$period_end),
                         income = r$income, balance = r$balance, cash_flow = r$cash_flow,
-                        equity = r$equity, verified = r$verified, failed = short(r$failed, 40),
+                        equity = r$equity, verified = r$verified,
+                        why = if ("why" %in% names(r)) ifelse(r$why == "verified", "", r$why) else "",
+                        failed = short(r$failed, 40),
                         check.names = FALSE, stringsAsFactors = FALSE)
     print(utils::head(shown, 20), row.names = FALSE)
     if (nrow(r) > 20) cli::cli_text(cli::col_grey("... and {nrow(r) - 20} more: see {.field reports}."))
   }
-  cli::cli_text(cli::col_grey("Why: {.field checks}. Next: {.code pdf_extract(x, \"income\")}."))
+  cli::cli_text(cli::col_grey("What to look at: {.code pdf_review(x)}. Next: {.code pdf_extract(x, \"income\")}."))
   invisible(x)
 }
+
+# What a report is in: its currency, the unit of its figures, and whether it
+# has the accounts of a group beside the parent's. The currency and the unit
+# said are read off the words of the report (.pdf_currency()); the unit is the
+# one most of the statements' figures were read in, which is what `value` was
+# multiplied by. A report in millions is read as if in units: the readers know
+# kroner and thousands, and say so rather than multiply by a guess.
+.pdf_report_money <- function(reports, docs, accounts) {
+  each <- function(col, i) {
+    v <- docs[[col]][docs$id == i & !docs$holds %in% "notes"]
+    v <- v[!is.na(v)]
+    if (length(v)) v[1] else NA
+  }
+  reports$currency <- vapply(reports$id, function(i) as.character(each("currency", i)), "")
+  said <- vapply(reports$id, function(i) as.numeric(each("unit_said", i)), 0)
+  st <- accounts[accounts$part %in% "statement", c("id", "unit", "header", "year",
+                                                    "period_start", "period_end"), drop = FALSE]
+  unit_of <- split(st$unit, factor(st$id, levels = reports$id))
+  reports$unit <- vapply(unit_of, function(u)
+    if (length(u)) as.numeric(names(which.max(table(u)))) else NA_real_, 0, USE.NAMES = FALSE)
+  millions <- said %in% 1e6
+  reports$unit[millions] <- 1e6
+  if (any(millions))
+    cli::cli_warn(c(
+      "{sum(millions)} report{?s} {?is/are} in millions: {.file {basename(reports$file[millions])}}.",
+      "i" = "Their figures are as printed, in millions, and not in units: see {.field unit} in {.field reports}."))
+  # The group: a column over it says so, or two statements of which one has
+  # the shares in subsidiaries and the other has not (.pdf_two_statements()).
+  basis <- .pdf_column_meaning(accounts$header, accounts$year, accounts$period_start, accounts$period_end)$basis
+  basis <- .pdf_two_statements(as.data.frame(accounts), basis)
+  group <- accounts$part %in% "statement" & basis == "consolidated"
+  reports$group <- reports$id %in% accounts$id[group]
+  reports
+}
+
+
+# A fixed asset note read in kroner that is in thousands. Its sums hold in
+# either unit, so only the balance sheet tells: where none of its carrying
+# amounts is a line of the assets, and most of them are when multiplied by a
+# thousand, the note is in thousands. Of 149 public reports read in 2026, two
+# had such a note; held against the cash flow, one of them said 4.314 bought
+# where 4.314.000 was. "assets in the balance sheet" let them through, as it
+# allows a thousand between documents.
+.pdf_movements_scale <- function(movements, accounts) {
+  if (!nrow(movements) || !nrow(accounts)) return(movements)
+  bs <- accounts[accounts$part %in% "statement" & accounts$statement %in% "assets" & !is.na(accounts$value), ,
+                 drop = FALSE]
+  for (i in unique(movements$id[movements$unit %in% 1])) {
+    m <- which(movements$id == i)
+    c <- abs(movements$value[m][movements$layer[m] %in% "carrying" & movements$value[m] != 0])
+    v <- abs(.pdf_this_year(bs[bs$id %in% i, , drop = FALSE])$value)
+    if (!length(c) || !length(v)) next
+    c <- c(c, if (length(c) > 1) sum(c))
+    exact <- vapply(c, function(x) any(abs(v - x) <= 1.5), NA)
+    up <- vapply(c, function(x) any(abs(v - 1000 * x) <= 1000), NA)
+    if (any(exact) || mean(up) < 0.5) next
+    movements$value[m] <- movements$value[m] * 1000
+    movements$unit[m] <- 1000
+  }
+  movements
+}
+
+# Two amounts a thousand apart, to within a per cent and a half: the unit of
+# one of them was read wrong. In 149 public reports read in 2026 the largest
+# differences of all were these, as total assets of 8.548.130.000 read for the
+# 8.548.130 filed.
+.pdf_thousand_apart <- function(x, y) {
+  x <- abs(x)
+  y <- abs(y)
+  if (!length(x) || !length(y) || is.na(x) || is.na(y) || !x || !y) return(FALSE)
+  abs(max(x, y) / min(x, y) / 1000 - 1) <= 0.015
+}
+

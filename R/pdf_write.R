@@ -15,6 +15,9 @@
 #' * **Overview**: one row per report. Each statement is green where it adds
 #'   up, yellow where this year adds up and an earlier column does not, red
 #'   where it was found and does not add up, and grey where it was not found or not read.
+#' * **To review**: each check that said no, as [pdf_review()], with its
+#'   cause, what it is off by and the pages to open; the reports nearest to
+#'   verified first. A small difference is yellow, a material one red.
 #' * **Checks**: every check of every report, with what was found where one
 #'   says no.
 #' * **Panel**: one row per company and year, as [pdf_panel()], the named
@@ -62,6 +65,15 @@ pdf_write <- function(x, file, overwrite = TRUE) {
 
   wb <- openxlsx2::wb_workbook()
   wb <- .xl_overview(wb, x$reports)
+  if (inherits(x, "cvrr_pdf_accounts")) {
+    rv <- as.data.frame(pdf_review(x))
+    rv$file <- basename(rv$file)
+    wb <- .xl_table(wb, "To review", rv)
+    rows <- 1 + seq_len(nrow(rv))
+    at <- which(names(rv) %in% c("cause", "diff", "share"))
+    wb <- .xl_fill(wb, "To review", rows[rv$cause == "small"], at, .XL_YELLOW)
+    wb <- .xl_fill(wb, "To review", rows[rv$cause == "material"], at, .XL_RED)
+  }
   wb <- .xl_checks(wb, x$checks)
   lines <- pdf_lines(x)
   panel <- as.data.frame(pdf_panel(x))
@@ -148,10 +160,15 @@ pdf_write <- function(x, file, overwrite = TRUE) {
 
 .xl_overview <- function(wb, r) {
   d <- data.frame(Company = r$name, CVR = r$cvr, `Period end` = r$period_end,
-                  Verified = ifelse(r$verified, "yes", "no"), Checks = r$passed,
+                  Verified = ifelse(r$verified, "yes", "no"),
+                  Why = if ("why" %in% names(r)) r$why else NA_character_, Checks = r$passed,
                   `Income statement` = r$income, `Balance sheet` = r$balance,
                   `Cash flow` = r$cash_flow, Equity = r$equity, Notes = r$notes,
-                  Figures = r$figures, `OCR pages` = r$ocr_pages, `What said no` = r$failed,
+                  Figures = r$figures, `OCR pages` = r$ocr_pages,
+                  Currency = if ("currency" %in% names(r)) r$currency else NA_character_,
+                  Unit = if ("unit" %in% names(r)) r$unit else NA_real_,
+                  Group = if ("group" %in% names(r)) ifelse(r$group, "yes", "no") else NA_character_,
+                  `What said no` = r$failed,
                   Documents = r$documents, check.names = FALSE)
   wb <- .xl_table(wb, "Overview", d)
   n <- nrow(d)
@@ -160,6 +177,10 @@ pdf_write <- function(x, file, overwrite = TRUE) {
   col <- function(name) which(names(d) == name)
   wb <- .xl_fill(wb, "Overview", rows[r$verified %in% TRUE], col("Verified"), .XL_GREEN)
   wb <- .xl_fill(wb, "Overview", rows[!r$verified %in% TRUE], col("Verified"), .XL_RED)
+  why <- d$Why
+  wb <- .xl_fill(wb, "Overview", rows[why %in% "small"], col("Why"), .XL_YELLOW)
+  wb <- .xl_fill(wb, "Overview", rows[why %in% c("material", "unknown size")], col("Why"), .XL_RED)
+  wb <- .xl_fill(wb, "Overview", rows[why %in% c("not found", "scan")], col("Why"), .XL_GREY)
   for (k in c("Income statement", "Balance sheet", "Cash flow", "Equity")) {
     s <- d[[k]]
     wb <- .xl_fill(wb, "Overview", rows[s == "adds up"], col(k), .XL_GREEN)
@@ -175,6 +196,8 @@ pdf_write <- function(x, file, overwrite = TRUE) {
                   Check = ch$check,
                   Result = ifelse(is.na(ch$ok), "nothing to check", ifelse(ch$ok, "yes", "no")),
                   Counts = ifelse(ch$check %in% .PDF_ADVICE, "advice only", "yes"),
+                  `Off by` = if ("diff" %in% names(ch)) ch$diff else NA_real_,
+                  `Share of assets` = if ("share" %in% names(ch)) ch$share else NA_real_,
                   Detail = ch$detail, File = basename(ch$file), check.names = FALSE)
   wb <- .xl_table(wb, "Checks", d)
   rows <- 1 + seq_len(nrow(d))

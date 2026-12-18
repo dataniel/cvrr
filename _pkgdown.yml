@@ -79,6 +79,7 @@ reference:
     contents:
       - pdf_text
       - pdf_verify
+      - pdf_review
       - pdf_extract
       - xbrl_extract
       - pdf_compare

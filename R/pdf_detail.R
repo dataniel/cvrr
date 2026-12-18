@@ -165,10 +165,13 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
   keep <- !duplicated(who_r)
   if (any(differ[keep])) {
     d <- r[keep & differ, , drop = FALSE]
+    # Ten by name, and the rest counted: a run of 1,322 reports may have many.
+    shown <- utils::head(d, 10)
     cli::cli_warn(c(
       "{nrow(d)} compan{?y has/ies have} reports for the same year with other figures:",
-      stats::setNames(sprintf("%s %s: set out from %s", d$name, format(d$period_end), basename(d$file)),
-                      rep("*", nrow(d))),
+      stats::setNames(.cli_literal(sprintf("%s %s: set out from %s", shown$name, format(shown$period_end),
+                                           basename(shown$file))), rep("*", nrow(shown))),
+      if (nrow(d) > 10) c(" " = "... and {nrow(d) - 10} more: see {.field copies} in {.field status}."),
       "i" = "A draft and the final report? Leave the draft out, or see {.field file} in {.field status}."))
   }
   # The other copies of each, whose notes may set out what the best leaves as

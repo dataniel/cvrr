@@ -208,7 +208,10 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
 }
 
 # Not "DKK TDKK", which is this year in kroner and last year in thousands.
-.PDF_THOUSANDS <- "(?<!dkk )(?<!kr )(?<!kr\\. )(\\bt\\.? ?(kr|dkk)|1\\.?000 ?(kr|dkk)|(kr|dkk)\\.? ?1\\.?000)|hele tusind|dkk ?['\u2019]000|dkk thousand|in thousands"
+# The words of thousands, over a column or a statement: "t.kr.", "TDKK", "USD'000".
+.PDF_THOUSANDS <- paste0("(?<!dkk )(?<!kr )(?<!kr\\. )(\\bt\\.? ?(kr|dkk|usd|eur|nok|sek|gbp|chf|isk)|1\\.?000 ?(kr|dkk|usd|eur|nok|sek|gbp)|",
+                        "(kr|dkk|usd|eur|nok|sek|gbp)\\.? ?1\\.?000)|hele tusind|(dkk|usd|eur|nok|sek|gbp) ?['\u2019]000|",
+                        "(dkk|usd|eur|nok|sek|gbp) thousands?|in thousands")
 
 # A report in thousands says so over its statements, and not always over each
 # note. What counts is a short line with the unit in it, as over a column; a
@@ -227,7 +230,7 @@ read_pdf_movements <- function(path, reconciled_only = TRUE, cores = 1) {
       tolower(paste(z$text, collapse = " ")), "")
   }))
   big <- grepl(.PDF_THOUSANDS, lines, perl = TRUE)
-  plain <- !big & grepl("\\b(kr|dkk)\\b", lines)
+  plain <- !big & grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", lines)
   any(big) && sum(big) > sum(plain)
 }
 

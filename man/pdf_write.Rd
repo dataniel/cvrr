@@ -27,6 +27,9 @@ The sheets:
 \item \strong{Overview}: one row per report. Each statement is green where it adds
 up, yellow where this year adds up and an earlier column does not, red
 where it was found and does not add up, and grey where it was not found or not read.
+\item \strong{To review}: each check that said no, as \code{\link[=pdf_review]{pdf_review()}}, with its
+cause, what it is off by and the pages to open; the reports nearest to
+verified first. A small difference is yellow, a material one red.
 \item \strong{Checks}: every check of every report, with what was found where one
 says no.
 \item \strong{Panel}: one row per company and year, as \code{\link[=pdf_panel]{pdf_panel()}}, the named

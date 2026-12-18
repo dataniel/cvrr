@@ -45,7 +45,8 @@ note), \code{detail_2} (of the note to that), and so on as deep as any goes,
 \code{residual} (the rest of a line its note in the income statement does not
 come to, labelled \code{"Residual"}),
 \code{verified}, \code{confirmed} (the same amount stands in two places), \code{note},
-\code{page} and \code{file}. The details add up to the total; costs are negative.
+\code{page}, \code{file} and \code{currency} (as the report says, see \code{reports} in
+\code{\link[=pdf_verify]{pdf_verify()}}). The details add up to the total; costs are negative.
 
 For fixed assets and equity: \code{cvr}, \code{name}, \code{period_start}, \code{period_end},
 \code{what}, \code{category} (\code{"intangible"}, \code{"tangible"}, \code{"equity"}), \code{class}
@@ -55,7 +56,7 @@ For fixed assets and equity: \code{cvr}, \code{name}, \code{period_start}, \code
 \code{"disposals"}, \code{"transfers"}, \code{"charge"}, \code{"reversals"}, ...,
 \code{"closing"}; for equity \code{"movement"} between), \code{label}, \code{value} (signed, so
 that the opening and what moved come to the closing), \code{adds_up},
-\code{in_balance}, \code{verified}, \code{page} and \code{file}.
+\code{in_balance}, \code{verified}, \code{page}, \code{file} and \code{currency}.
 }
 \description{
 The last of three steps: \code{\link[=pdf_text]{pdf_text()}} reads the PDFs, \code{\link[=pdf_verify]{pdf_verify()}} finds

@@ -76,7 +76,8 @@
 #' `residual` (the rest of a line its note in the income statement does not
 #' come to, labelled `"Residual"`),
 #' `verified`, `confirmed` (the same amount stands in two places), `note`,
-#' `page` and `file`. The details add up to the total; costs are negative.
+#' `page`, `file` and `currency` (as the report says, see `reports` in
+#' [pdf_verify()]). The details add up to the total; costs are negative.
 #'
 #' For fixed assets and equity: `cvr`, `name`, `period_start`, `period_end`,
 #' `what`, `category` (`"intangible"`, `"tangible"`, `"equity"`), `class`
@@ -86,7 +87,7 @@
 #' `"disposals"`, `"transfers"`, `"charge"`, `"reversals"`, ...,
 #' `"closing"`; for equity `"movement"` between), `label`, `value` (signed, so
 #' that the opening and what moved come to the closing), `adds_up`,
-#' `in_balance`, `verified`, `page` and `file`.
+#' `in_balance`, `verified`, `page`, `file` and `currency`.
 #'
 #' @seealso [pdf_text()] and [pdf_verify()], the steps before; [pdf_write()]
 #'   for all of it in a workbook.
@@ -154,6 +155,12 @@ pdf_extract <- function(x, what = c("income", "balance", "cash_flow", "fixed_ass
       out <- .pdf_combine_fixed(out, q)
     }
     out <- out[order(out$cvr, out$period_end), , drop = FALSE]
+  }
+  # The currency each report says it is in; a figure from the filing alone
+  # has none from the print.
+  if ("currency" %in% names(x$reports)) {
+    r <- x$reports
+    out$currency <- r$currency[match(paste(out$cvr, out$period_end), paste(r$cvr, r$period_end))]
   }
   rownames(out) <- NULL
   out <- tibble::as_tibble(out)

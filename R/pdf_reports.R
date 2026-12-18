@@ -68,8 +68,10 @@ read_pdf_reports <- function(path, cores = 1) {
     all <- .pdf_period(t)
     if (is.na(p[2]) || (!is.na(all[2]) && all[2] > p[2])) p <- all
     who <- .pdf_company(t)
+    money <- .pdf_currency(t)
     data.frame(cvr = who$cvr, name = who$name, period_start = p[1], period_end = p[2],
-               report = k, first_page = start[k], last_page = last[k])
+               report = k, first_page = start[k], last_page = last[k],
+               currency = money$currency, unit_said = money$unit)
   }))
   named <- .pdf_key(f)
   if (nrow(out) == 1) {
@@ -112,6 +114,67 @@ read_pdf_reports <- function(path, cores = 1) {
   move <- function(d) if (is.na(d)) d else seq(d + 1, by = paste(max(y) - now, "years"), length.out = 2)[2] - 1
   data.frame(period_start = if (is.na(from)) from else seq(from, by = paste(max(y) - now, "years"), length.out = 2)[2],
              period_end = move(to))
+}
+
+# The currency a report is in, and the unit it says over its figures. The
+# report says it in two ways: in a sentence, that it is presented in Danish
+# kroner or in US dollars, and over its columns, as "t.kr.", "TDKK" or
+# "USD'000". The sentence is the surer and is taken first; else the code
+# printed most often over a column; else, where the columns say only their
+# years, the code most often in the text, as "4.102 t.kr." in a note. "kr." is
+# Danish kroner here: the reports are Danish, Greenlandic or Faroese.
+.PDF_CURRENCIES <- c("DKK", "USD", "EUR", "NOK", "SEK", "GBP", "ISK", "CHF", "JPY", "CNY", "CAD", "AUD", "PLN")
+.PDF_CURRENCY_WORDS <- c(
+  DKK = "danske kroner|danish kroner|danish krone|dkr\\b", USD = "amerikanske dollar|us ?dollars?|u\\.s\\. dollars?",
+  EUR = "\\beuro\\b", NOK = "norske kroner|norwegian kroner", SEK = "svenske kroner|swedish kronor",
+  GBP = "britiske pund|pounds? sterling", ISK = "islandske kroner|icelandic kr")
+.PDF_MILLIONS <- paste0("\\bmio\\.? ?(kr|dkk|usd|eur|nok|sek|gbp)\\b|\\b(dkk|usd|eur|nok|sek|gbp) ?(m|mio|mn|million)\\b|",
+                        "in millions|i millioner|(dkk|usd|eur) millions?")
+.pdf_currency <- function(text) {
+  none <- list(currency = NA_character_, unit = NA_real_)
+  l <- unlist(text)
+  if (!length(l)) return(none)
+  low <- tolower(l)
+  # In a sentence: "i danske kroner", "presented in USD".
+  said <- grepl("pr.sent|presentation|funktionel|functional|aflagt i|afl.gges i|opgjort i|reported in|presented in", low)
+  unit <- .pdf_unit_said(l)
+  for (cur in names(.PDF_CURRENCY_WORDS))
+    if (any(said & grepl(.PDF_CURRENCY_WORDS[[cur]], low))) return(list(currency = cur, unit = unit))
+  for (cur in .PDF_CURRENCIES)
+    if (any(said & grepl(paste0("\\b", cur, "\\b"), l))) return(list(currency = cur, unit = unit))
+  # The code with "T" or "t." before it for thousands, or "mio." for millions,
+  # and "kr." for Danish kroner.
+  count <- function(lines) {
+    n <- vapply(.PDF_CURRENCIES, function(cur)
+      sum(grepl(paste0("(\\b|\\bT|\\bt\\.? ?|\\bmio\\.? ?)", cur, "\\b"), lines, perl = TRUE)), 1L)
+    n[["DKK"]] <- n[["DKK"]] + sum(grepl("\\b(t\\.? ?|1\\.000 )?kr\\b\\.?|\\btkr\\b|\\bkroner\\b",
+                                         tolower(lines), perl = TRUE))
+    n
+  }
+  n <- count(l[.pdf_heading_line(l)])
+  if (!any(n > 0)) n <- count(l)
+  if (!any(n > 0)) return(none)
+  list(currency = names(n)[which.max(n)], unit = unit)
+}
+
+# Lines that may be over a column: short, and with no figures but years and
+# the thousand itself. "200 mio. kr." in a sentence on the going concern is an
+# amount, and says nothing of the unit of the figures.
+.pdf_heading_line <- function(l) {
+  rest <- gsub("(?<![0-9.])(20[0-9]{2}(/[0-9]{2,4})?|1\\.?000|'000|\u2019000)(?![0-9])", " ", l, perl = TRUE)
+  nchar(l) <= 60 & !grepl("[0-9]", rest)
+}
+
+# The unit said over the figures: 1,000 or 1,000,000 or 1, whichever is said
+# most often over a column; NA where none is said.
+.pdf_unit_said <- function(l) {
+  head <- tolower(l[.pdf_heading_line(l)])
+  th <- grepl(.PDF_THOUSANDS, head, perl = TRUE)
+  mio <- grepl(.PDF_MILLIONS, head, perl = TRUE)
+  plain <- !th & !mio & grepl(paste0("\\b(", paste(tolower(.PDF_CURRENCIES), collapse = "|"), "|kr)\\b"), head, perl = TRUE)
+  n <- c(sum(plain), sum(th), sum(mio))
+  if (!any(n > 0)) return(NA_real_)
+  c(1, 1000, 1e6)[which.max(n)]
 }
 
 # The lines of a page as text.

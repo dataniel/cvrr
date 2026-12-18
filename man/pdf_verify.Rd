@@ -4,7 +4,7 @@
 \alias{pdf_verify}
 \title{The statements in PDFs, found and checked}
 \usage{
-pdf_verify(x, xbrl = NULL, cores = 1)
+pdf_verify(x, xbrl = NULL, cores = 1, previous = NULL)
 }
 \arguments{
 \item{x}{What \code{\link[=pdf_text]{pdf_text()}} returned; or PDF files or folders, to be read
@@ -15,6 +15,11 @@ or \code{\link[=read_xbrl]{read_xbrl()}} returned, or a folder of XBRL files. \c
 
 \item{cores}{How many R processes to share the reports between. \code{1}, the
 default, uses only this session. See the section on many reports.}
+
+\item{previous}{What \code{pdf_verify()} returned for earlier years, to hold
+each report's figures for last year against: \code{NULL} for none. A report
+for the year before read in the same run is used first. So last year's
+reports, verified once, need not be read again.}
 }
 \value{
 An object of class \code{cvrr_pdf_accounts}, a list of tibbles:
@@ -26,7 +31,16 @@ An object of class \code{cvrr_pdf_accounts}, a list of tibbles:
 adds up: \code{"adds up"}, \code{"adds up this year"} (an earlier column does not),
 \code{"does not add up"} or \code{"not found"}. \code{notes} is the
 number of notes read, \code{figures} the number of figures, \code{ocr_pages} the
-number of pages read by text recognition.}
+number of pages read by text recognition. \code{currency} is the currency
+the report says it is in (\code{"DKK"}, \code{"USD"}, \code{"EUR"}, ...): in a
+sentence on how it is presented, else over its columns, else in its text;
+\code{NA} where it says none. \code{unit} is what most figures of the statements
+were printed in, 1 or 1,000, and \code{value} is in units; 1,000,000 for a
+report in millions, whose figures are as printed and named in a warning.
+\code{group} says if it has the statements of a group, by the words over a
+column or by two statements of which the parent's holds its shares in
+subsidiaries; see \code{basis} in \code{\link[=pdf_extract]{pdf_extract()}}. \code{why} is \code{"verified"}
+or why not, as \code{\link[=pdf_review]{pdf_review()}} tells it.}
 \item{\code{accounts}}{every statement and its notes, as \code{\link[=read_pdf_income]{read_pdf_income()}},
 with \code{statement} (\code{"income"}, \code{"assets"}, \code{"liabilities"}, \code{"cash flow"}
 or \code{"equity"}; for a note, the statement its line is in), \code{as_filed}:
@@ -52,7 +66,9 @@ line to its end. The lines are named as lines of the accounts, as
 of the statements or their notes: a note ends where a tax table begins,
 and a note that begins with the computation of taxable income is what
 comes after it, the tax at the rate and what is added to that.}
-\item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail}}
+\item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail},
+\code{diff} (what it is off by, where it can tell) and \code{share} (that over
+the total assets)}
 }
 }
 \description{
@@ -276,7 +292,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Ten more tell what to look into, and do not count against a report:
+Seventeen more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -331,6 +347,43 @@ other five the printed notes disagree with each other too, or a company
 was bought.
 }
 
+And the statements against each other, as \code{\link[=check_cashflow]{check_cashflow()}} and the
+checks between the statements of \code{\link[=xbrl_accounts]{xbrl_accounts()}} hold a filing. A cash
+flow can add up and still be wrong, for an amount read onto the wrong line
+leaves every total as it was; the rest of the report shows it. None of these
+is an identity, so they are judged within 5 per cent of the larger amount,
+and \code{detail} says which way a gap runs, for that tells a reason from a
+mistake. A thousand apart is said to be a unit read wrong.
+\itemize{
+\item \strong{purchases as in the fixed asset note}: what the cash flow says was
+bought is what the note says was added. Less is a lease, or assets that
+came with a company bought; more is cash spent on what the note never
+received.
+\item \strong{depreciation in the cash flow agrees}: what the cash flow adds back is
+the charge in the income statement.
+\item \strong{inventories as in the balance sheet}: the change in the cash flow is
+the change between the two years of the balance sheet.
+\item \strong{debt as in the balance sheet}: debt raised less repaid is what the
+long term debt, with the part of it due within a year, moved by; or with
+short term bank debt too. Borrowed more than owed is the one to look into:
+it is what a grant booked as a loan looks like.
+\item \strong{capital as in the balance sheet}: a capital increase for cash is what
+the capital and the share premium moved by.
+\item \strong{dividend as proposed}: the dividend paid is the one proposed at the
+end of last year.
+\item \strong{equity carried forward}: last year's equity, the result for the year
+and at most three of what else the report shows moved it (the dividend,
+the capital, treasury shares, the lines of the statement of changes in
+equity) come to this year's. It needs no statement of changes in equity,
+which internal accounts often leave out. Over 149 public reports read in
+2026 it was asked of 123, and 114 agreed.
+}
+
+Each check that says no has the amount it is off by in \code{diff}, where it
+can tell, and that over the total assets in \code{share}: a krone out and half
+the balance sheet out are both a no. \code{\link[=pdf_review]{pdf_review()}} sorts them by cause and
+size, with the pages to open.
+
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its
 income statement adds up and no check that counts says no; look at the
 others by hand.
@@ -341,7 +394,10 @@ others by hand.
 t <- pdf_text("internt")
 a <- pdf_verify(t, xbrl = read_reports("materiale/xbrl"))
 a                                    # what passed and what failed
-a$checks[a$checks$ok \%in\% FALSE, ]   # why
+pdf_review(a)                        # what failed, why, and where to look
+
+# Next year, with this year's verified reports to hold last year against
+b <- pdf_verify(pdf_text("internt-2024"), previous = a)
 pdf_extract(a, "income")
 pdf_write(a, "regnskaber.xlsx")
 }

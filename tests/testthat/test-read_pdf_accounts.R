@@ -540,6 +540,20 @@ test_that("last year is held against the report for it", {
   expect_true(ch$ok[ch$period_end == as.Date("2023-12-31")])
   expect_true(is.na(ch$ok[ch$period_end == as.Date("2022-12-31")]))
   expect_true("last year as reported then" %in% .PDF_ADVICE)
+
+  # Last year verified before, and handed in instead of read again.
+  before <- suppressWarnings(pdf_verify(pdf_text(then)))
+  b <- suppressWarnings(pdf_verify(pdf_text(now), previous = before))
+  expect_true(b$checks$ok[b$checks$check == "last year as reported then"])
+  # A figure of last year's that this year's report gives otherwise is told.
+  then_wrong <- before
+  i <- then_wrong$accounts$label == "Personaleomkostninger" | grepl("Personaleomkostninger$", then_wrong$accounts$label)
+  then_wrong$accounts$value[which(i)[1]] <- -1
+  then_wrong$accounts$value[then_wrong$accounts$part == "statement" & then_wrong$accounts$statement == "income" &
+                              then_wrong$accounts$line == max(then_wrong$accounts$line[then_wrong$accounts$statement == "income"])] <- 1
+  c <- suppressWarnings(pdf_verify(pdf_text(now), previous = then_wrong))
+  expect_false(c$checks$ok[c$checks$check == "last year as reported then"])
+  expect_error(pdf_verify(pdf_text(now), previous = list()), "previous")
 })
 
 test_that("a word set in pieces is mended, two words set tight are not", {

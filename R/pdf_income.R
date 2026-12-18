@@ -827,15 +827,15 @@ read_pdf_income <- function(path, cores = 1) {
 .pdf_units <- function(s, in_thousands, like = NULL) {
   o <- .pdf_over(s$L, s$rows[1], s$at, s$top)
   each <- tolower(ifelse(is.na(o$header), "", o$header))
-  big <- grepl(.PDF_THOUSANDS, each, perl = TRUE) | grepl("\\bt\\.? ?(dkk|kr)", each)
-  plain <- !big & grepl("\\b(kr|dkk)\\b", each)
+  big <- grepl(.PDF_THOUSANDS, each, perl = TRUE) | grepl("\\bt\\.? ?(dkk|kr|usd|eur|nok|sek|gbp)", each)
+  plain <- !big & grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", each)
   all <- grepl(.PDF_THOUSANDS, o$above, perl = TRUE) && !any(plain)
   # A note that does not say is in the units of its statement, column by column.
   if (!any(big) && !any(plain) && !all && length(like$unit) == length(each) &&
-      !grepl("\\b(kr|dkk)\\b", o$above))
+      !grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", o$above))
     return(list(header = o$header, unit = like$unit))
   if (!any(big) && !any(plain) && !all)
-    all <- in_thousands && !grepl("\\b(kr|dkk)\\b", o$above)
+    all <- in_thousands && !grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", o$above)
   list(header = o$header, unit = ifelse(big | (all & !plain), 1000, 1))
 }
 
