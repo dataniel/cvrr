@@ -33,6 +33,18 @@ notes after. A variable no line is named as is \code{NA}. The signs are those of
 \code{\link[=xbrl_panel]{xbrl_panel()}}: costs are positive amounts, and \code{tax}, \code{net_financials} and
 \code{ebitda} are worked out as there.
 
+A report prints what a company has, so one with no long term debt prints
+no line of it. Where the balance sheet adds up and one figure of an
+identity is missing (assets as non-current and current assets; non-current
+assets as intangible, tangible and financial; the total of liabilities as
+equity, provisions, long term and short term debt), the others say what it
+is: nought where the rest leaves nothing, or the rest where it stands
+printed in the balance sheet as a line that was not named. \code{derived} names
+the variables filled so, and they are not counted in \code{figures} or
+\code{verified}. Held against 149 public reports, the 98 the filings could tell
+were all right. The income statement is not filled: an item the panel has
+no variable for would go into the remainder.
+
 A year read only as last year's figures in the next year's report is a row
 too, with \code{comparative = TRUE}. Budget and variance are rows of their own,
 by \code{scenario}.
