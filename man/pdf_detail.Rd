@@ -77,10 +77,10 @@ So the details always come to the statement's own lines, and these to its
 total, wherever the statement itself adds up.
 
 A note to a line of the income statement may end in the line's amount and
-still not add up to it: the note was added wrong, or a line of it was not
-read. There the lines of the note are taken all the same, with a detail
+still not add up to it: the specification may be incomplete, added wrong, or
+partly unread. The available lines are kept, with a detail
 named \code{"Residual"} for the rest of the line, so that the details come to it.
-That is only where the lines of the note make the most of the line, and
+The note's own total must agree with the statement line. This is
 never in the balance sheet or the cash flow, whose notes end in the line's
 amount by chance more often than they add up wrong. The lines of such a
 note are not verified, nor is the residual, and \code{residual} marks it.

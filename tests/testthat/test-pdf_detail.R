@@ -107,15 +107,21 @@ test_that("a note that ends in its line but adds up wrong gets a residual", {
   ex <- pdf_extract(a, "income")
   expect_equal(sum(ex$residual), 1L)
 
-  # A note that is a small part of its line under a total of the line is no
-  # breakdown of it: the line stands as printed.
+  # An incomplete specification may leave most of its anchored total
+  # unspecified: keep the printed components and name the rest.
   part <- notes
   part[[8]] <- c("Lønninger", "300.000", "1.210.000")
   part[[9]] <- c("Pension", "100.000", "90.000")
   a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, part)))
   st <- pdf_detail(a)$status
-  expect_equal(st$residual, 0L)
-  expect_equal(st$kept, "Personaleomkostninger; Andre eksterne omkostninger")
+  expect_equal(st$residual, 1L)
+  expect_equal(st$kept, "Andre eksterne omkostninger")
+  ex <- pdf_extract(a, "income")
+  staff <- ex[ex$statement_line == "Personaleomkostninger", ]
+  expect_equal(staff$value, c(-300000, -100000, -1000000))
+  expect_equal(staff$residual, c(FALSE, FALSE, TRUE))
+  expect_false(any(staff$verified))
+  expect_equal(sum(ex$value[ex$kind == "detail"]), 500000)
 })
 
 test_that("earlier years come only where asked for", {
@@ -575,4 +581,23 @@ test_that("the public report and the internal one for a year are one, set out fr
   expect_false(d$status$differ)
   expect_equal(basename(d$status$file), "internt regnskab 2023.pdf")
   expect_true("Nettooms\u00e6tning" %in% d$lines$statement_line)
+})
+
+test_that("one specified component can leave a residual against the note's own total", {
+  partial <- notes[-9]
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, partial)))
+  ex <- pdf_extract(a, "income")
+  staff <- ex[ex$statement_line == "Personaleomkostninger", ]
+  expect_equal(staff$value, c(-1300000, -100000))
+  expect_equal(staff$residual, c(FALSE, TRUE))
+  expect_false(any(staff$verified))
+  expect_equal(sum(ex$value[ex$kind == "detail"]), 500000)
+
+  # The note's own total must agree with the main statement.
+  partial[[9]] <- c("I alt", "1.350.000", "1.300.000")
+  a <- suppressWarnings(read_pdf_accounts(detail_report(front, statement, partial)))
+  ex <- pdf_extract(a, "income")
+  staff <- ex[ex$statement_line == "Personaleomkostninger", ]
+  expect_equal(staff$value, -1400000)
+  expect_false(any(staff$residual))
 })

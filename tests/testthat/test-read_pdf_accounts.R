@@ -1493,3 +1493,20 @@ test_that("a file that cannot be read for an error leaves itself out, and not th
   expect_equal(basename(a$reports$file), "a.pdf")
   expect_true(a$reports$verified)
 })
+
+test_that("a numbered note leaves its own specifications available for deeper detail", {
+  numbered <- statement
+  numbered[[6]][1] <- "4. Andre eksterne omkostninger"
+  numbered_more <- more
+  numbered_more[[3]][1] <- "4. Andre eksterne omkostninger"
+  a <- read_pdf_accounts(report(front, numbered, specs, numbered_more))
+  n <- a$accounts[a$accounts$column == 1 & a$accounts$label == "Husleje", ]
+  expect_equal(n$level, 2L)
+  expect_equal(n$explains, "Lokaleomkostninger")
+  expect_equal(n$value, -360000)
+  ex <- pdf_extract(a, "income")
+  expect_equal(ex$value[ex$label == "Husleje"], -360000)
+  expect_equal(ex$depth[ex$label == "Husleje"], 2L)
+  expect_false(any(ex$label == "Lokaleomkostninger"))
+  expect_equal(sum(ex$value[ex$kind == "detail"]), 500000)
+})

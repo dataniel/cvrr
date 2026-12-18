@@ -1095,6 +1095,20 @@ read_pdf_income <- function(path, cores = 1) {
             refs = m$note[some], off = off)
   b$unit <- .pdf_units(b, in_thousands, like)
   hit <- .pdf_same(V, b$unit$unit, s$V[j, ], unit$unit)
+  # A numbered note can contain specifications of its own lines after its
+  # total. End this table before the first such heading, leaving those rows
+  # available to the recursive note reader instead of marking them used.
+  if (identical(s$kind, "income") && any(hit & r$sum)) {
+    end <- which(hit & r$sum)[1]
+    parts <- which(seq_along(label) < end & !r$sum)
+    keys <- .pdf_label_key(label[parts])
+    subnote <- z$rows[!z$L$has[z$rows] & z$rows > i[end] &
+                       .pdf_label_key(z$L$words[z$rows]) %in% keys[nzchar(keys)]]
+    if (length(subnote)) {
+      z$rows <- z$rows[z$rows < subnote[1]]
+      return(.pdf_note_read(z, s, j, unit, in_thousands, like, up))
+    }
+  }
   # The amount is in the note: as the sum of the lines above, as the first of
   # them, or under the name it has in the statement.
   # A note to the balance sheet, the cash flow or the equity ends in the amount:

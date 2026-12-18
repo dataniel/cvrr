@@ -24,10 +24,10 @@
 #' total, wherever the statement itself adds up.
 #'
 #' A note to a line of the income statement may end in the line's amount and
-#' still not add up to it: the note was added wrong, or a line of it was not
-#' read. There the lines of the note are taken all the same, with a detail
+#' still not add up to it: the specification may be incomplete, added wrong, or
+#' partly unread. The available lines are kept, with a detail
 #' named `"Residual"` for the rest of the line, so that the details come to it.
-#' That is only where the lines of the note make the most of the line, and
+#' The note's own total must agree with the statement line. This is
 #' never in the balance sheet or the cash flow, whose notes end in the line's
 #' amount by chance more often than they add up wrong. The lines of such a
 #' note are not verified, nor is the residual, and `residual` marks it.
@@ -431,40 +431,43 @@ pdf_detail <- function(x, statement = c("income", "balance", "cash_flow"), scena
 }
 
 # A note to a line of the income statement whose total is the line, with
-# the lines above it not coming to it: the note added wrong, or one of its
-# lines was not read. Those lines are the details, and a residual is the
+# the lines above it not coming to it: an incomplete specification, a wrong
+# amount, or an unread line. Those lines are the details, and a residual is the
 # rest of the line, so that the details still come to it. Two lines at the
-# least, as it takes two to add wrong. The total is the line's amount with
+# least, one specified amount and its total. The total is the line's amount with
 # or without the minus: a note that does not add up has not been given the
 # sign of its line (see .pdf_turn_note), and is given it here.
 #
-# Only the income statement, and only a residual of less than half the
-# line: the lines of the note must make the most of it. Over 342 public
-# reports (2020-2024) this rule took one note in the income statement, the
-# staff costs, at 1 % of the line; the filing shows a digit lost in reading
-# (27,000 for 257,000), so the residual is that, and the lines are
-# `verified = FALSE`. Let loose on the balance sheet and the cash flow it
+# Only the income statement, with the note's own total matching its line.
+# An incomplete specification may leave most of that total unexplained, so
+# the residual has no upper bound: the note is kept and the residual marked,
+# to be looked at by hand where it is large. Under the earlier rule (three
+# lines at the least, a residual under half the line), over 342 public
+# reports (2020-2024), residuals recovered one staff note: 1 % of the line,
+# with the filing showing a digit lost in reading (27,000 for 257,000), so
+# the residual is that, and the lines are `verified = FALSE`. The looser
+# rule is not yet measured against them. Let loose on the balance sheet and
+# the cash flow it
 # took 20 notes, none a breakdown of its line: work in progress (the sales
 # value less what was invoiced), deferred tax as it moved, the share
 # capital as it was paid in. A line of such a note had the line's amount by
 # chance, and the residual was from 18 % to 38 times the line.
 # The lines of the note, with `residual`, or NULL.
 .pdf_note_short <- function(z, part, value) {
-  if (is.na(value) || value == 0 || length(part) < 3) return(NULL)
+  if (is.na(value) || value == 0 || length(part) < 2) return(NULL)
   v <- z$value[part]
-  at <- which(seq_along(part) >= 3 & !is.na(v) &
+  at <- which(seq_along(part) >= 2 & !is.na(v) &
                 abs(abs(v) - abs(value)) <= .pdf_detail_room(c(v, value)))
   if (!length(at)) return(NULL)
   at <- at[1]
   rows <- z[part[seq_len(at - 1L)], , drop = FALSE]
   if (anyNA(rows$value)) return(NULL)
   if (sign(v[at]) != sign(value)) rows$value <- -rows$value
-  if (abs(value - sum(rows$value)) >= abs(value) / 2) return(NULL)
   rest <- z[part[at], , drop = FALSE]
   rest$label <- .RESIDUAL
   rest$element <- NA_character_
   rest$value <- value - sum(rows$value)
-  # Worked out, not printed; and the lines that do not add up cannot all be right.
+  # Worked out, not printed; the specification is not independently reconciled.
   rest$verified <- FALSE
   rows$verified <- FALSE
   rest$confirmed <- FALSE
