@@ -1078,12 +1078,15 @@ print.cvrr_pdf_accounts <- function(x, ...) {
 # A fixed asset note read in kroner that is in thousands. Its sums hold in
 # either unit, so only the balance sheet tells: where none of its carrying
 # amounts is a line of the assets, and most of them are when multiplied by a
-# thousand, the note is in thousands. Of 149 public reports read in 2026, two
-# had such a note; held against the cash flow, one of them said 4.314 bought
-# where 4.314.000 was. "assets in the balance sheet" let them through, as it
+# thousand, the note is in thousands. Of 149 public reports read in 2026, 97
+# had a fixed asset note and three were such; held against the cash flow, one
+# of them said 4.314 bought where 4.314.000 was. "assets in the balance sheet" let them through, as it
 # allows a thousand between documents.
+# The reports put right are in attr(, "rescaled"), for measuring.
 .pdf_movements_scale <- function(movements, accounts) {
+  attr(movements, "rescaled") <- integer()
   if (!nrow(movements) || !nrow(accounts)) return(movements)
+  done <- integer()
   bs <- accounts[accounts$part %in% "statement" & accounts$statement %in% "assets" & !is.na(accounts$value), ,
                  drop = FALSE]
   for (i in unique(movements$id[movements$unit %in% 1])) {
@@ -1097,7 +1100,9 @@ print.cvrr_pdf_accounts <- function(x, ...) {
     if (any(exact) || mean(up) < 0.5) next
     movements$value[m] <- movements$value[m] * 1000
     movements$unit[m] <- 1000
+    done <- c(done, i)
   }
+  attr(movements, "rescaled") <- done
   movements
 }
 
