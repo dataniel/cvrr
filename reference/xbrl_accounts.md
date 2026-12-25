@@ -128,9 +128,8 @@ company at all; they are what the checks concluded about one filing.
   after the reporting period, mortgages and contingent liabilities.
 
 `what` builds only the tables named, and skips the work they do not
-need: the checks are the expensive part, and `what = "company"` still
-runs them because that row reports their verdicts, while
-`what = "location"` runs none of them.
+need. The checks are the expensive part, and they are run for `checks`
+and for the statements: `what = "company"` runs none of them.
 
 ## Whether it adds up
 
@@ -240,6 +239,17 @@ is a filing that lacks one of the figures.
   is the largest difference.
   [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
   lists them in `subtotals`.
+
+- `notes_add_up` – the notes that itemise a line of the income
+  statement, such as staff costs, finance items and tax, come to that
+  line. `notes_gap` is the largest difference. A part may have either
+  sign, because filers write a refund or a deduction both ways. In 4,304
+  filings 1,892 have such a note, and 18 of them do not add up.
+
+- `distribution_adds_up` – the dividends, the reserves and what is
+  carried forward come to the result for the year. `distribution_gap` is
+  what is missing: often an extraordinary dividend that only the text
+  mentions. Of 1,856 distributions 8 do not add up.
 
 ## The income statement as a sum
 

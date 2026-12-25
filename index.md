@@ -7,11 +7,12 @@ experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](h
 
 > **Experimental.** From a list of CVR numbers to analysable accounting
 > data, in one package: search Erhvervsstyrelsens distribution service,
-> download what it found, and parse the machine-readable filings. Danish
-> and Greenlandic companies alike — Greenland’s own register was folded
-> into CVR in 2018, and its companies file under the same taxonomy.
-> Split out of [daos](https://github.com/dataniel/daos), and named for
-> the functions it has always been made of.
+> download what it found, and read it, the XBRL filings and the printed
+> reports alike. Danish and Greenlandic companies alike — Greenland’s
+> own register was folded into CVR in 2018, and its companies file under
+> the same taxonomy. Split out of
+> [daos](https://github.com/dataniel/daos), and named for the functions
+> it has always been made of.
 
 ## Installation
 
@@ -38,24 +39,36 @@ d$left_out          # the reports that are not in the data, and why
 [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
 finds every annual report and downloads the XBRL. Any number of
 companies will do, and an interrupted run is finished by running the
-same call again. `type = c("xml", "pdf")` fetches the printed report as
-well, and `"xhtml"` what listed companies file. It returns the hits,
-everything the search found, and saves them as `hits.rds` in the folder.
-Without a folder it only searches, and the hits can be filtered and
-given back:
+same call again. `type = c("xbrl", "pdf")` fetches the printed report as
+well, `"xhtml"` is what listed companies file, and `"all"` is all three.
+With `fallback = TRUE` the formats are an order of preference: the PDF
+only for the reports that have no XBRL.
+
+To look before you download, search with
+[`find_reports()`](https://dataniel.github.io/cvrr/reference/find_reports.md).
+The hits are kept as `hits.rds` in the folder, so they can be seen again
+another day, and another format fetched without a new search:
 
 ``` r
-hits <- fetch_reports("12345678", 2020:2024, contact = "you@example.com")
-fetch_reports(hits[hits$slutdato >= "2023-01-01", ], path = "materiale")
+hits <- find_reports("12345678", 2020:2024, "materiale", contact = "you@example.com")
+hits                                    # which reports, in which formats
+fetch_reports(hits[hits$period_end >= "2023-01-01", ])
+
+hits <- read_hits("materiale")          # another day
+fetch_reports(hits, type = "pdf")
 ```
+
+Put your address in `.Renviron` as `CVR_CONTACT=you@example.com`, and
+`contact` can be left out.
 
 [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
 reads the filings, corrects the figures that are demonstrably tagged
 wrong, runs the checks and builds the tables, all from the same
 corrected facts. A report that does not add up is marked and not
-removed. Only XBRL can be read; a report that exists only as PDF or
-XHTML is listed in `left_out`. Give it the register, and the panel has
-each company’s industry and compares within it:
+removed. It reads XBRL; a report that exists only as PDF or XHTML is
+listed in `left_out`, and the PDFs have [a route of their
+own](#the-printed-report). Give it the register, and the panel has each
+company’s industry and compares within it:
 
 ``` r
 d <- read_reports("materiale", register = cvr_register("register.rds"))
@@ -64,8 +77,8 @@ xbrl_report(d, "12345678.html", cvr = "12345678")
 
 With thousands of reports, `cores` shares the work between several R
 processes. It needs the package mirai, and the result is the same. 4,304
-reports took six and a half minutes with one core and under two minutes
-with eight:
+reports took about a minute with one core and 23 seconds with eight.
+Below some 500 reports one core is as fast:
 
 ``` r
 d <- read_reports("materiale", cores = 8)
@@ -199,11 +212,12 @@ It is built from the statements as
 [`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md)
 gives them, after the tagging has been put right. One sign convention
 holds throughout: costs are positive amounts, a loss is negative, and
-tax is signed by the two results on either side of it. A figure the
-filing does not report is `NA` and never an estimate. Most class B
-filings start at the gross profit, so `revenue` is there for 13% of the
-corpus and `gross_profit` for 97%. In 99.9% of rows the assets equal
-equity, provisions and debt.
+tax is signed by the two results on either side of it. A cost the
+statement adds, as depreciation written back, is in truth an income and
+is below zero. A figure the filing does not report is `NA` and never an
+estimate. Most class B filings start at the gross profit, so `revenue`
+is there for 13% of the corpus and `gross_profit` for 97%. In 99.9% of
+rows the assets equal equity, provisions and debt.
 
 ## Ratios, and how robust a company is
 
@@ -267,11 +281,13 @@ s[s$severity == "high", ]
 The checks cover an auditor’s qualified, adverse or missing opinion and
 a going concern uncertainty, a balance sheet that does not balance, an
 income statement step no signs explain, a cash flow statement that does
-not add up or reports borrowing the balance sheet does not owe, and
-balances that reopen on a different amount in the next year’s filing.
-Each finding carries its amount and its share of total assets, so a
-rounding difference at a large company does not outrank a real gap at a
-small one.
+not add up or reports borrowing the balance sheet does not owe, balances
+that reopen on a different amount in the next year’s filing, equity that
+moved without a reason, notes that do not come to their line, and what
+is hardly plausible, such as staff costs with no employees. Each finding
+carries its amount and its share of total assets, so a rounding
+difference at a large company does not outrank a real gap at a small
+one.
 
 The tagging is put right before the accounts are screened.
 [`xbrl_standardise()`](https://dataniel.github.io/cvrr/reference/xbrl_standardise.md)
@@ -279,14 +295,13 @@ finds figures tagged in thousands where the filing is in kroner and puts
 them back. It also reverses a cash flow sign where the activity adds up
 only that way. A sign the activity adds up with is left alone, because
 then it means something. It keeps the figure as tagged beside the
-corrected one. Without that step, 41 of the 54 serious findings over
-4,304 Danish and Greenlandic filings for 2020-2024 were such figures.
-With it, 147 figures and 17 signs are corrected first. Then 579 filings
-have a finding and 90 a serious one. The serious findings are 81
-auditor’s opinions that are qualified, adverse or missing, and 11 cash
-flow figures that do not add up. Each finding carries the filing’s
-background (accounting class, legal form, level of assurance, part of a
-group or not), so like can be compared with like.
+corrected one. Over 4,304 Danish and Greenlandic filings for 2020-2024,
+148 figures and 17 signs are corrected first. Then 957 filings have a
+finding and 90 a serious one. The serious findings are 81 auditor’s
+opinions that are qualified, adverse or missing, and 11 cash flow
+figures that do not add up. Each finding carries the filing’s background
+(accounting class, legal form, level of assurance, part of a group or
+not), so like can be compared with like.
 
 A finding is a reason to read the report, not a conclusion about it.
 
@@ -308,21 +323,44 @@ cf <- check_cashflow(x)
 cf[cf$verdict == "borrowed more than owed", ]
 ```
 
-## Two forms, one of them useful
+## The printed report
 
-A filing usually exists as both a PDF and an XML file. The XML is XBRL —
-the machine-readable form — and
+A filing usually exists as both a PDF and an XML file. The XML is XBRL,
+the machine-readable form, and
 [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)
 turns it into a tibble with one row per reported fact: its value, its
 context dates, its unit, the namespace that identifies it in the
-taxonomy, and every dimension the context carries,
-`ConsolidatedSoloDimension` included.
+taxonomy, and every dimension the context carries.
 
-The PDF is the human-readable version, and there is no parser for it
-here. For older filings, small companies, and reports that are a scan of
-paper, the PDF is the only digital trace, and turning one back into a
-table is a different kind of work. That is what
-[taxmill](https://github.com/dataniel/taxmill) is for.
+The PDF has what the XBRL leaves out, such as the specifications in the
+notes. Internal accounts, which are never filed, are in a PDF only.
+Three steps read it, on your own machine:
+
+``` r
+t <- pdf_text("internt")                # the words; scanned pages recognised
+saveRDS(t, "internt.rds")               # the slow step, done once
+
+a <- pdf_verify(t)                      # the statements, read and checked
+a                                       # what passed and what failed
+pdf_review(a)                           # why it failed, and the page to open
+
+pdf_extract(a, "income")                # tidy, and only what holds
+pdf_write(a, "regnskaber.xlsx")         # all of it as a workbook
+```
+
+A figure read from a page may be read wrong, so a report counts as
+verified only where its statements add up and agree with each other. Of
+330 public reports with text in the PDF, 299 did. Some of the others
+disagree with themselves in print. With the filings at hand,
+`pdf_verify(t, xbrl = )` holds the two against each other.
+
+Two reports seldom print staff costs at the same depth. So
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+gives every line the same place in all reports beside the printed one:
+`level_1` is the group, `level_2` the line of the Danish Financial
+Statements Act, and `level_3` what is told under it. `placed` says how
+the place was found, and `place = c("Fremmed arbejde" = "Vareforbrug")`
+puts a name where you want it.
 
 ## Signs
 
@@ -435,6 +473,8 @@ The rest are the parts, in the order the route runs.
 
 | Function | Description |
 |----|----|
+| [`find_reports()`](https://dataniel.github.io/cvrr/reference/find_reports.md) | What the companies have published, and in which formats, without downloading it; the hits can be kept |
+| [`read_hits()`](https://dataniel.github.io/cvrr/reference/read_hits.md) | The hits of an earlier search again, and which documents have been downloaded since |
 | [`clean_cvr()`](https://dataniel.github.io/cvrr/reference/clean_cvr.md) | Standardise CVR numbers to 8 digits: strip a DK prefix, spaces and dashes |
 | [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md) | Build an Elasticsearch query for published annual reports |
 | [`cvr_search()`](https://dataniel.github.io/cvrr/reference/cvr_search.md) | Send a query to Erhvervsstyrelsens distribution service |
@@ -488,10 +528,12 @@ The rest are the parts, in the order the route runs.
 |----|----|
 | [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md) | Step 1: the text of every page, with its place; scanned pages and pictures recognised on the machine. Keep it with [`saveRDS()`](https://rdrr.io/r/base/readRDS.html), and the recognition is done once |
 | [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md) | Step 2: whose reports they are, the income statement, balance sheet, cash flow and equity with their notes, and the fixed assets, checked within each statement, between them and against the XBRL filing; the tax pages behind internal accounts read apart and held against them; printed, what passed and what failed for each report |
-| [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md) | Step 3: `"income"`, `"balance"`, `"cash_flow"`, `"fixed_assets"` or `"equity"`, tidy and verified: the statements as far down as the notes go, so the details come to the result, the totals or the change in cash; fixed assets class by class and equity reserve by reserve from start to end, ending in the balance sheet |
+| [`pdf_review()`](https://dataniel.github.io/cvrr/reference/pdf_review.md) | What failed, why, and the pages to open, sorted by cause and size |
+| [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md) | Step 3: `"income"`, `"balance"`, `"cash_flow"`, `"fixed_assets"`, `"equity"`, `"key_figures"` or the `"panel"`, tidy and verified: the statements as far down as the notes go, so the details come to the result, the totals or the change in cash; fixed assets class by class and equity reserve by reserve from start to end, ending in the balance sheet |
 | [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md) | The printed accounts against the filed, line by line: which agree, which differ, and which are in one of them only |
 | [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md) | The filed income statement, balance sheet, cash flow or fixed assets in the shape of [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md), each line set out from those under it where they add up; `pdf_extract(xbrl = )` puts the two together, the filing’s lines with the PDF’s specifications, and what one leaves out from the other |
 | [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md) | All of it as a workbook to read: what was found and verified, each statement as printed, and every figure |
+| [`pdf_copy_ascii()`](https://dataniel.github.io/cvrr/reference/pdf_copy_ascii.md) | Copy PDFs to names R can read, where a folder has names it cannot |
 | [`read_pdf_tables()`](https://dataniel.github.io/cvrr/reference/read_pdf_tables.md) | Every table in a PDF, line by line, with its title, columns, and which lines are sums |
 
 **Does it add up?**

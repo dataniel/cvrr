@@ -13,7 +13,7 @@ debit/credit marking arrive with the facts rather than in a second step."></head
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -77,8 +77,8 @@ are usually filed by year.</p></dd>
 
 <dt id="arg-cores">cores<a class="anchor" aria-label="anchor" href="#arg-cores"></a></dt>
 <dd><p>How many processes to read with. <code>1</code>, the default, reads in
-this session. More needs the package <span class="pkg">mirai</span>, and pays from a few
-hundred filings. See <code><a href="read_reports.html">read_reports()</a></code>.</p></dd>
+this session, 1,500 filings in six seconds. More needs the package
+<span class="pkg">mirai</span>, and is for folders larger than that. See <code><a href="read_reports.html">read_reports()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -161,6 +161,12 @@ the parent's alone – so keeping only the first member would silently mix
 consolidated and solo amounts. All members are returned in
 <code>explicit_member</code>, semicolon-separated, with the dimension each belongs to
 in <code>dimensions</code> in the same order.</p>
+<p>A <code>typedMember</code> is in there with them: a dimension whose members the filer
+makes up, most often a number. That is how a filing tells its auditors, its
+board and its subsidiaries apart, so without it the equity of a subsidiary
+is the company's own, stated a second time. In 4,304 filings 26 state the
+equity and the result of related companies that way, and 73 name cash flow
+lines of their own.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

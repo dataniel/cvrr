@@ -24,11 +24,11 @@ add_taxonomy(x, taxonomy = NULL, dimensions = TRUE)
 
   A `cvrr_taxonomy` from
   [`read_taxonomy()`](https://dataniel.github.io/cvrr/reference/read_taxonomy.md),
-  or a list of them. `NULL`, the default, uses the taxonomies packaged
-  with cvrr – see
+  or a list of them, for taxonomies newer than those packaged with cvrr.
+  They are used for the filings that declare them, and the packaged ones
+  for the rest. `NULL`, the default, uses the packaged ones alone – see
   [cvrr_taxonomy_tables](https://dataniel.github.io/cvrr/reference/cvrr_taxonomy_tables.md)
-  – which covers 20121001 to 20251001 and needs nothing on disk. Pass a
-  package only for a taxonomy those do not hold.
+  – which cover 20121001 to 20251001 and need nothing on disk.
 
 - dimensions:
 
@@ -91,13 +91,15 @@ about it. Two kinds do not:
   reads, so dropping them would mean reading every filing twice. They
   come back with `statement` `NA`.
 
-- **Facts whose taxonomy version is unknown**, because the filing
-  declares an entry point newer than the packaged tables. Every taxonomy
-  column is `NA` and one warning names the version, so a filing from a
-  taxonomy this release has not caught up with degrades to its raw facts
-  instead of disappearing.
-  [`read_taxonomy()`](https://dataniel.github.io/cvrr/reference/read_taxonomy.md)
-  on the published package fixes it.
+- **Facts whose taxonomy is unknown**, because the filing declares an
+  entry point no version has. Every taxonomy column is `NA` and one
+  warning names it, so the filing degrades to its raw facts instead of
+  disappearing.
+
+A filing that is merely newer than the packaged tables is placed by the
+newest version they hold, and a message says so – see
+[cvrr_taxonomy_tables](https://dataniel.github.io/cvrr/reference/cvrr_taxonomy_tables.md)
+for how close that comes.
 
 ## One row per statement
 

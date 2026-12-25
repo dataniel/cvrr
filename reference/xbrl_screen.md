@@ -12,7 +12,8 @@ up, and how much does it matter?
 xbrl_screen(
   x,
   basis = c("parent", "consolidated"),
-  what = c("auditor", "balance", "income", "cashflow", "continuity"),
+  what = c("auditor", "balance", "income", "cashflow", "continuity", "statements",
+    "notes", "plausibility"),
   materiality = 0.01,
   standardise = TRUE
 )
@@ -37,7 +38,9 @@ xbrl_screen(
 - what:
 
   Which checks to run: any of `"auditor"`, `"balance"`, `"income"`,
-  `"cashflow"` and `"continuity"`. All of them by default.
+  `"cashflow"`, `"continuity"` (between filings), `"statements"`
+  (between statements), `"notes"` and `"plausibility"`. All of them by
+  default.
 
 - materiality:
 
@@ -79,8 +82,9 @@ names it:
   be judged, and rank with the arithmetic; the last is a risk, not an
   error.
 
-- `"balance sheet"` – the debit side does not equal the credit side, or
-  one line is stated twice with two amounts
+- `"balance sheet"` – the debit side does not equal the credit side, one
+  line is stated twice with two amounts, or a subtotal is less than the
+  lines below it
   ([`check_statement()`](https://dataniel.github.io/cvrr/reference/check_statement.md)).
 
 - `"income statement"` – a step of the cascade that no assignment of
@@ -95,10 +99,58 @@ names it:
 
 - `"between filings"` – a balance that reopened on a different amount in
   the next filing
-  ([`check_continuity()`](https://dataniel.github.io/cvrr/reference/check_continuity.md)).
-  Income statement comparatives are left out, because they are
-  reclassified routinely. With `standardise = FALSE`, also a figure
-  written in the other unit.
+  ([`check_continuity()`](https://dataniel.github.io/cvrr/reference/check_continuity.md)),
+  or a report in another currency than the year before. Income statement
+  comparatives are left out, because they are reclassified routinely.
+  With `standardise = FALSE`, also a figure written in the other unit.
+
+- `"between statements"` – equity that moved by more than the result and
+  the movements the filing states, depreciation that is not the fixed
+  asset note's, or a group whose equity is not its parent's.
+  [`xbrl_accounts()`](https://dataniel.github.io/cvrr/reference/xbrl_accounts.md)
+  says how each is worked out.
+
+- `"notes"` – a note on staff costs, finance items or tax whose parts do
+  not come to its total, or a distribution that does not come to the
+  result.
+
+- `"plausibility"` – something that adds up and still cannot be right,
+  or hardly can. See the section below.
+
+## Hardly can be right
+
+Held against a date, the law or last year's report instead of a sum. In
+parentheses, how many of 4,304 filings each found:
+
+- the report is signed or approved before the year ended (13), or more
+  than a year after its end (2);
+
+- the share capital is below the least the law has allowed for the legal
+  form (35). Often the whole equity has been tagged as share capital, or
+  the currency is not the kroner it says;
+
+- the proposed dividend is more than the free reserves (3);
+
+- revenue, or a line of the balance sheet outside equity, is below zero
+  (5);
+
+- there are staff costs of more than 200,000 and no employees (26);
+
+- the result and total assets are last year's to the krone (1);
+
+- the equity ratio the filing states is not the one its figures give (3
+  of 135 that state one);
+
+- the filing says accounting class B and has been over two of the three
+  size limits two years running (5);
+
+- the key figures of several years are dated to other years (32), as
+  2002, 2001 and 2000 in a report for 2023, or are 0 for the assets, the
+  equity and the result of an earlier year (46). The printed report was
+  at hand for 10 and 13 of them, and had the right years and amounts
+  every time: it is the tagging that is wrong. See
+  [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md),
+  which puts the years in order.
 
 ## The tagging first, the accounts second
 
@@ -129,9 +181,13 @@ accounts. `share` is the amount against the filing's total assets, and
 - `"medium"` – a going concern uncertainty, or something is unexplained
   but the statements still close: borrowing without debt to match, an
   income statement step no signs explain, a line stated with two
-  amounts.
+  amounts, a subtotal less than its lines, a dividend beyond the
+  reserves, an amount below zero that cannot be, last year's figures
+  handed in again; or equity moved, unexplained, by more than a quarter
+  of total assets.
 
-- `"low"` – a lead: a figure restated between filings.
+- `"low"` – a lead: a figure restated between filings, two places that
+  do not agree, a date or a capital that looks wrong.
 
 A finding under `materiality` of total assets moves down one level, so a
 rounding difference on a large company does not sit above a real one on

@@ -10,15 +10,19 @@ read wrong, is left out and the line stands as printed; status names it.
 So the details always come to the statement's own lines, and these to its
 total, wherever the statement itself adds up.
 A note to a line of the income statement may end in the line's amount and
-still not add up to it: the note was added wrong, or a line of it was not
-read. There the lines of the note are taken all the same, with a detail
+still not add up to it: the specification may be incomplete, added wrong, or
+partly unread. The available lines are kept, with a detail
 named &quot;Residual&quot; for the rest of the line, so that the details come to it.
-That is only where the lines of the note make the most of the line, and
+The note's own total must agree with the statement line. This is
 never in the balance sheet or the cash flow, whose notes end in the line's
 amount by chance more often than they add up wrong. The lines of such a
 note are not verified, nor is the residual, and residual marks it.
 A note of how a line moved over the year, as the cost and depreciation of
-fixed assets, is no breakdown of it: that is in pdf_movements()."><meta property="og:description" content="The income statement or the balance sheet of each report with every line
+fixed assets, is no breakdown of it: that is in pdf_movements().
+Each detail has its place twice: where the report printed it (depth,
+statement_line, detail_1 and on), and in one plan for all reports
+(level_1, level_2 and on), so that the staff costs are at one level
+whatever the report. See the section on levels in pdf_extract()."><meta property="og:description" content="The income statement or the balance sheet of each report with every line
 replaced by the lines of its note, and those by the lines of theirs, as far
 down as they go, so that the details add up to the result for the year, or
 to the total of assets and of liabilities; and beside it, for each report,
@@ -29,15 +33,19 @@ read wrong, is left out and the line stands as printed; status names it.
 So the details always come to the statement's own lines, and these to its
 total, wherever the statement itself adds up.
 A note to a line of the income statement may end in the line's amount and
-still not add up to it: the note was added wrong, or a line of it was not
-read. There the lines of the note are taken all the same, with a detail
+still not add up to it: the specification may be incomplete, added wrong, or
+partly unread. The available lines are kept, with a detail
 named &quot;Residual&quot; for the rest of the line, so that the details come to it.
-That is only where the lines of the note make the most of the line, and
+The note's own total must agree with the statement line. This is
 never in the balance sheet or the cash flow, whose notes end in the line's
 amount by chance more often than they add up wrong. The lines of such a
 note are not verified, nor is the residual, and residual marks it.
 A note of how a line moved over the year, as the cost and depreciation of
-fixed assets, is no breakdown of it: that is in pdf_movements()."></head><body>
+fixed assets, is no breakdown of it: that is in pdf_movements().
+Each detail has its place twice: where the report printed it (depth,
+statement_line, detail_1 and on), and in one plan for all reports
+(level_1, level_2 and on), so that the staff costs are at one level
+whatever the report. See the section on levels in pdf_extract()."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -45,7 +53,7 @@ fixed assets, is no breakdown of it: that is in pdf_movements()."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -81,15 +89,19 @@ read wrong, is left out and the line stands as printed; <code>status</code> name
 So the details always come to the statement's own lines, and these to its
 total, wherever the statement itself adds up.</p>
 <p>A note to a line of the income statement may end in the line's amount and
-still not add up to it: the note was added wrong, or a line of it was not
-read. There the lines of the note are taken all the same, with a detail
+still not add up to it: the specification may be incomplete, added wrong, or
+partly unread. The available lines are kept, with a detail
 named <code>"Residual"</code> for the rest of the line, so that the details come to it.
-That is only where the lines of the note make the most of the line, and
+The note's own total must agree with the statement line. This is
 never in the balance sheet or the cash flow, whose notes end in the line's
 amount by chance more often than they add up wrong. The lines of such a
 note are not verified, nor is the residual, and <code>residual</code> marks it.</p>
 <p>A note of how a line moved over the year, as the cost and depreciation of
 fixed assets, is no breakdown of it: that is in <code><a href="pdf_movements.html">pdf_movements()</a></code>.</p>
+<p>Each detail has its place twice: where the report printed it (<code>depth</code>,
+<code>statement_line</code>, <code>detail_1</code> and on), and in one plan for all reports
+(<code>level_1</code>, <code>level_2</code> and on), so that the staff costs are at one level
+whatever the report. See the section on levels in <code><a href="pdf_extract.html">pdf_extract()</a></code>.</p>
     </div>
 
     <div class="section level2">
@@ -98,7 +110,8 @@ fixed assets, is no breakdown of it: that is in <code><a href="pdf_movements.htm
 <span>  <span class="va">x</span>,</span>
 <span>  statement <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"income"</span>, <span class="st">"balance"</span>, <span class="st">"cash_flow"</span><span class="op">)</span>,</span>
 <span>  scenario <span class="op">=</span> <span class="st">"actual"</span>,</span>
-<span>  comparative <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  comparative <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  place <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -125,6 +138,11 @@ where no report of their own was read? By default only the year each
 report is for. A statement is always set out as one report printed it,
 as the next report may print last year with other lines.</p></dd>
 
+
+<dt id="arg-place">place<a class="anchor" aria-label="anchor" href="#arg-place"></a></dt>
+<dd><p>Where lines with names of the company's own belong in the
+levels, as <code>c("Fremmed arbejde" = "Vareforbrug")</code>; see <code><a href="pdf_extract.html">pdf_extract()</a></code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -150,8 +168,9 @@ by name), <code>total</code> (the result for the year, or the total of assets),
 <code>adds_up</code> (do the details come to the total, and for the balance sheet
 are assets and liabilities equal? <code>FALSE</code> where the statement was not
 read), <code>difference</code> (the largest by which they do not),
-<code>unverified</code> (details that are not verified), and <code>file</code> (the report
-set out).</p></dd>
+<code>unverified</code> (details that are not verified), <code>by_place</code> (details
+whose level was told only by where they stand and their sign), and
+<code>file</code> (the report set out).</p></dd>
 
 <dt><code>lines</code></dt>
 <dd><p>one row per figure: the key and <code>basis</code>, <code>scenario</code>,
@@ -161,7 +180,10 @@ a side of the balance sheet), <code>depth</code> (0 a line of the statement, 1 o
 its note, 2 of a note to that), <code>statement_line</code> (the line of the
 statement it is part of), <code>detail_1</code> (the line of its note), <code>detail_2</code>
 (of the note to that), and so on as deep as any goes, <code>NA</code> below the
-depth of a figure; then <code>label</code> (its own line), <code>element</code>, <code>value</code>,
+depth of a figure; <code>level_1</code> (the group), <code>level_2</code> (the line of the
+act), <code>level_3</code> and on (what is told under it), the same for every
+report, and <code>placed</code>, how that was found; then <code>label</code> (its own line),
+<code>element</code>, <code>value</code>,
 <code>residual</code> (is it the rest of a line its note does not come to?),
 <code>verified</code>, <code>confirmed</code>, <code>note</code>, <code>page</code> and <code>file</code>. The details of a
 statement add up to its total where <code>adds_up</code> is <code>TRUE</code>.</p></dd>

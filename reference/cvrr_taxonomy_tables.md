@@ -105,15 +105,6 @@ The URI in a filing's `schemaRef` is an identifier and not an address –
 that host answers 404 for every version, the current ones included – so
 the packages come from Erhvervsstyrelsen's *Taksonomier* pages.
 
-These tables are a convenience, not the only route. A version published
-after this release is read from the package itself with
-[`read_taxonomy()`](https://dataniel.github.io/cvrr/reference/read_taxonomy.md)
-and passed to
-[`add_taxonomy()`](https://dataniel.github.io/cvrr/reference/add_taxonomy.md),
-and a filing declaring one the tables do not hold keeps its facts either
-way – see
-[`add_taxonomy()`](https://dataniel.github.io/cvrr/reference/add_taxonomy.md).
-
 ## Why two tables and not one, and why not three
 
 A taxonomy offers around a dozen entry points – balance sheet in account
@@ -141,6 +132,21 @@ What genuinely varies is where a line sits. The code moves between
 versions for 10.9% of element-and-statement pairs, and every step
 [`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)
 derives comes from codes, so nothing is merged across versions.
+
+## A version these do not hold
+
+A new taxonomy comes out every October, and a filing that declares one
+published after this release is read with the newest version there is
+before it: the same entry point, a year older. That is close enough to
+be worth more than no answer. Of 4,304 filings read with the version
+before their own, all 88,388 figures in the panel came out the same, and
+2 of the verdicts did not. It is said when it happens, and
+[`read_taxonomy()`](https://dataniel.github.io/cvrr/reference/read_taxonomy.md)
+on the published package, passed to
+[`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)
+or
+[`add_taxonomy()`](https://dataniel.github.io/cvrr/reference/add_taxonomy.md),
+gives the filing its own.
 
 ## See also
 

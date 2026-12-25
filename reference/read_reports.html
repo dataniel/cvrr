@@ -13,7 +13,7 @@ what the checks found."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -97,8 +97,9 @@ default, uses only this session. See the section on many reports.</p></dd>
 the checks.</p></li>
 <li><p><code>company</code>, <code>location</code>, <code>audit</code>, <code>checks</code>, <code>income_statement</code>,
 <code>balance</code>, <code>cash_flow</code>, <code>movements</code>, <code>prose</code>: as in <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code>.</p></li>
-<li><p><code>subtotals</code>: the subtotals in the balance sheet that are not the sum of
-the lines below them, with the <code>residual</code>. <code>"over-specified"</code> is more
+<li><p><code>subtotals</code>: the sums that are not what is below them, in the balance
+sheet, the notes and the distribution of the result, with the
+<code>residual</code>. In the balance sheet <code>"over-specified"</code> is more
 below than the subtotal holds, <code>"conflicting duplicates"</code> a line stated
 with two amounts, and <code>"unspecified remainder"</code> a detail the filing left
 out, which is no error.</p></li>
@@ -145,22 +146,24 @@ it has no rows in <code>cash_flow</code>, and <code>has_cash_flow</code> is <cod
 the rest of the report does not matter. <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code> explains each
 check. The auditor's opinion is not one of them; it is in <code>findings</code>.</p>
 <p>Whether the statements agree with each other is a separate question, and
-not part of <code>all_passed</code>: <code>equity_explained</code>, <code>depreciation_matches_note</code>
-and <code>subtotals_add_up</code> in the panel, each with the amount it is off by.</p>
+not part of <code>all_passed</code>: <code>equity_explained</code>, <code>depreciation_matches_note</code>,
+<code>subtotals_add_up</code>, <code>notes_add_up</code> and <code>distribution_adds_up</code> in the panel,
+each with the amount it is off by.</p>
 <p>To add up an income statement, sum <code>contribution</code> and not <code>value</code>: there
 costs are negative and subtotals 0.</p>
 <p>What is not in the data is in <code>left_out</code>, with the reason: a file that
-could not be read, a report replaced by a later one, and, where the folder
-was filled by <code><a href="fetch_reports.html">fetch_reports()</a></code>, a report that was found but exists only as
-PDF or XHTML, or was not downloaded.</p>
+could not be read, a report replaced by a later one, a year missing between
+two of a company's reports, and, where the folder was filled by
+<code><a href="fetch_reports.html">fetch_reports()</a></code>, a report that was found but exists only as PDF or XHTML,
+or was not downloaded.</p>
     </div>
     <div class="section level2">
     <h2 id="save-the-result">Save the result<a class="anchor" aria-label="anchor" href="#save-the-result"></a></h2>
 
 
-<p>A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
-the object with <code>saveRDS(d, "reports.rds")</code> and read it back with
-<code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> instead of checking the same folder again.</p>
+<p>A hundred filings take a couple of seconds, and 4,304 of them took a
+minute. Keep the object with <code>saveRDS(d, "reports.rds")</code> and read it back
+with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> instead of checking the same folder again.</p>
     </div>
     <div class="section level2">
     <h2 id="many-reports">Many reports<a class="anchor" aria-label="anchor" href="#many-reports"></a></h2>
@@ -168,20 +171,21 @@ the object with <code>saveRDS(d, "reports.rds")</code> and read it back with
 
 <p><code>cores = 1</code> runs everything in your own session and needs nothing installed.
 With more, the reports are shared out between that many R processes, which
-needs the package mirai. The result is the same. The 4,304 filings took
-six and a half minutes with one and under two minutes with eight. Reading the files is
-quick; it is the checks that gain.</p>
+needs the package mirai. The result is the same. It takes a second or two
+to start them, so it pays from about 500 reports: 1,500 took 21 seconds with
+one process and 10 with eight, and 4,304 took 62 and 24.</p>
 <p>Each process holds its own share of the figures, so leave a core or two for
 everything else, and use fewer where memory is short. On a computer where
-new processes are blocked, stay with <code>cores = 1</code>. Below a few hundred reports
-there is little to gain.</p>
+new processes are blocked, stay with <code>cores = 1</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="fetch_reports.html">fetch_reports()</a></code> for the step before, and <code><a href="xbrl_report.html">xbrl_report()</a></code> for a
 page to read.</p>
 <p>Other reports:
-<code><a href="fetch_reports.html">fetch_reports()</a></code></p></div>
+<code><a href="fetch_reports.html">fetch_reports()</a></code>,
+<code><a href="find_reports.html">find_reports()</a></code>,
+<code><a href="read_hits.html">read_hits()</a></code></p></div>
     </div>
 
     <div class="section level2">

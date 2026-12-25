@@ -35,9 +35,10 @@ statement, 1 for a note to it, 2 for a note to a line of that note),
 `note` (its number, for a line of the statement the one it refers to),
 `heading` (of the note), `explains` (the line the note belongs to; a
 note to several, such as fixed assets with a column for each class,
-names them all with `"; "` between), `line` (numbered down the statement
-or the note), `label`, `role` (`"line"` or `"sum"`), `column` (from the
-left), `header` (the words over the column, such as the year, budget, or
+names them all with `"; "` between), `under` (the heading a line of the
+statement stands under), `line` (numbered down the statement or the
+note), `label`, `role` (`"line"` or `"sum"`), `column` (from the left),
+`header` (the words over the column, such as the year, budget, or
 group), `year` (the one in the header, `NA` for a budget), `value` (in
 kroner, or the currency of the report, also where it is in thousands),
 `turned` (was the sign changed, see below?), `unit`, `reconciled`,

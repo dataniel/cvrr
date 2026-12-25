@@ -13,7 +13,7 @@ on disk."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -123,10 +123,6 @@ versions and <code>cvrr_default</code> thirteen.</p>
 <p>The URI in a filing's <code>schemaRef</code> is an identifier and not an address –
 that host answers 404 for every version, the current ones included – so
 the packages come from Erhvervsstyrelsen's <em>Taksonomier</em> pages.</p>
-<p>These tables are a convenience, not the only route. A version published
-after this release is read from the package itself with <code><a href="read_taxonomy.html">read_taxonomy()</a></code>
-and passed to <code><a href="add_taxonomy.html">add_taxonomy()</a></code>, and a filing declaring one the tables do
-not hold keeps its facts either way – see <code><a href="add_taxonomy.html">add_taxonomy()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="why-two-tables-and-not-one-and-why-not-three">Why two tables and not one, and why not three<a class="anchor" aria-label="anchor" href="#why-two-tables-and-not-one-and-why-not-three"></a></h2>
@@ -154,6 +150,19 @@ correctness and saved nothing.</p>
 <p>What genuinely varies is where a line sits. The code moves between versions
 for 10.9% of element-and-statement pairs, and every step <code><a href="check_cascade.html">check_cascade()</a></code>
 derives comes from codes, so nothing is merged across versions.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="a-version-these-do-not-hold">A version these do not hold<a class="anchor" aria-label="anchor" href="#a-version-these-do-not-hold"></a></h2>
+
+
+<p>A new taxonomy comes out every October, and a filing that declares one
+published after this release is read with the newest version there is before
+it: the same entry point, a year older. That is close enough to be worth
+more than no answer. Of 4,304 filings read with the version before their
+own, all 88,388 figures in the panel came out the same, and 2 of the
+verdicts did not. It is said when it happens, and <code><a href="read_taxonomy.html">read_taxonomy()</a></code> on the
+published package, passed to <code><a href="read_xbrl.html">read_xbrl()</a></code> or <code><a href="add_taxonomy.html">add_taxonomy()</a></code>, gives the
+filing its own.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

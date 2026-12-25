@@ -12,10 +12,20 @@ them as well, so a line of the PDF is held against the filing's line
 with its element, or where the filing has none, against the sum of the
 lines under it in the taxonomy, and the other way round.
 
+For the fixed assets it is each figure of the notes, class by class:
+cost, additions, disposals, depreciation and so on. The two may call a
+class by different names, or one have in two what the other has in one,
+so the classes are found by what they come to at the end of the year. A
+nought in one that is not in the other is left out.
+
 ## Usage
 
 ``` r
-pdf_compare(x, xbrl, what = c("income", "balance", "cash_flow"))
+pdf_compare(
+  x,
+  xbrl,
+  what = c("income", "balance", "cash_flow", "fixed_assets")
+)
 ```
 
 ## Arguments
@@ -35,16 +45,18 @@ pdf_compare(x, xbrl, what = c("income", "balance", "cash_flow"))
 
 - what:
 
-  `"income"`, `"balance"` or `"cash_flow"`.
+  `"income"`, `"balance"`, `"cash_flow"` or `"fixed_assets"`.
 
 ## Value
 
 A tibble, one row per report and line: `cvr`, `name`, `period_end`,
-`basis`, `element`, `label`, `pdf`, `xbrl`, `difference` and `status`:
-`"agree"`, `"differ"`, `"only pdf"` (a line the filing has no element
-for, nor any under it) or `"only xbrl"`. In `attr(, "status")` one row
-per report: how many agree, differ and are in one only. Amounts are
-signed as in
+`basis`, `element`, `label`, for the fixed assets `layer` and `item` as
+in
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md),
+`pdf`, `xbrl`, `difference` and `status`: `"agree"`, `"differ"`,
+`"only pdf"` (a line the filing has no element for, nor any under it) or
+`"only xbrl"`. In `attr(, "status")` one row per report: how many agree,
+differ and are in one only. Amounts are signed as in
 [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md).
 
 ## See also

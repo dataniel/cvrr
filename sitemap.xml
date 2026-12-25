@@ -7,6 +7,7 @@
 <url><loc>https://dataniel.github.io/cvrr/articles/index.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/authors.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/index.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/news/index.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/add_taxonomy.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/check_breakdown.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/check_cascade.html</loc></url>
@@ -32,6 +33,7 @@
 <url><loc>https://dataniel.github.io/cvrr/reference/cvrr-package.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/cvrr_taxonomy_tables.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/fetch_reports.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/find_reports.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/find_signs.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/index.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_compare.html</loc></url>
@@ -41,9 +43,11 @@
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_lines.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_movements.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_panel.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/pdf_review.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_text.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_verify.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/pdf_write.html</loc></url>
+<url><loc>https://dataniel.github.io/cvrr/reference/read_hits.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_income.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_movements.html</loc></url>
 <url><loc>https://dataniel.github.io/cvrr/reference/read_pdf_reports.html</loc></url>

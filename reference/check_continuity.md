@@ -41,11 +41,11 @@ check_continuity(x, by = "cvr", filing = "year", tol = 1, rel = 0.001)
 
 ## Value
 
-A tibble with one row per figure stated twice: the `by` column,
-`elementid`, `period` (the instant, or the span a duration covers), the
-two filings and their values, `diff`, `rel`, and `verdict` – `"agrees"`,
-`"rounding"`, `"scaled"` where the ratio is a power of a thousand, or
-`"differs"`.
+A tibble with one row per figure stated twice: the `by` column, `basis`
+where `x` has it, `elementid`, `period` (the instant, or the span a
+duration covers), the two filings and their values, `diff`, `rel`, and
+`verdict` – `"agrees"`, `"rounding"`, `"scaled"` where the ratio is a
+power of a thousand, or `"differs"`.
 
 ## The one check a single filing cannot make
 
@@ -54,8 +54,9 @@ balance balances, its cascade reconciles, every structural test in this
 package passes – because everything in it was multiplied by the same
 number. Only a figure from outside disagrees.
 
-Across 4,304 Danish filings this found 84 such figures, 8 out by a
-thousand and 76 by a thousandth. Nothing else here would have seen them.
+Across 4,304 Danish filings it finds 207 such figures in 48 of them: 41
+are a thousand times what the filing before had, and 166 a thousandth of
+it. Nothing else here would have seen them.
 
 ## A difference is not always an error
 
@@ -68,10 +69,15 @@ neither is called wrong.
 
 ## What is compared
 
-Undimensioned figures, where two filings state the same element for the
-same date – a balance by its instant, an income statement line by the
-period it covers. Both are things a company says twice: the comparative
-column of one filing against the primary column of the one before it.
+The lines of the statements, where two filings state the same element
+for the same date – a balance by its instant, an income statement line
+by the period it covers. Both are things a company says twice: the
+comparative column of one filing against the primary column of the one
+before it. Where `x` has a `basis`, as from
+[`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md),
+the parent's figures are held against the parent's and the group's
+against the group's; without one, only figures with no dimension are
+compared.
 
 Comparatives *inside* a single filing are not used. They are the same
 document making the same claim twice, and agreeing with itself proves

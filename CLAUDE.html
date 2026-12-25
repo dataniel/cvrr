@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,10 +40,12 @@
 <th>What</th>
 <th>Way in</th>
 </tr></thead><tbody><tr><td>
-<code>cvr_search.R</code>, <code>fetch_reports.R</code>, <code>clean_cvr.R</code>
+<code>find_reports.R</code>, <code>fetch_reports.R</code>, <code>cvr_search.R</code>, <code>clean_cvr.R</code>
 </td>
-<td>find and download published reports</td>
-<td><code><a href="reference/fetch_reports.html">fetch_reports()</a></code></td>
+<td>find published reports, keep the hits, download</td>
+<td>
+<code><a href="reference/find_reports.html">find_reports()</a></code>, <code><a href="reference/fetch_reports.html">fetch_reports()</a></code>
+</td>
 </tr><tr><td><code>cvr_register*.R</code></td>
 <td>the company register (needs credentials)</td>
 <td>
@@ -71,7 +73,7 @@
 <code><a href="reference/pdf_text.html">pdf_text()</a></code> → <code><a href="reference/pdf_verify.html">pdf_verify()</a></code> → <code><a href="reference/pdf_extract.html">pdf_extract()</a></code>
 </td>
 </tr><tr><td><code>utils*.R</code></td>
-<td>shared plumbing: table keys, progress bars, portions and cores</td>
+<td>shared plumbing: table keys, inputs and names accepted (<code>utils_args.R</code>), the standard levels of a line (<code>utils_levels.R</code>), progress bars, portions and cores</td>
 <td>–</td>
 </tr></tbody></table><div class="section level3">
 <h3 id="xbrl-route">XBRL route<a class="anchor" aria-label="anchor" href="#xbrl-route"></a></h3>
@@ -82,7 +84,7 @@
 <ol style="list-style-type: decimal"><li>
 <code><a href="reference/pdf_text.html">pdf_text()</a></code> (<code>pdf_text.R</code>, <code>pdf_ocr.R</code>): words and their places, scanned pages by OCR (tesseract by default, RapidOCR via <code>inst/python/</code>). Slow, so the result is meant to be saved and reused.</li>
 <li>
-<code><a href="reference/pdf_verify.html">pdf_verify()</a></code> / <code>read_pdf_accounts()</code> (<code>pdf_accounts.R</code>, which brings the rest together): <code>pdf_read.R</code> is the one way in, <code>pdf_tables.R</code> turns words into rows, <code>pdf_reports.R</code> finds whose report it is, and <code>pdf_income.R</code>, <code>pdf_movements.R</code>, <code>pdf_rollforward.R</code>, <code>pdf_tax.R</code> and <code>pdf_columns.R</code> read the statements and check them.</li>
+<code><a href="reference/pdf_verify.html">pdf_verify()</a></code> / <code>read_pdf_accounts()</code> (<code>pdf_accounts.R</code>, which brings the rest together): <code>pdf_read.R</code> is the one way in, <code>pdf_tables.R</code> turns words into rows, <code>pdf_reports.R</code> finds whose report it is, and <code>pdf_income.R</code>, <code>pdf_movements.R</code>, <code>pdf_rollforward.R</code>, <code>pdf_tax.R</code> and <code>pdf_columns.R</code> read the statements and check them. <code>pdf_pages.R</code> parts and joins pages, <code>pdf_dates.R</code> reads dates, <code>pdf_key_figures.R</code> the tables of several years, <code>pdf_elements.R</code> names the lines, and <code>pdf_ties.R</code> holds the statements against each other.</li>
 <li>
 <code><a href="reference/pdf_extract.html">pdf_extract()</a></code> (<code>pdf_extract.R</code>, <code>pdf_detail.R</code>, <code>pdf_lines.R</code>): what is wanted, tidy and verified. <code><a href="reference/xbrl_extract.html">xbrl_extract()</a></code> gives the same shape from a filing, <code><a href="reference/pdf_compare.html">pdf_compare()</a></code> holds the two against each other, and <code><a href="reference/pdf_write.html">pdf_write()</a></code> writes a workbook.</li>
 </ol><p>The PDF readers are for confidential internal accounts that are never shared. They are trained on public reports, where the XBRL filing is the answer key. No line may need a name known beforehand.</p>

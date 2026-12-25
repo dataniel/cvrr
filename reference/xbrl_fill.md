@@ -11,7 +11,7 @@ hierarchy names every line that belongs, so both can be recovered.
 xbrl_fill(
   x,
   taxonomy = NULL,
-  statement = c("BalanceSheetAccountForm", "BalanceSheetReportForm"),
+  statement = "balance",
   residual = "default",
   by = c("basis", "period"),
   tol = 1
@@ -34,8 +34,9 @@ xbrl_fill(
 
 - statement:
 
-  Restrict to these statements. Defaults to the balance sheet, for the
-  reason above.
+  Restrict to these statements, named as in
+  [`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md).
+  Defaults to the balance sheet, for the reason above.
 
 - residual:
 

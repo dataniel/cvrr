@@ -13,7 +13,7 @@ every line that belongs, so both can be recovered."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,7 +49,7 @@ every line that belongs, so both can be recovered.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">xbrl_fill</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
 <span>  taxonomy <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  statement <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"BalanceSheetAccountForm"</span>, <span class="st">"BalanceSheetReportForm"</span><span class="op">)</span>,</span>
+<span>  statement <span class="op">=</span> <span class="st">"balance"</span>,</span>
 <span>  residual <span class="op">=</span> <span class="st">"default"</span>,</span>
 <span>  by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"basis"</span>, <span class="st">"period"</span><span class="op">)</span>,</span>
 <span>  tol <span class="op">=</span> <span class="fl">1</span></span>
@@ -71,8 +71,8 @@ cannot say which line is absent.</p></dd>
 
 
 <dt id="arg-statement">statement<a class="anchor" aria-label="anchor" href="#arg-statement"></a></dt>
-<dd><p>Restrict to these statements. Defaults to the balance
-sheet, for the reason above.</p></dd>
+<dd><p>Restrict to these statements, named as in <code><a href="xbrl_lines.html">xbrl_lines()</a></code>.
+Defaults to the balance sheet, for the reason above.</p></dd>
 
 
 <dt id="arg-residual">residual<a class="anchor" aria-label="anchor" href="#arg-residual"></a></dt>

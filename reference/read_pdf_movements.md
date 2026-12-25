@@ -40,11 +40,13 @@ A tibble in the shape of
 one row per line of the note and class: `id` and `cvr`, `period_end`,
 `report` (its number in the file, see
 [`read_pdf_reports()`](https://dataniel.github.io/cvrr/reference/read_pdf_reports.md)),
-`category`, `class` (the taxonomy's name, `NA` where the heading was not
-recognised), `heading` (as printed), `layer`, `item`, `label` (as
-printed), `value`, with a disposal below zero, and in kroner also where
-the note is in thousands, `unit` (1 or 1,000), `reconciled`, `page` and
-`file`. The total column is left out.
+`basis` (`"parent"` or `"consolidated"`, by the words over the columns,
+`NA` where they do not say), `category`, `class` (the taxonomy's name,
+`NA` where the heading was not recognised), `heading` (as printed),
+`layer`, `item`, `label` (as printed), `value`, with a disposal below
+zero, and in kroner also where the note is in thousands, `unit` (1 or
+1,000), `reconciled`, `page`, `table` (which note on the page), `column`
+(which column of it) and `file`. The total column is left out.
 
 ## How far to trust it
 

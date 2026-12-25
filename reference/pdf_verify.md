@@ -19,7 +19,7 @@ sets it all out in a workbook to read.
 ## Usage
 
 ``` r
-pdf_verify(x, xbrl = NULL, cores = 1)
+pdf_verify(x, xbrl = NULL, cores = 1, previous = NULL)
 ```
 
 ## Arguments
@@ -43,6 +43,13 @@ pdf_verify(x, xbrl = NULL, cores = 1)
   How many R processes to share the reports between. `1`, the default,
   uses only this session. See the section on many reports.
 
+- previous:
+
+  What `pdf_verify()` returned for earlier years, to hold each report's
+  figures for last year against: `NULL` for none. A report for the year
+  before read in the same run is used first. So last year's reports,
+  verified once, need not be read again.
+
 ## Value
 
 An object of class `cvrr_pdf_accounts`, a list of tibbles:
@@ -57,7 +64,19 @@ An object of class `cvrr_pdf_accounts`, a list of tibbles:
   whether it was found and adds up: `"adds up"`, `"adds up this year"`
   (an earlier column does not), `"does not add up"` or `"not found"`.
   `notes` is the number of notes read, `figures` the number of figures,
-  `ocr_pages` the number of pages read by text recognition.
+  `ocr_pages` the number of pages read by text recognition. `currency`
+  is the currency the report says it is in (`"DKK"`, `"USD"`, `"EUR"`,
+  ...): in a sentence on how it is presented, else over its columns,
+  else in its text; `NA` where it says none. `unit` is what most figures
+  of the statements were printed in, 1 or 1,000, and `value` is in
+  units; 1,000,000 for a report in millions, whose figures are as
+  printed and named in a warning. `group` says if it has the statements
+  of a group, by the words over a column or by two statements of which
+  the parent's holds its shares in subsidiaries; see `basis` in
+  [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md).
+  `why` is `"verified"` or why not, as
+  [`pdf_review()`](https://dataniel.github.io/cvrr/reference/pdf_review.md)
+  tells it.
 
 - `accounts`:
 
@@ -65,9 +84,13 @@ An object of class `cvrr_pdf_accounts`, a list of tibbles:
   [`read_pdf_income()`](https://dataniel.github.io/cvrr/reference/read_pdf_income.md),
   with `statement` (`"income"`, `"assets"`, `"liabilities"`,
   `"cash flow"` or `"equity"`; for a note, the statement its line is
-  in), `as_filed`: is the amount in the filing for the same year?, and
-  `element`: what the line is in the Danish XBRL taxonomy, as far as its
-  name tells. See the section on elements.
+  in), `under` (the heading a line of a statement stands under, as
+  "Kortfristede gældsforpligtelser", until the next sum; `NA` in the
+  notes, which have `heading`), `basis` (`"parent"` or `"consolidated"`:
+  by the words over the column, else by the balance sheet its amounts
+  end in), `as_filed`: is the amount in the filing for the same year?,
+  and `element`: what the line is in the Danish XBRL taxonomy, as far as
+  its name tells. See the section on elements.
 
 - `movements`:
 
@@ -96,9 +119,21 @@ An object of class `cvrr_pdf_accounts`, a list of tibbles:
   taxable income is what comes after it, the tax at the rate and what is
   added to that.
 
+- `key_figures`:
+
+  the main amounts and ratios of several years, one row per figure and
+  year: `title`, `section` and `label` as printed, `table` and `line`
+  (which table on the page, which row of it), `measure` (`"amount"`,
+  `"ratio"` or `"number"`), `column`, `header`, `year`, `value` (amounts
+  in units), `unit` and `step` (the last digit printed), `element`,
+  `statement_line` (the line of the statements it is) and `agrees`: with
+  the statements, or with the amounts beside it. `NA` where there was
+  nothing to hold it against.
+
 - `checks`:
 
-  one row per report and check: `check`, `ok`, `detail`
+  one row per report and check: `check`, `ok`, `detail`, `diff` (what it
+  is off by, where it can tell) and `share` (that over the total assets)
 
 ## The statements
 
@@ -166,12 +201,13 @@ notes.
 
 ## Many reports
 
-A report takes a second or two. With `cores` the files are shared out
-between that many R processes, which needs the package mirai; the result
-is the same. It takes some seconds to start them, so it pays from some
-twenty files on. A single scanned file is the exception: its pages are
-shared out instead, which pays at once, as a page takes a second or two
-to recognise.
+A report with text in it takes about half a second: 40 took 21 seconds
+with one process and 10 with eight, 360 took 40 with eight. With `cores`
+the files are shared out between that many R processes, which needs the
+package mirai; the result is the same. It takes some seconds to start
+them, so it does not pay for a few files. A single scanned file is the
+exception: its pages are shared out instead, which pays at once, as a
+page takes a second or two to recognise.
 
 ## Scanned reports
 
@@ -232,25 +268,31 @@ reports, where both the print and the XBRL are to be had: what a line is
 called in many of them, and which element the same amount is in the
 filing. It knows the names more than one company uses. A line in a
 statement whose name it does not know is asked of the taxonomy's own
-names, so that a line no public report has may be named all the same;
-where a name is several elements there, as "Anden gæld" is short and
-long term debt, the total the line is under tells which, and the newest
-element is taken. The notes are not asked of the taxonomy: there its
-names were wrong as often as right. `element` is `NA` where neither
-knows.
+names, Danish and English, so that a line no public report has may be
+named all the same; where a name is several elements there, as "Anden
+gæld" is short and long term debt, the total the line is under tells
+which, and the newest element is taken. The notes are not asked of the
+taxonomy: there its names were wrong as often as right.
+
+A name that is not known as it stands is asked by the stems of its words
+("Øvrige tilgodehavender" is "Andre tilgodehavender"), and then as a
+known name with a letter wrong, as a scan may give it. `element` is `NA`
+where none of it tells.
 
 A name does not say whether a debt or a receivable is long or short
-term: "Gæld til pengeinstitutter" is printed under both. The total a
-line is under does, as "Langfristede gældsforpligtelser" or
+term: "Gæld til pengeinstitutter" is printed under both. The heading or
+the total a line is under does, as "Langfristede gældsforpligtelser" or
 "Omsætningsaktiver", and so does a line's own name; a note is the term
 of the line it explains. The total is the one the line is added into,
 traced by the amounts, and not the first after it: long term debt of one
 line with no total of its own is no part of the short term debt below
-it. Held against public reports it learned nothing from, it names nine
-lines of ten in the statements and six of ten in the notes, and names
-them right 19 times of 20 in the statements and 9 of 10 in the notes. A
-name is not a definition: hold `element` against the line where it
-matters.
+it. The headings are in `under`, and a sum with no name of its own is
+named by its heading.
+
+Held against public reports it learned nothing from, it names 97 figures
+of 100 in the statements and 77 of 100 in the notes, and 97 of 100 of
+them right in both. A name is not a definition: hold `element` against
+the line where it matters.
 
 ## The checks
 
@@ -309,10 +351,14 @@ not add up, the check says yes all the same and `detail` says which.
 Between them:
 
 - **cash as in the balance sheet**: the cash at the end of the cash flow
-  is a line of the assets.
+  is a line of the assets, by itself or less what is drawn on the bank:
+  a line of the liabilities that makes up the difference in both years.
+  In a report with the accounts of both group and parent it is asked of
+  the one the cash flow is for.
 
 - **equity as in the balance sheet**: the statement of changes in equity
-  ends in the equity of the balance sheet.
+  ends in the equity of the balance sheet, the group's in the group's
+  and the parent's in the parent's.
 
 - **assets in the balance sheet**: the carrying amount of each class in
   the fixed asset note is on another page of the report as well.
@@ -323,7 +369,7 @@ Against the filing, asked only where `xbrl` has it:
   and **period as filed**: the same as in the XBRL filing for that
   company and year.
 
-Ten more tell what to look into, and do not count against a report:
+Eighteen more tell what to look into, and do not count against a report:
 
 - **result carried over**: the result for the year is in the cash flow
   or the statement of changes in equity. Where it is split between
@@ -388,6 +434,80 @@ Ten more tell what to look into, and do not count against a report:
   49, and 44 agreed; in the other five the printed notes disagree with
   each other too, or a company was bought.
 
+And the statements against each other, as
+[`check_cashflow()`](https://dataniel.github.io/cvrr/reference/check_cashflow.md)
+and the checks between the statements of
+[`xbrl_accounts()`](https://dataniel.github.io/cvrr/reference/xbrl_accounts.md)
+hold a filing. A cash flow can add up and still be wrong, for an amount
+read onto the wrong line leaves every total as it was; the rest of the
+report shows it. None of these is an identity, so they are judged within
+5 per cent of the larger amount, and `detail` says which way a gap runs,
+for that tells a reason from a mistake. A thousand apart is said to be a
+unit read wrong.
+
+- **purchases as in the fixed asset note**: what the cash flow says was
+  bought is what the note says was added. Less is a lease, or assets
+  that came with a company bought; more is cash spent on what the note
+  never received.
+
+- **depreciation in the cash flow agrees**: what the cash flow adds back
+  is the charge in the income statement.
+
+- **inventories as in the balance sheet**: the change in the cash flow
+  is the change between the two years of the balance sheet.
+
+- **debt as in the balance sheet**: debt raised less repaid is what the
+  long term debt, with the part of it due within a year, moved by; or
+  with short term bank debt too. Borrowed more than owed is the one to
+  look into: it is what a grant booked as a loan looks like.
+
+- **capital as in the balance sheet**: a capital increase for cash is
+  what the capital and the share premium moved by.
+
+- **dividend as proposed**: the dividend paid is the one proposed at the
+  end of last year.
+
+- **equity carried forward**: last year's equity, the result for the
+  year and at most three of what else the report shows moved it (the
+  dividend, the capital, treasury shares, the lines of the statement of
+  changes in equity) come to this year's. It needs no statement of
+  changes in equity, which internal accounts often leave out. Over 149
+  public reports read in 2026 it was asked of 123, and 114 agreed.
+
+- **key figures as in the statements**: the table of several years
+  ("Hoved- og nøgletal") has the amounts of the statements in this year
+  and last, and in every year of it a ratio is what the amounts beside
+  it give, and the change in cash what the three cash flows come to.
+  `detail` names the row and the year. A ratio by another definition is
+  not held against the usual one. See the section below.
+
+Each check that says no has the amount it is off by in `diff`, where it
+can tell, and that over the total assets in `share`: a krone out and
+half the balance sheet out are both a no.
+[`pdf_review()`](https://dataniel.github.io/cvrr/reference/pdf_review.md)
+sorts them by cause and size, with the pages to open.
+
+## Key figures
+
+A management's review sets out the main amounts and ratios for five
+years. Three of those years are in no statement of the report, so a
+report for 2023 has figures back to 2019. They are read into
+`key_figures`, one row per figure and year;
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+with `"key_figures"` gives them tidy.
+
+What a row is needs no name known beforehand: one with the amounts of a
+line of the statements in both years is that line, and takes its element
+from it. A table that does not say whether it is in thousands or
+millions is in what makes its rows lines of the statements. The three
+older years are held against the ratios: the equity ratio printed for
+2019 is the equity for 2019 over the total assets for 2019, or one of
+the three was misread or misprinted. Over 360 public reports read in
+2026, 55 had such a table, and the ones that did not hold were misprints
+in the report every time they were looked up.
+
+## What verified is
+
 `ok` is `NA` where there was nothing to ask. A report is `verified` if
 its income statement adds up and no check that counts says no; look at
 the others by hand.
@@ -412,7 +532,10 @@ if (FALSE) { # \dontrun{
 t <- pdf_text("internt")
 a <- pdf_verify(t, xbrl = read_reports("materiale/xbrl"))
 a                                    # what passed and what failed
-a$checks[a$checks$ok %in% FALSE, ]   # why
+pdf_review(a)                        # what failed, why, and where to look
+
+# Next year, with this year's verified reports to hold last year against
+b <- pdf_verify(pdf_text("internt-2024"), previous = a)
 pdf_extract(a, "income")
 pdf_write(a, "regnskaber.xlsx")
 } # }

@@ -31,7 +31,7 @@ label) to the end (&quot;closing&quot;)."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,7 +73,7 @@ the start (<code>"opening"</code>) through the year (<code>"movement"</code>, by
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_movements</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_movements</span><span class="op">(</span><span class="va">x</span>, .lines <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -82,6 +82,11 @@ the start (<code>"opening"</code>) through the year (<code>"movement"</code>, by
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>What <code><a href="pdf_verify.html">pdf_verify()</a></code> returned.</p></dd>
+
+
+<dt id="arg--lines">.lines<a class="anchor" aria-label="anchor" href="#arg--lines"></a></dt>
+<dd><p>For use within the package: the lines of <code>x</code> as they were
+printed, where the caller has them already.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -103,7 +108,8 @@ then the one with most classes).</p></dd>
 
 <dt><code>lines</code></dt>
 <dd><p>one row per figure: <code>cvr</code>, <code>name</code>, <code>period_start</code>,
-<code>period_end</code>, <code>what</code> (<code>"fixed assets"</code> or <code>"equity"</code>), <code>category</code>
+<code>period_end</code>, <code>basis</code> (<code>"parent"</code> or <code>"consolidated"</code>), <code>what</code>
+(<code>"fixed assets"</code> or <code>"equity"</code>), <code>category</code>
 (<code>"intangible"</code>, <code>"tangible"</code> or <code>"equity"</code>), <code>class</code> (the element of
 the class of fixed assets, or the reserve), <code>heading</code> (the class as
 printed), <code>layer</code>, <code>item</code> (<code>"opening"</code>, <code>"additions"</code>, <code>"disposals"</code>,
@@ -114,8 +120,11 @@ a class or of equity: is it the line in the balance sheet? For the
 start of a class: is cost less depreciation at the start the line a
 year before? A start read as a movement, or a movement as the start,
 is told by that; and a layer with no start is worked out back from its
-end, with no <code>label</code> or <code>page</code>, where that makes it so),
-<code>verified</code>, <code>page</code> and <code>file</code>.</p></dd>
+end, with no <code>label</code> or <code>page</code>, where that makes it so. Two classes that
+are one line in the balance sheet are held against it together),
+<code>verified</code> (a class can be though its start is not the line a year
+before, where it says "1. januar" itself: then the company has moved
+something or put last year right), <code>page</code> and <code>file</code>.</p></dd>
 
 
 </dl></div>

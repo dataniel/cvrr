@@ -1,12 +1,13 @@
 # Validate the filings once, and carry the work along
 
 Standardises the facts and runs everything the analysis functions need –
-who each company is, the checks of the three statements, and the
-statements line by line on both bases – and returns the facts with that
-work attached.
+who each company is, the checks of the three statements, of the notes
+and between them, and the statements and the fixed asset note line by
+line on both bases – and returns the facts with that work attached.
 [`xbrl_screen()`](https://dataniel.github.io/cvrr/reference/xbrl_screen.md),
 [`xbrl_panel()`](https://dataniel.github.io/cvrr/reference/xbrl_panel.md),
-[`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md)
+[`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md),
+[`xbrl_accounts()`](https://dataniel.github.io/cvrr/reference/xbrl_accounts.md)
 and
 [`xbrl_report_data()`](https://dataniel.github.io/cvrr/reference/xbrl_report_data.md)
 read it instead of doing it again, so a pipeline pays for the expensive
@@ -32,10 +33,13 @@ xbrl_validate(x)
 of class `cvrr_validated`, with the work in `attr(v, "validated")`:
 `company`
 ([`xbrl_company()`](https://dataniel.github.io/cvrr/reference/xbrl_company.md)
-without prose), `statement`, `cascade` and `cashflow` (the checks),
-`lines` (from
+without prose), `statement`, `cascade`, `cashflow` and `notes` (the
+checks), `lines` (from
 [`xbrl_lines()`](https://dataniel.github.io/cvrr/reference/xbrl_lines.md),
-by basis and statement) and the fingerprints.
+by basis and statement), `movements` (from
+[`xbrl_movements()`](https://dataniel.github.io/cvrr/reference/xbrl_movements.md),
+by basis), `cross` (the checks between the statements, by basis) and the
+fingerprints.
 
 ## Details
 

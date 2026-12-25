@@ -19,7 +19,7 @@ name in `label`) to the end (`"closing"`).
 ## Usage
 
 ``` r
-pdf_movements(x)
+pdf_movements(x, .lines = NULL)
 ```
 
 ## Arguments
@@ -29,6 +29,11 @@ pdf_movements(x)
   What
   [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   returned.
+
+- .lines:
+
+  For use within the package: the lines of `x` as they were printed,
+  where the caller has them already.
 
 ## Value
 
@@ -53,19 +58,23 @@ A list of two tibbles:
 - `lines`:
 
   one row per figure: `cvr`, `name`, `period_start`, `period_end`,
-  `what` (`"fixed assets"` or `"equity"`), `category` (`"intangible"`,
-  `"tangible"` or `"equity"`), `class` (the element of the class of
-  fixed assets, or the reserve), `heading` (the class as printed),
-  `layer`, `item` (`"opening"`, `"additions"`, `"disposals"`,
-  `"transfers"`, `"charge"`, `"reversals"`, ..., `"closing"`; for equity
-  `"opening"`, `"movement"`, `"closing"`), `label`, `value`, `adds_up`
-  (does its layer come from start to end?), `in_balance` (for the end of
-  a class or of equity: is it the line in the balance sheet? For the
-  start of a class: is cost less depreciation at the start the line a
-  year before? A start read as a movement, or a movement as the start,
-  is told by that; and a layer with no start is worked out back from its
-  end, with no `label` or `page`, where that makes it so), `verified`,
-  `page` and `file`.
+  `basis` (`"parent"` or `"consolidated"`), `what` (`"fixed assets"` or
+  `"equity"`), `category` (`"intangible"`, `"tangible"` or `"equity"`),
+  `class` (the element of the class of fixed assets, or the reserve),
+  `heading` (the class as printed), `layer`, `item` (`"opening"`,
+  `"additions"`, `"disposals"`, `"transfers"`, `"charge"`,
+  `"reversals"`, ..., `"closing"`; for equity `"opening"`, `"movement"`,
+  `"closing"`), `label`, `value`, `adds_up` (does its layer come from
+  start to end?), `in_balance` (for the end of a class or of equity: is
+  it the line in the balance sheet? For the start of a class: is cost
+  less depreciation at the start the line a year before? A start read as
+  a movement, or a movement as the start, is told by that; and a layer
+  with no start is worked out back from its end, with no `label` or
+  `page`, where that makes it so. Two classes that are one line in the
+  balance sheet are held against it together), `verified` (a class can
+  be though its start is not the line a year before, where it says "1.
+  januar" itself: then the company has moved something or put last year
+  right), `page` and `file`.
 
 ## See also
 

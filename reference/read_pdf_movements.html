@@ -15,7 +15,7 @@ sales, which xbrl_movements() cannot where it works a class out."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -75,11 +75,13 @@ between them.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A tibble in the shape of <code><a href="xbrl_movements.html">xbrl_movements()</a></code>, one row per line of the
 note and class: <code>id</code> and <code>cvr</code>, <code>period_end</code>, <code>report</code> (its number in the file, see
-<code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>), <code>category</code>, <code>class</code> (the taxonomy's
+<code><a href="read_pdf_reports.html">read_pdf_reports()</a></code>), <code>basis</code> (<code>"parent"</code> or <code>"consolidated"</code>, by the
+words over the columns, <code>NA</code> where they do not say), <code>category</code>, <code>class</code> (the taxonomy's
 name, <code>NA</code> where the heading was not recognised), <code>heading</code> (as printed),
 <code>layer</code>, <code>item</code>, <code>label</code> (as printed), <code>value</code>, with a disposal below zero,
 and in kroner also where the note is in thousands, <code>unit</code> (1 or 1,000),
-<code>reconciled</code>, <code>page</code> and <code>file</code>. The total column is left out.</p>
+<code>reconciled</code>, <code>page</code>, <code>table</code> (which note on the page), <code>column</code> (which
+column of it) and <code>file</code>. The total column is left out.</p>
     </div>
     <div class="section level2">
     <h2 id="how-far-to-trust-it">How far to trust it<a class="anchor" aria-label="anchor" href="#how-far-to-trust-it"></a></h2>

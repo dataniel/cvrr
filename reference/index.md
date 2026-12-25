@@ -5,8 +5,12 @@
 - [`cvrr`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   [`cvrr-package`](https://dataniel.github.io/cvrr/reference/cvrr-package.md)
   : cvrr: from CVR numbers to accounting data
+- [`find_reports()`](https://dataniel.github.io/cvrr/reference/find_reports.md)
+  : Find annual reports
 - [`fetch_reports()`](https://dataniel.github.io/cvrr/reference/fetch_reports.md)
   : Fetch annual reports
+- [`read_hits()`](https://dataniel.github.io/cvrr/reference/read_hits.md)
+  : See the hits of an earlier search again
 - [`read_reports()`](https://dataniel.github.io/cvrr/reference/read_reports.md)
   : Read annual reports, checked and corrected
 - [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
@@ -109,15 +113,18 @@
 - [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
   : The statements in PDFs, found and checked
 
+- [`pdf_review()`](https://dataniel.github.io/cvrr/reference/pdf_review.md)
+  : What failed in the printed accounts, why, and where to look
+
 - [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
-  : The income statement, balance sheet, cash flow, fixed assets or
-  equity, tidy and verified
+  : The income statement, balance sheet, cash flow, fixed assets,
+  equity, key figures or a panel, tidy and verified
 
 - [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md)
   :
 
-  The filed income statement, balance sheet, cash flow or fixed assets,
-  in the shape of
+  The filed income statement, balance sheet, cash flow, fixed assets or
+  key figures, in the shape of
   [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
 
 - [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)

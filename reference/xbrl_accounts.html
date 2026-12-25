@@ -15,7 +15,7 @@ key, so that moving between them needs no looking."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -155,10 +155,9 @@ development, events after the reporting period, mortgages and contingent
 liabilities.</p></dd>
 
 
-</dl><p><code>what</code> builds only the tables named, and skips the work they do not need:
-the checks are the expensive part, and <code>what = "company"</code> still runs them
-because that row reports their verdicts, while <code>what = "location"</code> runs
-none of them.</p>
+</dl><p><code>what</code> builds only the tables named, and skips the work they do not need.
+The checks are the expensive part, and they are run for <code>checks</code> and for
+the statements: <code>what = "company"</code> runs none of them.</p>
     </div>
     <div class="section level2">
     <h2 id="whether-it-adds-up">Whether it adds up<a class="anchor" aria-label="anchor" href="#whether-it-adds-up"></a></h2>
@@ -241,6 +240,15 @@ has: the rest may be there, and the two cannot be compared.</p></li>
 <li><p><code>subtotals_add_up</code> – no subtotal in the balance sheet is less than the
 lines below it, and no line is stated with two amounts. <code>subtotal_gap</code> is
 the largest difference. <code><a href="read_reports.html">read_reports()</a></code> lists them in <code>subtotals</code>.</p></li>
+<li><p><code>notes_add_up</code> – the notes that itemise a line of the income statement,
+such as staff costs, finance items and tax, come to that line. <code>notes_gap</code>
+is the largest difference. A part may have either sign, because filers
+write a refund or a deduction both ways. In 4,304 filings 1,892 have such
+a note, and 18 of them do not add up.</p></li>
+<li><p><code>distribution_adds_up</code> – the dividends, the reserves and what is carried
+forward come to the result for the year. <code>distribution_gap</code> is what is
+missing: often an extraordinary dividend that only the text mentions. Of
+1,856 distributions 8 do not add up.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="the-income-statement-as-a-sum">The income statement as a sum<a class="anchor" aria-label="anchor" href="#the-income-statement-as-a-sum"></a></h2>

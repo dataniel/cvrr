@@ -11,7 +11,7 @@ statement as it was printed, then every figure for analysis."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,10 +71,19 @@ statement as it was printed, then every figure for analysis.</p>
     <p>The sheets:</p><ul><li><p><strong>Overview</strong>: one row per report. Each statement is green where it adds
 up, yellow where this year adds up and an earlier column does not, red
 where it was found and does not add up, and grey where it was not found or not read.</p></li>
+<li><p><strong>To review</strong>: each check that said no, as <code><a href="pdf_review.html">pdf_review()</a></code>, with its
+cause, what it is off by and the pages to open; the reports nearest to
+verified first. A small difference is yellow, a material one red.</p></li>
 <li><p><strong>Checks</strong>: every check of every report, with what was found where one
 says no.</p></li>
 <li><p><strong>Panel</strong>: one row per company and year, as <code><a href="pdf_panel.html">pdf_panel()</a></code>, the named
 figures beside each other.</p></li>
+<li><p><strong>Side by side</strong>: the income statement, the balance sheet and the cash
+flow of all the reports beside each other, by the levels that are the same
+for every report (see <code><a href="pdf_extract.html">pdf_extract()</a></code>): a column for each, and the staff
+costs on the same line in all of them, however it was printed. The words
+at the top of a statement say whether the details of a report come to its
+total; where they do not, its lines say less than the report does.</p></li>
 <li><p><strong>Income statement</strong>, <strong>Balance sheet</strong>, <strong>Cash flow</strong> and <strong>Equity</strong>: one
 block per report, with the lines down and the columns as printed. Sums are
 in bold, and a block that does not add up has a red heading. The heading
@@ -82,11 +91,29 @@ of a column that does not add up is red, and a figure whose sign was
 turned because recognition lost it (<code>corrected</code>) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.</p></li>
 <li><p><strong>Notes</strong>: the notes to all of them, with the line each explains.</p></li>
-<li><p><strong>Fixed assets</strong>: the fixed asset note, as <code><a href="read_pdf_movements.html">read_pdf_movements()</a></code>.</p></li>
+<li><p><strong>Fixed assets</strong>: the fixed asset notes set out as notes: a block for each
+report, for its intangible and its tangible assets, and for the group and
+the parent, with the classes across and the lines down, from the cost at
+the start to the carrying amount at the end. A class is green where every
+layer adds up and what is left is its line in the balance sheet, yellow
+where it adds up and is another amount there, and red where it does not add
+up. A figure in grey is not printed but follows from the others.</p></li>
+<li><p><strong>Fixed asset data</strong>: the same, one row per figure, as <code><a href="pdf_extract.html">pdf_extract()</a></code> gives
+them.</p></li>
+<li><p><strong>Key figures</strong>: the main amounts and ratios of several years
+("Hoved- og nøgletal"), where a report has them: a row for each, with the
+year of the report first and the years before it after. Green is a figure
+that agrees with the statements or follows from the amounts beside it,
+yellow one that does not.</p></li>
 <li><p><strong>Tax</strong>: the tax tables behind the accounts, <code>tax</code> of <code><a href="pdf_verify.html">pdf_verify()</a></code>,
 where a report has any: the computation of taxable income, the
 depreciation for tax, the deferred tax, the losses carried forward and the
 owner's tax, each with its <code>kind</code>.</p></li>
+<li><p><strong>Details</strong>: the figures behind the lines side by side, as far down as the
+notes go: one row for each, with its <code>level_1</code>, <code>level_2</code> and <code>level_3</code>, the
+line and the notes it was printed under, and <code>placed</code>, how its place among
+the levels was found. Yellow is one placed by where it stands and its sign
+alone, as nothing in its name said more: the ones to look at.</p></li>
 <li><p><strong>Data</strong>: each fact once, as <code><a href="pdf_lines.html">pdf_lines()</a></code>, with a filter on every
 column; a verified figure is green, one that the next year's report gives
 otherwise yellow.</p></li>

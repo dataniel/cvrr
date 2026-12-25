@@ -69,12 +69,21 @@ statement at the gross profit. `revenue` is then `NA`, not an estimate:
 
 One convention throughout. Incomes, balances and subtotals keep their
 natural sign, so a loss is negative and so is negative equity. Costs are
-positive amounts: 99% of filers write them so, and the rest have signed
-them already. Tax is the one cost that is genuinely negative – a refund,
-a deferred tax asset – in a fifth of filings, so where the result before
-and after tax are both reported it is their difference, which has the
-right sign by construction, and `net_financials` is likewise the result
-before tax less the operating result.
+positive amounts, whichever sign the filer wrote them with.
+
+A cost below nought is one the income statement adds: a gain on a sale
+booked with the depreciation, an impairment taken back, staff costs
+refunded. The steps of the statement say so (see
+[`check_cascade()`](https://dataniel.github.io/cvrr/reference/check_cascade.md)),
+and not the sign as filed. Of 9,202 costs in 4,304 filings, 88 were
+filed below nought; 76 of those are added, and so are 2 filed above it.
+EBITDA has them the right way.
+
+Tax is genuinely negative – a refund, a deferred tax asset – in a fifth
+of filings, so where the result before and after tax are both reported
+it is their difference, which has the right sign by construction, and
+`net_financials` is likewise the result before tax less the operating
+result.
 
 That makes `net_financials` the complete figure and `finance_income` and
 `finance_expenses` only the lines called that. Income from subsidiaries

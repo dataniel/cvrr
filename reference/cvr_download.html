@@ -9,7 +9,7 @@ row. A delay between requests keeps the load on the API polite."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,8 +58,9 @@ not exist.</p></dd>
 
 
 <dt id="arg-sleep">sleep<a class="anchor" aria-label="anchor" href="#arg-sleep"></a></dt>
-<dd><p>Seconds to wait between downloads. Must be at least 1; the
-default of 3 matches the API's expectations for bulk retrieval.</p></dd>
+<dd><p>Seconds from the start of one download to the start of the
+next. Must be at least 1; the default of 3 matches the API's expectations
+for bulk retrieval.</p></dd>
 
 
 <dt id="arg-overwrite">overwrite<a class="anchor" aria-label="anchor" href="#arg-overwrite"></a></dt>
@@ -95,8 +96,7 @@ format, e.g. <code>hits[hits$dokumentmimetype == "application/xml", ]</code>.</p
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="fetch_reports.html">fetch_reports()</a></code>, which searches and downloads in one call;
 <code><a href="cvr_query.html">cvr_query()</a></code>, <code><a href="cvr_search.html">cvr_search()</a></code>, <code><a href="cvr_hits.html">cvr_hits()</a></code>, and <code><a href="read_xbrl.html">read_xbrl()</a></code>
-for the machine-readable filings. A PDF filing has no parser here; it
-goes through <code>taxmill</code>.</p>
+for the machine-readable filings and <code><a href="pdf_text.html">pdf_text()</a></code> for the printed ones.</p>
 <p>Other cvr:
 <code><a href="clean_cvr.html">clean_cvr()</a></code>,
 <code><a href="cvr_hits.html">cvr_hits()</a></code>,

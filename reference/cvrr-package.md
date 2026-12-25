@@ -35,18 +35,22 @@ its own, a way of asking whether a filing's figures add up, or the
 company register, which begins at
 [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md).
 
-## Two forms, one useful
+## Two forms
 
 A filing usually exists as both a PDF and an XML file. The XML is XBRL,
 the machine-readable form, and
 [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)
 turns it into a tibble with one row per reported fact, its context and
-its unit. That is the whole route: no manual step.
+its unit.
 
-The PDF is the human-readable version, and there is no parser for it
-here. For older filings, small companies, and scanned reports it is the
-only digital trace, and turning one back into a table is a different
-kind of work – `taxmill` is about that.
+The PDF has what the XBRL leaves out, and accounts that were never filed
+are in a PDF only. Three steps read it:
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+the words, scanned pages too;
+[`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md)
+the statements, checked;
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md)
+what is wanted, tidy, and only what holds.
 
 ## What the filing does not say
 
@@ -97,6 +101,11 @@ complete results, testing small first, and the legal frame.
   [`xbrl_report()`](https://dataniel.github.io/cvrr/reference/xbrl_report.md)
 
 - **Find and fetch:**
+  [`find_reports()`](https://dataniel.github.io/cvrr/reference/find_reports.md)
+  and
+  [`read_hits()`](https://dataniel.github.io/cvrr/reference/read_hits.md);
+  and, step by step,
+  [`clean_cvr()`](https://dataniel.github.io/cvrr/reference/clean_cvr.md),
   [`cvr_query()`](https://dataniel.github.io/cvrr/reference/cvr_query.md),
   [`cvr_search()`](https://dataniel.github.io/cvrr/reference/cvr_search.md),
   [`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md),
@@ -166,6 +175,21 @@ complete results, testing small first, and the legal frame.
 - **Read the notes:**
   [`xbrl_note_tables()`](https://dataniel.github.io/cvrr/reference/xbrl_note_tables.md),
   [`xbrl_period()`](https://dataniel.github.io/cvrr/reference/xbrl_period.md)
+
+- **The printed report:**
+  [`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md),
+  [`pdf_verify()`](https://dataniel.github.io/cvrr/reference/pdf_verify.md),
+  [`pdf_review()`](https://dataniel.github.io/cvrr/reference/pdf_review.md),
+  [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md),
+  [`pdf_write()`](https://dataniel.github.io/cvrr/reference/pdf_write.md),
+  and against the filing
+  [`pdf_compare()`](https://dataniel.github.io/cvrr/reference/pdf_compare.md)
+  and
+  [`xbrl_extract()`](https://dataniel.github.io/cvrr/reference/xbrl_extract.md)
+
+- **The company register:**
+  [`cvr_register_fetch()`](https://dataniel.github.io/cvrr/reference/cvr_register_fetch.md),
+  [`cvr_register()`](https://dataniel.github.io/cvrr/reference/cvr_register.md)
 
 The package stops at the accounting figures. Mapping them onto a
 statistic's own variable definitions is the user's to make, and depends

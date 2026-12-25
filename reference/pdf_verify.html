@@ -23,7 +23,7 @@ machine. pdf_write() sets it all out in a workbook to read."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@ machine. <code><a href="pdf_write.html">pdf_write()</a></code> sets it all out i
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_verify</span><span class="op">(</span><span class="va">x</span>, xbrl <span class="op">=</span> <span class="cn">NULL</span>, cores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_verify</span><span class="op">(</span><span class="va">x</span>, xbrl <span class="op">=</span> <span class="cn">NULL</span>, cores <span class="op">=</span> <span class="fl">1</span>, previous <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -82,6 +82,13 @@ or <code><a href="read_xbrl.html">read_xbrl()</a></code> returned, or a folder o
 <dd><p>How many R processes to share the reports between. <code>1</code>, the
 default, uses only this session. See the section on many reports.</p></dd>
 
+
+<dt id="arg-previous">previous<a class="anchor" aria-label="anchor" href="#arg-previous"></a></dt>
+<dd><p>What <code>pdf_verify()</code> returned for earlier years, to hold
+each report's figures for last year against: <code>NULL</code> for none. A report
+for the year before read in the same run is used first. So last year's
+reports, verified once, need not be read again.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -93,15 +100,27 @@ default, uses only this session. See the section on many reports.</p></dd>
 adds up: <code>"adds up"</code>, <code>"adds up this year"</code> (an earlier column does not),
 <code>"does not add up"</code> or <code>"not found"</code>. <code>notes</code> is the
 number of notes read, <code>figures</code> the number of figures, <code>ocr_pages</code> the
-number of pages read by text recognition.</p></dd>
+number of pages read by text recognition. <code>currency</code> is the currency
+the report says it is in (<code>"DKK"</code>, <code>"USD"</code>, <code>"EUR"</code>, ...): in a
+sentence on how it is presented, else over its columns, else in its text;
+<code>NA</code> where it says none. <code>unit</code> is what most figures of the statements
+were printed in, 1 or 1,000, and <code>value</code> is in units; 1,000,000 for a
+report in millions, whose figures are as printed and named in a warning.
+<code>group</code> says if it has the statements of a group, by the words over a
+column or by two statements of which the parent's holds its shares in
+subsidiaries; see <code>basis</code> in <code><a href="pdf_extract.html">pdf_extract()</a></code>. <code>why</code> is <code>"verified"</code>
+or why not, as <code><a href="pdf_review.html">pdf_review()</a></code> tells it.</p></dd>
 
 <dt><code>accounts</code></dt>
 <dd><p>every statement and its notes, as <code><a href="read_pdf_income.html">read_pdf_income()</a></code>,
 with <code>statement</code> (<code>"income"</code>, <code>"assets"</code>, <code>"liabilities"</code>, <code>"cash flow"</code>
-or <code>"equity"</code>; for a note, the statement its line is in), <code>as_filed</code>:
-is the amount in the filing for the same year?, and <code>element</code>: what the
-line is in the Danish XBRL taxonomy, as far as its name tells. See the
-section on elements.</p></dd>
+or <code>"equity"</code>; for a note, the statement its line is in), <code>under</code> (the
+heading a line of a statement stands under, as "Kortfristede
+gældsforpligtelser", until the next sum; <code>NA</code> in the notes, which have
+<code>heading</code>), <code>basis</code> (<code>"parent"</code> or <code>"consolidated"</code>: by the words over the
+column, else by the balance sheet its amounts end in), <code>as_filed</code>: is the amount in the filing for the same year?,
+and <code>element</code>: what the line is in the Danish XBRL taxonomy, as far as
+its name tells. See the section on elements.</p></dd>
 
 <dt><code>movements</code></dt>
 <dd><p>the fixed asset note, as <code><a href="read_pdf_movements.html">read_pdf_movements()</a></code></p></dd>
@@ -126,8 +145,20 @@ of the statements or their notes: a note ends where a tax table begins,
 and a note that begins with the computation of taxable income is what
 comes after it, the tax at the rate and what is added to that.</p></dd>
 
+<dt><code>key_figures</code></dt>
+<dd><p>the main amounts and ratios of several years, one row
+per figure and year: <code>title</code>, <code>section</code> and <code>label</code> as printed, <code>table</code>
+and <code>line</code> (which table on the page, which row of it), <code>measure</code>
+(<code>"amount"</code>, <code>"ratio"</code> or <code>"number"</code>), <code>column</code>, <code>header</code>, <code>year</code>,
+<code>value</code> (amounts in units), <code>unit</code> and <code>step</code> (the last digit printed),
+<code>element</code>, <code>statement_line</code> (the line of the statements it is) and
+<code>agrees</code>: with the statements, or with the amounts beside it. <code>NA</code> where
+there was nothing to hold it against.</p></dd>
+
 <dt><code>checks</code></dt>
-<dd><p>one row per report and check: <code>check</code>, <code>ok</code>, <code>detail</code></p></dd>
+<dd><p>one row per report and check: <code>check</code>, <code>ok</code>, <code>detail</code>,
+<code>diff</code> (what it is off by, where it can tell) and <code>share</code> (that over
+the total assets)</p></dd>
 
 
 </dl></div>
@@ -197,9 +228,11 @@ returned, so take one <code>file</code> at a time when adding up notes.</p>
     <h2 id="many-reports">Many reports<a class="anchor" aria-label="anchor" href="#many-reports"></a></h2>
 
 
-<p>A report takes a second or two. With <code>cores</code> the files are shared out between
-that many R processes, which needs the package mirai; the result is the same.
-It takes some seconds to start them, so it pays from some twenty files on.
+<p>A report with text in it takes about half a second: 40 took 21 seconds with
+one process and 10 with eight, 360 took 40 with eight. With <code>cores</code> the files
+are shared out between that many R processes, which needs the package mirai;
+the result is the same. It takes some seconds to start them, so it does not
+pay for a few files.
 A single scanned file is the exception: its pages are shared out instead,
 which pays at once, as a page takes a second or two to recognise.</p>
     </div>
@@ -253,24 +286,27 @@ told by the line's name, from a dictionary learned from public reports, where
 both the print and the XBRL are to be had: what a line is called in many of
 them, and which element the same amount is in the filing. It knows the names
 more than one company uses. A line in a statement whose name it does not
-know is asked of the taxonomy's own names, so that a line no public report
-has may be named all the same; where a name is several elements there, as
-"Anden gæld" is short and long term debt, the total the line is under tells
-which, and the newest element is taken. The notes are not asked of the
-taxonomy: there its names were wrong as often as right. <code>element</code> is <code>NA</code>
-where neither knows.</p>
+know is asked of the taxonomy's own names, Danish and English, so that a
+line no public report has may be named all the same; where a name is several
+elements there, as "Anden gæld" is short and long term debt, the total the
+line is under tells which, and the newest element is taken. The notes are
+not asked of the taxonomy: there its names were wrong as often as right.</p>
+<p>A name that is not known as it stands is asked by the stems of its words
+("Øvrige tilgodehavender" is "Andre tilgodehavender"), and then as a known
+name with a letter wrong, as a scan may give it. <code>element</code> is <code>NA</code> where
+none of it tells.</p>
 <p>A name does not say whether a debt or a receivable is long or short term:
-"Gæld til pengeinstitutter" is printed under both. The total a line is
-under does, as "Langfristede gældsforpligtelser" or "Omsætningsaktiver",
-and so does a line's own name; a note is the term of the line it explains.
-The total is the one the line is added into, traced by the amounts, and not
-the first after it: long term debt of one line with no total of its own is
-no part of the short term debt below it.
-Held against public reports it learned nothing from,
-it names nine lines of ten in the statements and six of ten in the notes,
-and names them right 19 times of 20 in the statements and 9 of 10 in the
-notes. A name is not a definition: hold <code>element</code> against the line where it
-matters.</p>
+"Gæld til pengeinstitutter" is printed under both. The heading or the total
+a line is under does, as "Langfristede gældsforpligtelser" or
+"Omsætningsaktiver", and so does a line's own name; a note is the term of
+the line it explains. The total is the one the line is added into, traced by
+the amounts, and not the first after it: long term debt of one line with no
+total of its own is no part of the short term debt below it. The headings
+are in <code>under</code>, and a sum with no name of its own is named by its heading.</p>
+<p>Held against public reports it learned nothing from, it names 97 figures of
+100 in the statements and 77 of 100 in the notes, and 97 of 100 of them
+right in both. A name is not a definition: hold <code>element</code> against the line
+where it matters.</p>
     </div>
     <div class="section level2">
     <h2 id="the-checks">The checks<a class="anchor" aria-label="anchor" href="#the-checks"></a></h2>
@@ -314,15 +350,19 @@ are. <code>detail</code> says what was found, or the lines where it does not hol
 A column worked out from others is <code>reconciled</code> where it holds on every
 line and they are reconciled, as a per cent column is that is never added.</p></li>
 </ul><p>Between them:</p><ul><li><p><strong>cash as in the balance sheet</strong>: the cash at the end of the cash flow is a
-line of the assets.</p></li>
+line of the assets, by itself or less what is drawn on the bank: a line of
+the liabilities that makes up the difference in both years. In a report
+with the accounts of both group and parent it is asked of the one the cash
+flow is for.</p></li>
 <li><p><strong>equity as in the balance sheet</strong>: the statement of changes in equity ends
-in the equity of the balance sheet.</p></li>
+in the equity of the balance sheet, the group's in the group's and the
+parent's in the parent's.</p></li>
 <li><p><strong>assets in the balance sheet</strong>: the carrying amount of each class in the
 fixed asset note is on another page of the report as well.</p></li>
 </ul><p>Against the filing, asked only where <code>xbrl</code> has it:</p><ul><li><p><strong>result as filed</strong>, <strong>gross profit as filed</strong>, <strong>assets as filed</strong> and
 <strong>period as filed</strong>: the same as in the XBRL filing for that company and
 year.</p></li>
-</ul><p>Ten more tell what to look into, and do not count against a report:</p><ul><li><p><strong>result carried over</strong>: the result for the year is in the cash flow or
+</ul><p>Eighteen more tell what to look into, and do not count against a report:</p><ul><li><p><strong>result carried over</strong>: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
 there, it is not found as one amount.</p></li>
 <li><p><strong>gross profit is specified</strong>: is there anything to show what gross profit
@@ -373,7 +413,67 @@ new rate. It is asked of any report with deferred tax, and needs no tax
 pages. Over 149 public reports it was asked of 49, and 44 agreed; in the
 other five the printed notes disagree with each other too, or a company
 was bought.</p></li>
-</ul><p><code>ok</code> is <code>NA</code> where there was nothing to ask. A report is <code>verified</code> if its
+</ul><p>And the statements against each other, as <code><a href="check_cashflow.html">check_cashflow()</a></code> and the
+checks between the statements of <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code> hold a filing. A cash
+flow can add up and still be wrong, for an amount read onto the wrong line
+leaves every total as it was; the rest of the report shows it. None of these
+is an identity, so they are judged within 5 per cent of the larger amount,
+and <code>detail</code> says which way a gap runs, for that tells a reason from a
+mistake. A thousand apart is said to be a unit read wrong.</p><ul><li><p><strong>purchases as in the fixed asset note</strong>: what the cash flow says was
+bought is what the note says was added. Less is a lease, or assets that
+came with a company bought; more is cash spent on what the note never
+received.</p></li>
+<li><p><strong>depreciation in the cash flow agrees</strong>: what the cash flow adds back is
+the charge in the income statement.</p></li>
+<li><p><strong>inventories as in the balance sheet</strong>: the change in the cash flow is
+the change between the two years of the balance sheet.</p></li>
+<li><p><strong>debt as in the balance sheet</strong>: debt raised less repaid is what the
+long term debt, with the part of it due within a year, moved by; or with
+short term bank debt too. Borrowed more than owed is the one to look into:
+it is what a grant booked as a loan looks like.</p></li>
+<li><p><strong>capital as in the balance sheet</strong>: a capital increase for cash is what
+the capital and the share premium moved by.</p></li>
+<li><p><strong>dividend as proposed</strong>: the dividend paid is the one proposed at the
+end of last year.</p></li>
+<li><p><strong>equity carried forward</strong>: last year's equity, the result for the year
+and at most three of what else the report shows moved it (the dividend,
+the capital, treasury shares, the lines of the statement of changes in
+equity) come to this year's. It needs no statement of changes in equity,
+which internal accounts often leave out. Over 149 public reports read in
+2026 it was asked of 123, and 114 agreed.</p></li>
+<li><p><strong>key figures as in the statements</strong>: the table of several years
+("Hoved- og nøgletal") has the amounts of the statements in this year and
+last, and in every year of it a ratio is what the amounts beside it give,
+and the change in cash what the three cash flows come to. <code>detail</code> names
+the row and the year. A ratio by another definition is not held against
+the usual one. See the section below.</p></li>
+</ul><p>Each check that says no has the amount it is off by in <code>diff</code>, where it
+can tell, and that over the total assets in <code>share</code>: a krone out and half
+the balance sheet out are both a no. <code><a href="pdf_review.html">pdf_review()</a></code> sorts them by cause and
+size, with the pages to open.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="key-figures">Key figures<a class="anchor" aria-label="anchor" href="#key-figures"></a></h2>
+
+
+<p>A management's review sets out the main amounts and ratios for five years.
+Three of those years are in no statement of the report, so a report for 2023
+has figures back to 2019. They are read into <code>key_figures</code>, one row per
+figure and year; <code><a href="pdf_extract.html">pdf_extract()</a></code> with <code>"key_figures"</code> gives them tidy.</p>
+<p>What a row is needs no name known beforehand: one with the amounts of a line
+of the statements in both years is that line, and takes its element from it.
+A table that does not say whether it is in thousands or millions is in what
+makes its rows lines of the statements. The three older years are held
+against the ratios: the equity ratio printed for 2019 is the equity for 2019
+over the total assets for 2019, or one of the three was misread or misprinted.
+Over 360 public reports read in 2026, 55 had such a table, and the ones that
+did not hold were misprints in the report every time they were looked up.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="what-verified-is">What verified is<a class="anchor" aria-label="anchor" href="#what-verified-is"></a></h2>
+
+
+<p><code>ok</code> is <code>NA</code> where there was nothing to ask. A report is <code>verified</code> if its
 income statement adds up and no check that counts says no; look at the
 others by hand.</p>
     </div>
@@ -390,7 +490,10 @@ from XBRL; <code><a href="read_pdf_tables.html">read_pdf_tables()</a></code> for
 <span class="r-in"><span><span class="va">t</span> <span class="op">&lt;-</span> <span class="fu"><a href="pdf_text.html">pdf_text</a></span><span class="op">(</span><span class="st">"internt"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu">pdf_verify</span><span class="op">(</span><span class="va">t</span>, xbrl <span class="op">=</span> <span class="fu"><a href="read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">a</span>                                    <span class="co"># what passed and what failed</span></span></span>
-<span class="r-in"><span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">[</span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">$</span><span class="va">ok</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">FALSE</span>, <span class="op">]</span>   <span class="co"># why</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="pdf_review.html">pdf_review</a></span><span class="op">(</span><span class="va">a</span><span class="op">)</span>                        <span class="co"># what failed, why, and where to look</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Next year, with this year's verified reports to hold last year against</span></span></span>
+<span class="r-in"><span><span class="va">b</span> <span class="op">&lt;-</span> <span class="fu">pdf_verify</span><span class="op">(</span><span class="fu"><a href="pdf_text.html">pdf_text</a></span><span class="op">(</span><span class="st">"internt-2024"</span><span class="op">)</span>, previous <span class="op">=</span> <span class="va">a</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="pdf_extract.html">pdf_extract</a></span><span class="op">(</span><span class="va">a</span>, <span class="st">"income"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="pdf_write.html">pdf_write</a></span><span class="op">(</span><span class="va">a</span>, <span class="st">"regnskaber.xlsx"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>

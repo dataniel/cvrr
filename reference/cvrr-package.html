@@ -11,7 +11,7 @@ from a list of CVR numbers to data you can analyse."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,17 +69,16 @@ own, a way of asking whether a filing's figures add up, or the company
 register, which begins at <code><a href="cvr_register.html">cvr_register()</a></code>.</p>
     </div>
     <div class="section level2">
-    <h2 id="two-forms-one-useful">Two forms, one useful<a class="anchor" aria-label="anchor" href="#two-forms-one-useful"></a></h2>
+    <h2 id="two-forms">Two forms<a class="anchor" aria-label="anchor" href="#two-forms"></a></h2>
 
 
 <p>A filing usually exists as both a PDF and an XML file. The XML is XBRL,
 the machine-readable form, and <code><a href="read_xbrl.html">read_xbrl()</a></code> turns it into a tibble with
-one row per reported fact, its context and its unit. That is the whole
-route: no manual step.</p>
-<p>The PDF is the human-readable version, and there is no parser for it
-here. For older filings, small companies, and scanned reports it is the
-only digital trace, and turning one back into a table is a different
-kind of work – <code>taxmill</code> is about that.</p>
+one row per reported fact, its context and its unit.</p>
+<p>The PDF has what the XBRL leaves out, and accounts that were never filed are
+in a PDF only. Three steps read it: <code><a href="pdf_text.html">pdf_text()</a></code> the words, scanned pages
+too; <code><a href="pdf_verify.html">pdf_verify()</a></code> the statements, checked; <code><a href="pdf_extract.html">pdf_extract()</a></code> what is wanted,
+tidy, and only what holds.</p>
     </div>
     <div class="section level2">
     <h2 id="what-the-filing-does-not-say">What the filing does not say<a class="anchor" aria-label="anchor" href="#what-the-filing-does-not-say"></a></h2>
@@ -123,7 +122,8 @@ complete results, testing small first, and the legal frame.</p>
 
 
 <ul><li><p><strong>Start here:</strong> <code><a href="fetch_reports.html">fetch_reports()</a></code>, <code><a href="read_reports.html">read_reports()</a></code>, <code><a href="xbrl_report.html">xbrl_report()</a></code></p></li>
-<li><p><strong>Find and fetch:</strong> <code><a href="cvr_query.html">cvr_query()</a></code>, <code><a href="cvr_search.html">cvr_search()</a></code>, <code><a href="cvr_hits.html">cvr_hits()</a></code>,
+<li><p><strong>Find and fetch:</strong> <code><a href="find_reports.html">find_reports()</a></code> and <code><a href="read_hits.html">read_hits()</a></code>; and, step by step,
+<code><a href="clean_cvr.html">clean_cvr()</a></code>, <code><a href="cvr_query.html">cvr_query()</a></code>, <code><a href="cvr_search.html">cvr_search()</a></code>, <code><a href="cvr_hits.html">cvr_hits()</a></code>,
 <code><a href="cvr_download.html">cvr_download()</a></code></p></li>
 <li><p><strong>Read:</strong> <code><a href="read_xbrl.html">read_xbrl()</a></code> – one filing, a list of them, or a directory,
 with the taxonomy resolved on the way in</p></li>
@@ -146,6 +146,10 @@ after <code><a href="xbrl_standardise.html">xbrl_standardise()</a></code> has pu
 <code><a href="check_continuity.html">check_continuity()</a></code>,
 <code><a href="check_inclusion.html">check_inclusion()</a></code>, <code><a href="find_signs.html">find_signs()</a></code></p></li>
 <li><p><strong>Read the notes:</strong> <code><a href="xbrl_note_tables.html">xbrl_note_tables()</a></code>, <code><a href="xbrl_period.html">xbrl_period()</a></code></p></li>
+<li><p><strong>The printed report:</strong> <code><a href="pdf_text.html">pdf_text()</a></code>, <code><a href="pdf_verify.html">pdf_verify()</a></code>, <code><a href="pdf_review.html">pdf_review()</a></code>,
+<code><a href="pdf_extract.html">pdf_extract()</a></code>, <code><a href="pdf_write.html">pdf_write()</a></code>, and against the filing <code><a href="pdf_compare.html">pdf_compare()</a></code> and
+<code><a href="xbrl_extract.html">xbrl_extract()</a></code></p></li>
+<li><p><strong>The company register:</strong> <code><a href="cvr_register_fetch.html">cvr_register_fetch()</a></code>, <code><a href="cvr_register.html">cvr_register()</a></code></p></li>
 </ul><p>The package stops at the accounting figures. Mapping them onto a statistic's
 own variable definitions is the user's to make, and depends on the
 definitions in force.</p>

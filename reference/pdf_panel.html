@@ -17,7 +17,7 @@ company's internal accounts stand beside its filings and other companies'."></he
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -52,7 +52,12 @@ company's internal accounts stand beside its filings and other companies'.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_panel</span><span class="op">(</span><span class="va">x</span>, basis <span class="op">=</span> <span class="st">"parent"</span>, scenario <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"actual"</span>, <span class="st">"budget"</span>, <span class="st">"variance"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pdf_panel</span><span class="op">(</span></span>
+<span>  <span class="va">x</span>,</span>
+<span>  basis <span class="op">=</span> <span class="st">"parent"</span>,</span>
+<span>  scenario <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"actual"</span>, <span class="st">"budget"</span>, <span class="st">"variance"</span><span class="op">)</span>,</span>
+<span>  .facts <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -71,6 +76,11 @@ company's internal accounts stand beside its filings and other companies'.</p>
 <dd><p>The scenarios to keep. By default all; per cent columns are
 no amounts and are left out unless asked for.</p></dd>
 
+
+<dt id="arg--facts">.facts<a class="anchor" aria-label="anchor" href="#arg--facts"></a></dt>
+<dd><p>For use within the package: the facts of <code>x</code> for these
+scenarios, where the caller has them already.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -82,8 +92,29 @@ no amounts and are left out unless asked for.</p></dd>
     <p>Each variable is read from the elements <code><a href="pdf_lines.html">pdf_lines()</a></code> gives the lines, in
 the order <code><a href="xbrl_panel.html">xbrl_panel()</a></code> reads them, from the statement first and its
 notes after. A variable no line is named as is <code>NA</code>. The signs are those of
-<code><a href="xbrl_panel.html">xbrl_panel()</a></code>: costs are positive amounts, and <code>tax</code>, <code>net_financials</code> and
-<code>ebitda</code> are worked out as there.</p>
+<code><a href="xbrl_panel.html">xbrl_panel()</a></code>: costs are positive amounts, and below nought where the
+statement adds them, as a gain on a sale printed with the depreciation;
+<code>tax</code>, <code>net_financials</code> and <code>ebitda</code> are worked out as there.</p>
+<p>A report prints what a company has, so one with no long term debt prints
+no line of it. Where the balance sheet adds up and one figure of an
+identity is missing (assets as non-current and current assets; non-current
+assets as intangible, tangible and financial; the total of liabilities as
+equity, provisions, long term and short term debt), the others say what it
+is: nought where the rest leaves nothing, or the rest where it stands
+printed in the balance sheet as a line that was not named.</p>
+<p>And a report may print the parts of a line and not the line, as wages and
+pensions with no staff costs, or go from the external expenses to the staff
+costs with no gross profit between. Where the details of the income
+statement come to the result and each has its place in the standard levels
+(see <code><a href="pdf_extract.html">pdf_extract()</a></code>), such a variable is the sum of its level, and a result
+is what the groups down to it come to. A gross profit the report does print
+is left as the report has it, though it may be without the other operating
+income: <code>level_1</code> in <code><a href="pdf_extract.html">pdf_extract()</a></code> is the one that is the same for all.</p>
+<p><code>derived</code> names the variables filled in these two ways, and they are not
+counted in <code>figures</code> or <code>verified</code>. Over 330 public reports read in 2026 it
+was 351 figures of the balance sheet, of which the filings had 298 and 297
+were the same, and 99 of the income statement, of which the filings had 50
+and 45 were the same.</p>
 <p>A year read only as last year's figures in the next year's report is a row
 too, with <code>comparative = TRUE</code>. Budget and variance are rows of their own,
 by <code>scenario</code>.</p>

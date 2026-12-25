@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -83,16 +83,21 @@ reads them.</p>
 article explains: every hit is fetched, only the XBRL is downloaded,
 files are named by company and period, and what is already there is
 skipped. Run the same call again to finish an interrupted download. You
-choose the format with <code>type</code> (<code>"xml"</code>,
-<code>"pdf"</code>, <code>"xhtml"</code>, or several).</p>
-<p>It returns the hits, one row per document found, whatever its format,
-and saves them as <code>hits.rds</code> in the folder. Leave
-<code>path</code> out to search only, then filter the hits and give them
-back:</p>
+choose the format with <code>type</code> (<code>"xbrl"</code>,
+<code>"pdf"</code>, <code>"xhtml"</code>, several of them, or
+<code>"all"</code>). With <code>fallback = TRUE</code> they are an order
+of preference, and each report comes in the first it exists in.</p>
+<p>To look first, search with <code><a href="../reference/find_reports.html">find_reports()</a></code>. It downloads
+nothing and keeps the hits, one row per document, as
+<code>hits.rds</code> in the folder. <code><a href="../reference/read_hits.html">read_hits()</a></code> gives them
+back in a later session, with what has been downloaded since:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="st">"12345678"</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, contact <span class="op">=</span> <span class="st">"you@example.com"</span><span class="op">)</span></span>
-<span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="va">hits</span><span class="op">[</span><span class="va">hits</span><span class="op">$</span><span class="va">slutdato</span> <span class="op">&gt;=</span> <span class="st">"2023-01-01"</span>, <span class="op">]</span></span>
-<span><span class="fu"><a href="../reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="va">hits</span>, path <span class="op">=</span> <span class="st">"materiale"</span>, type <span class="op">=</span> <span class="st">"pdf"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/find_reports.html">find_reports</a></span><span class="op">(</span><span class="st">"12345678"</span>, <span class="fl">2020</span><span class="op">:</span><span class="fl">2024</span>, <span class="st">"materiale"</span>, contact <span class="op">=</span> <span class="st">"you@example.com"</span><span class="op">)</span></span>
+<span><span class="va">hits</span>                                   <span class="co"># which reports, in which formats</span></span>
+<span></span>
+<span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_hits.html">read_hits</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span>         <span class="co"># another day</span></span>
+<span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="va">hits</span><span class="op">[</span><span class="va">hits</span><span class="op">$</span><span class="va">period_end</span> <span class="op">&gt;=</span> <span class="st">"2023-01-01"</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="../reference/fetch_reports.html">fetch_reports</a></span><span class="op">(</span><span class="va">hits</span>, type <span class="op">=</span> <span class="st">"pdf"</span><span class="op">)</span></span></code></pre></div>
 <p>The PDF has what the XBRL file leaves out, and accounts that were
 never filed, such as internal ones with specifications of revenue and
 costs, are only in a PDF. Reading them is three steps.
@@ -112,6 +117,7 @@ what passed and what failed. Nothing leaves the machine:</p>
 <span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pdf_verify.html">pdf_verify</a></span><span class="op">(</span><span class="va">t</span>, xbrl <span class="op">=</span> <span class="fu"><a href="../reference/read_reports.html">read_reports</a></span><span class="op">(</span><span class="st">"materiale"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">a</span>                                           <span class="co"># per report: found, adds up, verified</span></span>
 <span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">[</span><span class="va">a</span><span class="op">$</span><span class="va">checks</span><span class="op">$</span><span class="va">ok</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="cn">FALSE</span>, <span class="op">]</span>          <span class="co"># why not</span></span>
+<span><span class="fu"><a href="../reference/pdf_review.html">pdf_review</a></span><span class="op">(</span><span class="va">a</span><span class="op">)</span>                               <span class="co"># why it failed, and where to look</span></span>
 <span><span class="fu"><a href="../reference/pdf_write.html">pdf_write</a></span><span class="op">(</span><span class="va">a</span>, <span class="st">"regnskaber.xlsx"</span><span class="op">)</span>             <span class="co"># to read: overview first</span></span></code></pre></div>
 <p>The accountant’s tax pages behind internal accounts are no part of
 the statements, though their lines have the same names: the computation
@@ -471,15 +477,15 @@ tagging has been put right:</p>
 <code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/xbrl_panel.html">xbrl_panel</a></span><span class="op">(</span><span class="va">v</span><span class="op">)</span></span>
 <span><span class="va">p</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cvr"</span>, <span class="st">"period_end"</span>, <span class="st">"gross_profit"</span>, <span class="st">"operating_profit"</span>, <span class="st">"equity"</span>,</span>
 <span>    <span class="st">"balance_reconciled"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
-<p>Costs are positive amounts, a loss is negative, and tax is the result
-before tax less the result after it, so its sign is right whatever the
-filer wrote. <code>net_financials</code> is found the same way and is
-the complete figure; <code>finance_income</code> and
-<code>finance_expenses</code> are only the lines with those names. A
-figure the filing does not report stays <code>NA</code>. Each row
-carries the company’s class, form, assurance and group, and three
-verdicts on whether its statements add up. Excluding a row on them is
-left to the analysis.</p>
+<p>Costs are positive amounts, except one the statement adds, which is
+below zero; a loss is negative, and tax is the result before tax less
+the result after it, so its sign is right whatever the filer wrote.
+<code>net_financials</code> is found the same way and is the complete
+figure; <code>finance_income</code> and <code>finance_expenses</code>
+are only the lines with those names. A figure the filing does not report
+stays <code>NA</code>. Each row carries the company’s class, form,
+assurance and group, and three verdicts on whether its statements add
+up. Excluding a row on them is left to the analysis.</p>
 <p>Two functions read the panel. <code><a href="../reference/xbrl_ratios.html">xbrl_ratios()</a></code> adds the
 published ratios, the change from the previous annual report, and the
 median and percentile among comparable companies.
@@ -568,7 +574,7 @@ from Erhvervsstyrelsen, once per year of taxonomy, and open it:</p>
 <code class="sourceCode R"><span><span class="va">tax</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_taxonomy.html">read_taxonomy</a></span><span class="op">(</span><span class="st">"XBRL20241001.zip"</span><span class="op">)</span></span>
 <span><span class="va">x</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_xbrl.html">read_xbrl</a></span><span class="op">(</span><span class="st">"materiale/xbrl"</span>, taxonomy <span class="op">=</span> <span class="va">tax</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">bs</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">[</span><span class="va">x</span><span class="op">$</span><span class="va">statement</span> <span class="op">==</span> <span class="st">"BalanceSheetAccountForm"</span> <span class="op">&amp;</span> <span class="va">x</span><span class="op">$</span><span class="va">is_line</span>, <span class="op">]</span></span>
+<span><span class="va">bs</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^BalanceSheet"</span>, <span class="va">x</span><span class="op">$</span><span class="va">statement</span><span class="op">)</span> <span class="op">&amp;</span> <span class="va">x</span><span class="op">$</span><span class="va">is_line</span>, <span class="op">]</span></span>
 <span><span class="va">bs</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">bs</span><span class="op">$</span><span class="va">code</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"code"</span>, <span class="st">"label"</span>, <span class="st">"balance"</span>, <span class="st">"basis"</span>, <span class="st">"value"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
 <p>The <code>code</code> is the taxonomy’s own numbering, so
 <code>400.00.020.010.020</code> is “Assets, non-current, property plant
@@ -593,14 +599,13 @@ Never add the two together.</p>
 <h3 id="reconciling">Reconciling<a class="anchor" aria-label="anchor" href="#reconciling"></a>
 </h3>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">bs</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">[</span><span class="va">x</span><span class="op">$</span><span class="va">statement</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"BalanceSheetAccountForm"</span>, <span class="st">"BalanceSheetReportForm"</span><span class="op">)</span> <span class="op">&amp;</span></span>
-<span>          <span class="va">x</span><span class="op">$</span><span class="va">basis</span> <span class="op">==</span> <span class="st">"parent"</span>, <span class="op">]</span></span>
+<code class="sourceCode R"><span><span class="va">bs</span> <span class="op">&lt;-</span> <span class="va">x</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^BalanceSheet"</span>, <span class="va">x</span><span class="op">$</span><span class="va">statement</span><span class="op">)</span> <span class="op">&amp;</span> <span class="va">x</span><span class="op">$</span><span class="va">basis</span> <span class="op">==</span> <span class="st">"parent"</span>, <span class="op">]</span></span>
 <span><span class="va">checks</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_statement.html">check_statement</a></span><span class="op">(</span><span class="va">bs</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">checks</span><span class="op">$</span><span class="va">verdict</span><span class="op">)</span></span>
-<span><span class="co">#&gt;              complete            conflicting             duplicates</span></span>
-<span><span class="co">#&gt;                 33252                     25                    217</span></span>
-<span><span class="co">#&gt;           sides agree          two groupings  unspecified remainder</span></span>
-<span><span class="co">#&gt;                  4304                   4210                    195</span></span></code></pre></div>
+<span><span class="co">#&gt;              complete        over-specified           sides agree</span></span>
+<span><span class="co">#&gt;                 33658                    18                  4304</span></span>
+<span><span class="co">#&gt;         two groupings unspecified remainder</span></span>
+<span><span class="co">#&gt;                  4173                    50</span></span></code></pre></div>
 <p>Each subtotal is compared with the nearest reported lines below it —
 nearest, because a filer may report a figure while leaving its
 intermediate parent empty. Three outcomes matter:</p>
@@ -643,8 +648,7 @@ and a finding under 1% of them moves down a level, so the list is
 ordered by what matters rather than by kroner.</p>
 <p>The tagging is put right first. A filing now and then tags a line in
 thousands where it is in kroner, most often in its comparative column,
-and screened as it stands that outranks every real finding. Over the
-4,304 filings of 2020-2024 it was 41 of the 54 serious findings.
+and screened as it stands that outranks every real finding.
 <code><a href="../reference/xbrl_screen.html">xbrl_screen()</a></code> therefore runs
 <code><a href="../reference/xbrl_standardise.html">xbrl_standardise()</a></code> before it looks. A comparative is
 corrected where the filing disagrees with itself: its own year and the
@@ -655,15 +659,16 @@ Greenland Airports’ sale of a company reported negative is one of those.
 Everything else is left as tagged and listed in
 <code>attr(s, "technical")</code>, apart from the findings:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">s</span>, <span class="st">"technical"</span><span class="op">)</span>    <span class="co"># 147 units and 17 signs corrected, 49 undecided</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">s</span>, <span class="st">"technical"</span><span class="op">)</span>    <span class="co"># the units and signs corrected, and the undecided</span></span></code></pre></div>
 <p>What is left is the accounts and what the auditor said about them.
-579 filings have a finding. The serious ones are 81 auditor’s opinions
-that are qualified, adverse or missing, and 11 cash flow figures that do
-not add up. Each row carries the filing’s class, legal form, level of
-assurance and whether it belongs to a group, so a finding can be set
-beside its kind. A unit error shows only when a filing is set beside the
-one before it, because everything inside a single filing is consistent,
-so pass several years.</p>
+Over the 4,304 filings of 2020-2024, 148 units and 17 signs are
+corrected, and 957 filings have a finding. The serious ones are 81
+auditor’s opinions that are qualified, adverse or missing, and 11 cash
+flow figures that do not add up. Each row carries the filing’s class,
+legal form, level of assurance and whether it belongs to a group, so a
+finding can be set beside its kind. A unit error shows only when a
+filing is set beside the one before it, because everything inside a
+single filing is consistent, so pass several years.</p>
 <p>The screen reads the filings and nothing else. Two faults show only
 against the register: a filing under a CVR number the register did not
 have on the day the accounting year ended, and a filing whose name says

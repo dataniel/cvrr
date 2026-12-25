@@ -15,7 +15,7 @@ much does it matter?"></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -52,7 +52,8 @@ much does it matter?</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">xbrl_screen</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
 <span>  basis <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parent"</span>, <span class="st">"consolidated"</span><span class="op">)</span>,</span>
-<span>  what <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auditor"</span>, <span class="st">"balance"</span>, <span class="st">"income"</span>, <span class="st">"cashflow"</span>, <span class="st">"continuity"</span><span class="op">)</span>,</span>
+<span>  what <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auditor"</span>, <span class="st">"balance"</span>, <span class="st">"income"</span>, <span class="st">"cashflow"</span>, <span class="st">"continuity"</span>, <span class="st">"statements"</span>,</span>
+<span>    <span class="st">"notes"</span>, <span class="st">"plausibility"</span><span class="op">)</span>,</span>
 <span>  materiality <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  standardise <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
@@ -76,7 +77,9 @@ group's cash flow statement is usually only consolidated.</p></dd>
 
 <dt id="arg-what">what<a class="anchor" aria-label="anchor" href="#arg-what"></a></dt>
 <dd><p>Which checks to run: any of <code>"auditor"</code>, <code>"balance"</code>,
-<code>"income"</code>, <code>"cashflow"</code> and <code>"continuity"</code>. All of them by default.</p></dd>
+<code>"income"</code>, <code>"cashflow"</code>, <code>"continuity"</code> (between filings),
+<code>"statements"</code> (between statements), <code>"notes"</code> and <code>"plausibility"</code>. All
+of them by default.</p></dd>
 
 
 <dt id="arg-materiality">materiality<a class="anchor" aria-label="anchor" href="#arg-materiality"></a></dt>
@@ -113,8 +116,9 @@ none at all, or drew attention to a material uncertainty about the
 company continuing as a going concern (<code><a href="xbrl_company.html">xbrl_company()</a></code>). The first three
 are an auditor saying the accounts are wrong or cannot be judged, and
 rank with the arithmetic; the last is a risk, not an error.</p></li>
-<li><p><code>"balance sheet"</code> – the debit side does not equal the credit side, or
-one line is stated twice with two amounts (<code><a href="check_statement.html">check_statement()</a></code>).</p></li>
+<li><p><code>"balance sheet"</code> – the debit side does not equal the credit side, one
+line is stated twice with two amounts, or a subtotal is less than the
+lines below it (<code><a href="check_statement.html">check_statement()</a></code>).</p></li>
 <li><p><code>"income statement"</code> – a step of the cascade that no assignment of
 signs explains (<code><a href="check_cascade.html">check_cascade()</a></code>).</p></li>
 <li><p><code>"cash flow"</code> – the statement does not add up, does not roll the cash
@@ -122,9 +126,43 @@ forward, or closes on a cash figure the balance sheet does not carry; or
 it reports borrowing the balance sheet does not owe, the pattern of a
 grant booked as a loan (<code><a href="check_cashflow.html">check_cashflow()</a></code>).</p></li>
 <li><p><code>"between filings"</code> – a balance that reopened on a different amount in
-the next filing (<code><a href="check_continuity.html">check_continuity()</a></code>). Income statement comparatives are
+the next filing (<code><a href="check_continuity.html">check_continuity()</a></code>), or a report in another currency
+than the year before. Income statement comparatives are
 left out, because they are reclassified routinely. With
 <code>standardise = FALSE</code>, also a figure written in the other unit.</p></li>
+<li><p><code>"between statements"</code> – equity that moved by more than the result and
+the movements the filing states, depreciation that is not the fixed asset
+note's, or a group whose equity is not its parent's. <code><a href="xbrl_accounts.html">xbrl_accounts()</a></code>
+says how each is worked out.</p></li>
+<li><p><code>"notes"</code> – a note on staff costs, finance items or tax whose parts do
+not come to its total, or a distribution that does not come to the
+result.</p></li>
+<li><p><code>"plausibility"</code> – something that adds up and still cannot be right, or
+hardly can. See the section below.</p></li>
+</ul></div>
+    <div class="section level2">
+    <h2 id="hardly-can-be-right">Hardly can be right<a class="anchor" aria-label="anchor" href="#hardly-can-be-right"></a></h2>
+
+
+<p>Held against a date, the law or last year's report instead of a sum. In
+parentheses, how many of 4,304 filings each found:</p><ul><li><p>the report is signed or approved before the year ended (13), or more than
+a year after its end (2);</p></li>
+<li><p>the share capital is below the least the law has allowed for the legal
+form (35). Often the whole equity has been tagged as share capital, or the
+currency is not the kroner it says;</p></li>
+<li><p>the proposed dividend is more than the free reserves (3);</p></li>
+<li><p>revenue, or a line of the balance sheet outside equity, is below zero (5);</p></li>
+<li><p>there are staff costs of more than 200,000 and no employees (26);</p></li>
+<li><p>the result and total assets are last year's to the krone (1);</p></li>
+<li><p>the equity ratio the filing states is not the one its figures give (3 of
+135 that state one);</p></li>
+<li><p>the filing says accounting class B and has been over two of the three size
+limits two years running (5);</p></li>
+<li><p>the key figures of several years are dated to other years (32), as 2002,
+2001 and 2000 in a report for 2023, or are 0 for the assets, the equity and
+the result of an earlier year (46). The printed report was at hand for 10
+and 13 of them, and had the right years and amounts every time: it is the
+tagging that is wrong. See <code><a href="xbrl_extract.html">xbrl_extract()</a></code>, which puts the years in order.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="the-tagging-first-the-accounts-second">The tagging first, the accounts second<a class="anchor" aria-label="anchor" href="#the-tagging-first-the-accounts-second"></a></h2>
@@ -154,8 +192,12 @@ statement. Unstandardised, also a figure off by a factor of a thousand.</p></li>
 <li><p><code>"medium"</code> – a going concern uncertainty, or something is unexplained
 but the statements still close:
 borrowing without debt to match, an income statement step no signs
-explain, a line stated with two amounts.</p></li>
-<li><p><code>"low"</code> – a lead: a figure restated between filings.</p></li>
+explain, a line stated with two amounts, a subtotal less than its lines, a
+dividend beyond the reserves, an amount below zero that cannot be, last
+year's figures handed in again; or equity moved, unexplained, by more than
+a quarter of total assets.</p></li>
+<li><p><code>"low"</code> – a lead: a figure restated between filings, two places that do
+not agree, a date or a capital that looks wrong.</p></li>
 </ul><p>A finding under <code>materiality</code> of total assets moves down one level, so a
 rounding difference on a large company does not sit above a real one on a
 small company, and one that ends at <code>"low"</code> that way is left out. A

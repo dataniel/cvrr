@@ -13,18 +13,24 @@ names it. So the details always come to the statement's own lines, and
 these to its total, wherever the statement itself adds up.
 
 A note to a line of the income statement may end in the line's amount
-and still not add up to it: the note was added wrong, or a line of it
-was not read. There the lines of the note are taken all the same, with a
-detail named `"Residual"` for the rest of the line, so that the details
-come to it. That is only where the lines of the note make the most of
-the line, and never in the balance sheet or the cash flow, whose notes
-end in the line's amount by chance more often than they add up wrong.
-The lines of such a note are not verified, nor is the residual, and
-`residual` marks it.
+and still not add up to it: the specification may be incomplete, added
+wrong, or partly unread. The available lines are kept, with a detail
+named `"Residual"` for the rest of the line, so that the details come to
+it. The note's own total must agree with the statement line. This is
+never in the balance sheet or the cash flow, whose notes end in the
+line's amount by chance more often than they add up wrong. The lines of
+such a note are not verified, nor is the residual, and `residual` marks
+it.
 
 A note of how a line moved over the year, as the cost and depreciation
 of fixed assets, is no breakdown of it: that is in
 [`pdf_movements()`](https://dataniel.github.io/cvrr/reference/pdf_movements.md).
+
+Each detail has its place twice: where the report printed it (`depth`,
+`statement_line`, `detail_1` and on), and in one plan for all reports
+(`level_1`, `level_2` and on), so that the staff costs are at one level
+whatever the report. See the section on levels in
+[`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md).
 
 ## Usage
 
@@ -33,7 +39,8 @@ pdf_detail(
   x,
   statement = c("income", "balance", "cash_flow"),
   scenario = "actual",
-  comparative = FALSE
+  comparative = FALSE,
+  place = NULL
 )
 ```
 
@@ -60,6 +67,12 @@ pdf_detail(
   of their own was read? By default only the year each report is for. A
   statement is always set out as one report printed it, as the next
   report may print last year with other lines.
+
+- place:
+
+  Where lines with names of the company's own belong in the levels, as
+  `c("Fremmed arbejde" = "Vareforbrug")`; see
+  [`pdf_extract()`](https://dataniel.github.io/cvrr/reference/pdf_extract.md).
 
 ## Value
 
@@ -89,8 +102,9 @@ A list of two tibbles:
   of assets), `adds_up` (do the details come to the total, and for the
   balance sheet are assets and liabilities equal? `FALSE` where the
   statement was not read), `difference` (the largest by which they do
-  not), `unverified` (details that are not verified), and `file` (the
-  report set out).
+  not), `unverified` (details that are not verified), `by_place`
+  (details whose level was told only by where they stand and their
+  sign), and `file` (the report set out).
 
 - `lines`:
 
@@ -101,10 +115,12 @@ A list of two tibbles:
   of a note to that), `statement_line` (the line of the statement it is
   part of), `detail_1` (the line of its note), `detail_2` (of the note
   to that), and so on as deep as any goes, `NA` below the depth of a
-  figure; then `label` (its own line), `element`, `value`, `residual`
-  (is it the rest of a line its note does not come to?), `verified`,
-  `confirmed`, `note`, `page` and `file`. The details of a statement add
-  up to its total where `adds_up` is `TRUE`.
+  figure; `level_1` (the group), `level_2` (the line of the act),
+  `level_3` and on (what is told under it), the same for every report,
+  and `placed`, how that was found; then `label` (its own line),
+  `element`, `value`, `residual` (is it the rest of a line its note does
+  not come to?), `verified`, `confirmed`, `note`, `page` and `file`. The
+  details of a statement add up to its total where `adds_up` is `TRUE`.
 
 ## Why it exists
 

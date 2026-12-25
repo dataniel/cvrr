@@ -25,8 +25,9 @@ cvr_download(hits, path, sleep = 3, overwrite = FALSE, name_by = "cvrnummer")
 
 - sleep:
 
-  Seconds to wait between downloads. Must be at least 1; the default of
-  3 matches the API's expectations for bulk retrieval.
+  Seconds from the start of one download to the start of the next. Must
+  be at least 1; the default of 3 matches the API's expectations for
+  bulk retrieval.
 
 - overwrite:
 
@@ -66,8 +67,9 @@ which searches and downloads in one call;
 [`cvr_hits()`](https://dataniel.github.io/cvrr/reference/cvr_hits.md),
 and
 [`read_xbrl()`](https://dataniel.github.io/cvrr/reference/read_xbrl.md)
-for the machine-readable filings. A PDF filing has no parser here; it
-goes through `taxmill`.
+for the machine-readable filings and
+[`pdf_text()`](https://dataniel.github.io/cvrr/reference/pdf_text.md)
+for the printed ones.
 
 Other cvr:
 [`clean_cvr()`](https://dataniel.github.io/cvrr/reference/clean_cvr.md),

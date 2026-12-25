@@ -13,7 +13,7 @@ whether it is the group's figure or the parent company's."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,10 +58,11 @@ whether it is the group's figure or the parent company's.</p>
 
 
 <dt id="arg-taxonomy">taxonomy<a class="anchor" aria-label="anchor" href="#arg-taxonomy"></a></dt>
-<dd><p>A <code>cvrr_taxonomy</code> from <code><a href="read_taxonomy.html">read_taxonomy()</a></code>, or a list of them.
-<code>NULL</code>, the default, uses the taxonomies packaged with cvrr – see
-<a href="cvrr_taxonomy_tables.html">cvrr_taxonomy_tables</a> – which covers 20121001 to 20251001 and needs
-nothing on disk. Pass a package only for a taxonomy those do not hold.</p></dd>
+<dd><p>A <code>cvrr_taxonomy</code> from <code><a href="read_taxonomy.html">read_taxonomy()</a></code>, or a list of them,
+for taxonomies newer than those packaged with cvrr. They are used for the
+filings that declare them, and the packaged ones for the rest. <code>NULL</code>, the
+default, uses the packaged ones alone – see <a href="cvrr_taxonomy_tables.html">cvrr_taxonomy_tables</a> –
+which cover 20121001 to 20251001 and need nothing on disk.</p></dd>
 
 
 <dt id="arg-dimensions">dimensions<a class="anchor" aria-label="anchor" href="#arg-dimensions"></a></dt>
@@ -127,12 +128,13 @@ it. Two kinds do not:</p><ul><li><p><strong>Facts in no statement</strong> – c
 auditor's report. They are the whole of what <code><a href="xbrl_company.html">xbrl_company()</a></code> reads, so
 dropping them would mean reading every filing twice. They come back with
 <code>statement</code> <code>NA</code>.</p></li>
-<li><p><strong>Facts whose taxonomy version is unknown</strong>, because the filing declares
-an entry point newer than the packaged tables. Every taxonomy column is
-<code>NA</code> and one warning names the version, so a filing from a taxonomy this
-release has not caught up with degrades to its raw facts instead of
-disappearing. <code><a href="read_taxonomy.html">read_taxonomy()</a></code> on the published package fixes it.</p></li>
-</ul></div>
+<li><p><strong>Facts whose taxonomy is unknown</strong>, because the filing declares an entry
+point no version has. Every taxonomy column is <code>NA</code> and one warning names
+it, so the filing degrades to its raw facts instead of disappearing.</p></li>
+</ul><p>A filing that is merely newer than the packaged tables is placed by the
+newest version they hold, and a message says so – see
+<a href="cvrr_taxonomy_tables.html">cvrr_taxonomy_tables</a> for how close that comes.</p>
+    </div>
     <div class="section level2">
     <h2 id="one-row-per-statement">One row per statement<a class="anchor" aria-label="anchor" href="#one-row-per-statement"></a></h2>
 

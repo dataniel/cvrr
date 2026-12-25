@@ -17,7 +17,7 @@ the same table, so whatever is computed from it works on either."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">cvrr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -107,12 +107,18 @@ statement at the gross profit. <code>revenue</code> is then <code>NA</code>, not
 
 <p>One convention throughout. Incomes, balances and subtotals keep their
 natural sign, so a loss is negative and so is negative equity. Costs are
-positive amounts: 99% of filers write them so, and the rest have signed
-them already. Tax is the one cost that is genuinely negative – a refund, a
-deferred tax asset – in a fifth of filings, so where the result before
-and after tax are both reported it is their difference, which has the
-right sign by construction, and <code>net_financials</code> is likewise the result
-before tax less the operating result.</p>
+positive amounts, whichever sign the filer wrote them with.</p>
+<p>A cost below nought is one the income statement adds: a gain on a sale
+booked with the depreciation, an impairment taken back, staff costs
+refunded. The steps of the statement say so (see <code><a href="check_cascade.html">check_cascade()</a></code>), and not
+the sign as filed. Of 9,202 costs in 4,304 filings, 88 were filed below
+nought; 76 of those are added, and so are 2 filed above it. EBITDA has them
+the right way.</p>
+<p>Tax is genuinely negative – a refund, a deferred tax asset – in a fifth
+of filings, so where the result before and after tax are both reported it
+is their difference, which has the right sign by construction, and
+<code>net_financials</code> is likewise the result before tax less the operating
+result.</p>
 <p>That makes <code>net_financials</code> the complete figure and <code>finance_income</code> and
 <code>finance_expenses</code> only the lines called that. Income from subsidiaries and
 impairment of financial assets are financial items too, and with them left
