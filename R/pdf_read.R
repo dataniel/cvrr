@@ -54,7 +54,7 @@
   if (is.null(reports)) reports <- .pdf_no_reports()
   out <- list(reports = .pdf_belongs(reports), income = stack("income"),
               movements = stack("movements"), tables = stack("tables"),
-              amounts = stack("amounts"), tax = stack("tax"))
+              amounts = stack("amounts"), tax = stack("tax"), key = stack("key"))
   out$reports$holds[is.na(out$reports$holds)] <- "no statement"
 
   # Accounts in several documents are read again, as one.
@@ -82,7 +82,7 @@
       out$income <- rbind(out$income[!gone, ], do.call(rbind, again))
     }
   }
-  for (k in c("income", "movements", "tables", "tax")) if (!is.null(out[[k]])) {
+  for (k in c("income", "movements", "tables", "tax", "key")) if (!is.null(out[[k]])) {
     r <- match(paste(out[[k]]$file, out[[k]]$report), paste(out$reports$file, out$reports$report))
     # The company and the period are the accounts', also for a page of notes
     # that does not say.
@@ -200,6 +200,7 @@
   pic <- attr(pages, "ocr")
   if (is.null(pages)) return(list(state = "bad"))
   if (sum(vapply(pages, nrow, 1L)) < 20 * length(pages)) return(list(state = "scan"))
+  pages <- .pdf_prepare(pages)
   .progress_say(if (length(pic)) sprintf("finding the statements (%d page%s recognised)", length(pic),
                                          if (length(pic) == 1) "" else "s") else "finding the statements")
   s <- .pdf_sets(pages, f)
@@ -216,10 +217,13 @@
   if (focus) kinds <- intersect(kinds, "income")
   read <- length(kinds) > 0
   for (k in seq_len(nrow(s))) {
-    mine <- pages[s$first_page[k]:s$last_page[k]]
+    says <- rbind(says, .pdf_says(pages[s$first_page[k]:s$last_page[k]], f))
+    mine <- .pdf_sheets(pages[s$first_page[k]:s$last_page[k]])
     place <- function(r) {
       if (is.null(r)) return(NULL)
-      r$page <- r$page + s$first_page[k] - 1L
+      of <- attr(mine, "of")
+      r <- .pdf_apart(r, of)
+      r$page <- of[r$page] + s$first_page[k] - 1L
       # A figure read off a picture says so.
       r$ocr <- r$page %in% pic
       cbind(report = rep(s$report[k], nrow(r)), r, file = f, row.names = NULL)
@@ -233,13 +237,15 @@
     n <- if (length(inc)) max(vapply(inc, function(x) nrow(x$V), 1L)) else if (length(found)) 1L else 0L
     s$holds[k] <- if (n > 0) "statement" else NA
     s$lines[k] <- n
-    says <- rbind(says, .pdf_says(mine, f))
+    big <- if (read || "movements" %in% parts) .pdf_in_thousands(mine)
     if (read) {
-      out$income <- rbind(out$income, place(.pdf_income(mine, L = L, kinds = kinds, found = found)))
-      out$tax <- rbind(out$tax, place(.pdf_tax(L, .pdf_in_thousands(mine))))
+      out$income <- rbind(out$income, place(.pdf_income(mine, L = L, kinds = kinds, found = found, big = big)))
+      out$tax <- rbind(out$tax, place(.pdf_tax(L, big)))
     }
+    if ("statements" %in% parts)
+      out$key <- rbind(out$key, place(.pdf_key_figures(L, big, unique(unlist(lapply(found, `[[`, "page"))))))
     if ("movements" %in% parts) {
-      out$movements <- rbind(out$movements, place(.pdf_notes(mine)))
+      out$movements <- rbind(out$movements, place(.pdf_notes(mine, big)))
       s$owns[k] <- .pdf_fixed_assets(mine)
       out$amounts <- rbind(out$amounts, place(.pdf_amounts(mine)))
     }
@@ -370,9 +376,10 @@
   words <- lapply(seq_len(nrow(r)), function(k) if (!is.null(given[[r$file[k]]])) given[[r$file[k]]] else
     .pdf_words(r$file[k], if (isTRUE(r$ocr[k] > 0)) ocr else FALSE, focus))
   pic <- lapply(words, attr, "ocr")
-  each <- lapply(seq_len(nrow(r)), function(k) words[[k]][r$first_page[k]:r$last_page[k]])
+  each <- lapply(seq_len(nrow(r)), function(k)
+    .pdf_sheets(.pdf_prepare(words[[k]])[r$first_page[k]:r$last_page[k]]))
   doc <- rep(seq_along(each), lengths(each))
-  page <- unlist(lapply(seq_along(each), function(k) seq_along(each[[k]]) + r$first_page[k] - 1L))
+  page <- unlist(lapply(seq_along(each), function(k) attr(each[[k]], "of") + r$first_page[k] - 1L))
   x <- .pdf_income(do.call(c, each), doc, kinds = kinds)
   if (is.null(x)) return(NULL)
   at <- x$page

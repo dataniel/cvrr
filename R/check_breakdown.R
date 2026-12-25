@@ -56,6 +56,7 @@
 #' @importFrom tibble as_tibble
 #' @export
 check_breakdown <- function(x, by = NULL, period = "closing", tol = 1) {
+  x  <- .facts(x)
   by <- .default_by(x, by)
   x  <- .closing_only(x, period)
   need <- c("elementid", "label", "value", "is_line")
@@ -119,7 +120,7 @@ check_breakdown <- function(x, by = NULL, period = "closing", tol = 1) {
       row.names = NULL
     )
   })
-  do.call(rbind, rows_or_null(out))
+  do.call(rbind, out)
 }
 
 # The columns add_taxonomy() spread out, found by their prefix rather than by
@@ -128,6 +129,7 @@ check_breakdown <- function(x, by = NULL, period = "closing", tol = 1) {
 .dimension_columns <- function(x) {
   d <- grep("^dim_", names(x), value = TRUE)
   # ConsolidatedSolo is not a breakdown: it is already the `basis` column and
-  # sits in `by`, so comparing its members against the line is circular.
-  setdiff(d, "dim_ConsolidatedSolo")
+  # sits in `by`, so comparing its members against the line is circular. Nor is
+  # a related company: its equity is its own and no part of this one's.
+  setdiff(d, c("dim_ConsolidatedSolo", "dim_IdentificationOfRelatedEntity"))
 }

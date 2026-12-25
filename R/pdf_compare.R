@@ -19,12 +19,19 @@
 #' element, or where the filing has none, against the sum of the lines under
 #' it in the taxonomy, and the other way round.
 #'
+#' For the fixed assets it is each figure of the notes, class by class: cost,
+#' additions, disposals, depreciation and so on. The two may call a class by
+#' different names, or one have in two what the other has in one, so the
+#' classes are found by what they come to at the end of the year. A nought in
+#' one that is not in the other is left out.
+#'
 #' @param x What [pdf_verify()] returned.
 #' @param xbrl What [read_reports()] returned, or a tibble from [read_xbrl()].
-#' @param what `"income"`, `"balance"` or `"cash_flow"`.
+#' @param what `"income"`, `"balance"`, `"cash_flow"` or `"fixed_assets"`.
 #'
 #' @return A tibble, one row per report and line: `cvr`, `name`,
-#'   `period_end`, `basis`, `element`, `label`, `pdf`, `xbrl`, `difference`
+#'   `period_end`, `basis`, `element`, `label`, for the fixed assets `layer` and
+#'   `item` as in [pdf_extract()], `pdf`, `xbrl`, `difference`
 #'   and `status`: `"agree"`, `"differ"`, `"only pdf"` (a line the filing has
 #'   no element for, nor any under it) or `"only xbrl"`. In
 #'   `attr(, "status")` one row per report: how many agree, differ and are in
@@ -40,8 +47,10 @@
 #' cmp[cmp$status == "differ", ]
 #' }
 #' @export
-pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow")) {
-  what <- match.arg(what)
+pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow", "fixed_assets")) {
+  what <- .one_of(what, c("income", "balance", "cash_flow", "fixed_assets"))
+  x <- .checked_pdfs(x)
+  if (what == "fixed_assets") return(.pdf_compare_status(.pdf_compare_fixed(x, xbrl)))
   p <- pdf_extract(x, what, verified = FALSE)
   q <- xbrl_extract(xbrl, what, verified = FALSE)
   all_x <- .xbrl_all_lines(xbrl, what)
@@ -84,8 +93,12 @@ pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow")) {
     data.frame(cvr = character(), name = character(), period_end = as.Date(character()),
                basis = character(), element = character(), label = character(), pdf = numeric(),
                xbrl = numeric(), difference = numeric(), status = character())
-  out <- out[c("cvr", "name", "period_end", "basis", "element", "label", "pdf", "xbrl",
-               "difference", "status")]
+  .pdf_compare_status(out[c("cvr", "name", "period_end", "basis", "element", "label", "pdf", "xbrl",
+                            "difference", "status")])
+}
+
+# The result as a tibble, with the count per report on it.
+.pdf_compare_status <- function(out) {
   st <- if (nrow(out)) {
     g <- split(out, paste(out$cvr, out$period_end, out$basis))
     do.call(rbind, lapply(g, function(z) data.frame(
@@ -100,6 +113,61 @@ pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow")) {
   rownames(out) <- NULL
   out <- tibble::as_tibble(out)
   attr(out, "status") <- tibble::as_tibble(st)
+  out
+}
+
+# The notes on fixed assets, figure by figure. The classes are paired as they
+# are when the two are put together (see .fixed_pairs), and where several of
+# one are one of the other, their sums are held against each other.
+.pdf_compare_fixed <- function(x, xbrl) {
+  p <- as.data.frame(pdf_extract(x, "fixed_assets", verified = FALSE))
+  q <- as.data.frame(xbrl_extract(xbrl, "fixed_assets", verified = FALSE))
+  where <- function(d) paste(d$cvr, d$period_end, d$basis)
+  p <- p[!is.na(p$value) & where(p) %in% where(q), , drop = FALSE]
+  q <- q[!is.na(q$value) & where(q) %in% where(p), , drop = FALSE]
+  none <- data.frame(cvr = character(), name = character(), period_end = as.Date(character()),
+                     basis = character(), element = character(), label = character(), layer = character(),
+                     item = character(), pdf = numeric(), xbrl = numeric(), difference = numeric(),
+                     status = character())
+  if (!nrow(p)) return(none)
+  g <- .fixed_pairs(p, q)
+  # A class of its own where it has no other half; a class of the PDF that is
+  # several of the filing's goes with all of them.
+  of_q <- g$xbrl$of
+  of_p <- ifelse(is.na(g$pdf$to), -seq_len(nrow(g$pdf)), g$pdf$to)
+  sum_by <- function(d, id) {
+    k <- paste(id, d$layer, d$item)
+    first <- !duplicated(k)
+    s <- rowsum(d$value, k, reorder = FALSE)
+    data.frame(k = k[first], id = id[first], layer = d$layer[first], item = d$item[first],
+               value = as.vector(s), thousands = as.vector(tapply(d$value %% 1000 == 0, factor(k, unique(k)), all)))
+  }
+  P <- sum_by(p, of_p[g$p])
+  Q <- sum_by(q, of_q[g$q])
+  k <- union(P$k, Q$k)
+  i <- match(k, P$k)
+  j <- match(k, Q$k)
+  # "Ingen tilgang" is a nought in one and a line left out in the other.
+  keep <- !(is.na(i) & Q$value[j] %in% 0 | is.na(j) & P$value[i] %in% 0)
+  i <- i[keep]
+  j <- j[keep]
+  # What each is called: by the filing's element, and in the print's words.
+  or <- function(a, b) { a[is.na(a)] <- b[is.na(a)]; a }
+  id <- or(P$id[i], Q$id[j])
+  a <- match(id, of_p[g$p])
+  b <- match(id, of_q[g$q])
+  out <- data.frame(cvr = or(p$cvr[a], q$cvr[b]), name = or(p$name[a], q$name[b]),
+                    period_end = or(p$period_end[a], q$period_end[b]), basis = or(p$basis[a], q$basis[b]),
+                    element = or(q$class[b], p$class[a]), label = or(p$heading[a], q$heading[b]),
+                    layer = or(P$layer[i], Q$layer[j]), item = or(P$item[i], Q$item[j]),
+                    pdf = P$value[i], xbrl = Q$value[j])
+  room <- pmax(1.01, 0.0005 * abs(out$xbrl), ifelse(P$thousands[i], 1000, 0), na.rm = TRUE)
+  out$difference <- out$pdf - out$xbrl
+  out$status <- ifelse(is.na(out$pdf), "only xbrl", ifelse(is.na(out$xbrl), "only pdf",
+                  ifelse(abs(out$difference) <= room | abs(abs(out$pdf) - abs(out$xbrl)) <= room, "agree", "differ")))
+  out <- out[order(out$cvr, out$period_end, out$basis, out$element, out$label, match(out$layer, .PDF_LAYERS),
+                   match(out$item, .PDF_ITEMS)), , drop = FALSE]
+  rownames(out) <- NULL
   out
 }
 
@@ -238,6 +306,7 @@ pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow")) {
           g$statement_line <- Q$statement_line[i]
           g$detail_1 <- ifelse(is.na(g$detail_1) & g$label != Q$label[i], g$label, g$detail_1)
         }
+        g <- .pdf_combine_levels(g, Q[i, , drop = FALSE])
         # The same line in both, or the PDF's lines under the filing's.
         g$source <- if (nrow(g) == 1 && g$element %in% e) "both" else "pdf"
         g$verified <- TRUE
@@ -254,6 +323,25 @@ pdf_compare <- function(x, xbrl, what = c("income", "balance", "cash_flow")) {
     out[[length(out) + 1]] <- .pdf_bind(c(rows, list(tot)))
   }
   .pdf_bind(out)
+}
+
+# The levels (utils_levels.R) of the PDF's lines `g` that make the line `q` of
+# the filing. The element filed says the group and the line, and the printed
+# names are told under it; but where the filing has only a whole group, as the
+# short term debt or the gross profit, the PDF's lines are the ones that say
+# more. What the user placed stays.
+.pdf_combine_levels <- function(g, q) {
+  if (!all(c("level_1", "level_2", "level_3") %in% names(g)) || is.null(q$level_1) || is.na(q$level_1)) return(g)
+  whole <- q$level_2 %in% q$level_1
+  off <- !g$placed %in% "own" & (!g$level_1 %in% q$level_1 | (!whole & !g$level_2 %in% q$level_2))
+  if (!any(off)) return(g)
+  g$level_1[off] <- q$level_1
+  if (!whole) {
+    g$level_3[off] <- ifelse(is.na(g$level_3[off]), g$label[off], g$level_3[off])
+    g$level_2[off] <- q$level_2
+  }
+  g$placed[off] <- "name"
+  g
 }
 
 # rbind of frames whose detail columns may differ.

@@ -55,6 +55,16 @@
   .by_file(!ch$status %in% .CASCADE_FAILED, ch$file)
 }
 
+# The steps of the income statements, where no check has been run on the facts
+# yet: a table with no rows where there are none.
+.income_steps <- function(x, basis) {
+  # All the facts of these bases and not only the statement's: the staff costs
+  # and the depreciation of a statement by function are in the notes.
+  d <- x[x$basis %in% basis, , drop = FALSE]
+  if (!nrow(d)) return(data.frame())
+  .or_null(check_cascade(d, by = c("file", "basis", "period")), "The income statement check") %||% data.frame()
+}
+
 
 # The cash flow statement's two verdicts, per filing, because it answers two
 # questions. Does it agree with itself -- activities, roll-forward, closing

@@ -12,15 +12,17 @@ xbrl_validate(x)
 \value{
 \code{x}, standardised by \code{\link[=xbrl_standardise]{xbrl_standardise()}}, of class
 \code{cvrr_validated}, with the work in \code{attr(v, "validated")}: \code{company}
-(\code{\link[=xbrl_company]{xbrl_company()}} without prose), \code{statement}, \code{cascade} and \code{cashflow}
-(the checks), \code{lines} (from \code{\link[=xbrl_lines]{xbrl_lines()}}, by basis and statement) and
-the fingerprints.
+(\code{\link[=xbrl_company]{xbrl_company()}} without prose), \code{statement}, \code{cascade}, \code{cashflow} and
+\code{notes} (the checks), \code{lines} (from \code{\link[=xbrl_lines]{xbrl_lines()}}, by basis and
+statement), \code{movements} (from \code{\link[=xbrl_movements]{xbrl_movements()}}, by basis), \code{cross} (the
+checks between the statements, by basis) and the fingerprints.
 }
 \description{
 Standardises the facts and runs everything the analysis functions need --
-who each company is, the checks of the three statements, and the
-statements line by line on both bases -- and returns the facts with that
-work attached. \code{\link[=xbrl_screen]{xbrl_screen()}}, \code{\link[=xbrl_panel]{xbrl_panel()}}, \code{\link[=xbrl_lines]{xbrl_lines()}} and
+who each company is, the checks of the three statements, of the notes and
+between them, and the statements and the fixed asset note line by line on
+both bases -- and returns the facts with that work attached.
+\code{\link[=xbrl_screen]{xbrl_screen()}}, \code{\link[=xbrl_panel]{xbrl_panel()}}, \code{\link[=xbrl_lines]{xbrl_lines()}}, \code{\link[=xbrl_accounts]{xbrl_accounts()}} and
 \code{\link[=xbrl_report_data]{xbrl_report_data()}} read it instead of doing it again, so a pipeline pays
 for the expensive part once:
 }

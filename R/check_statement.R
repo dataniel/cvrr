@@ -95,154 +95,190 @@
 check_statement <- function(x, by = NULL, period = "closing",
                             tol = "decimals") {
   .check_tol(tol)
+  x  <- .facts(x)
   by <- .default_by(x, by)
-  x  <- .closing_only(x, period)
-  need <- c("statement", "code", "elementid", "label", "value")
+  need <- c("statement", "code", "elementid", "label", "value", "is_line")
   missing_cols <- setdiff(c(need, by), names(x))
   if (length(missing_cols) > 0)
     cli::cli_abort(
       "{cli::qty(length(missing_cols))}Column{?s} not found in {.arg x}: {.val {missing_cols}}."
     )
+  x <- .closing_only(.plain(x, c(by, need, "balance", "decimals", "abstract",
+                                 "period", "period_end")), period)
 
   # A fact belonging to no statement has no subtotal to reconcile against.
   # add_taxonomy() keeps those rows -- they are what xbrl_company() reads -- so
   # a check over statements has to leave them out itself.
-  d <- x[!is.na(x$value) & !is.na(x$statement) & !is.na(x$code) &
-           x$is_line %in% TRUE & !x$abstract %in% TRUE, , drop = FALSE]
+  keep <- !is.na(x$value) & !is.na(x$statement) & !is.na(x$code) & x$is_line %in% TRUE
+  if (!is.null(x$abstract)) keep <- keep & !x$abstract %in% TRUE
+  d <- x[keep, , drop = FALSE]
   if (nrow(d) == 0)
     return(tibble::as_tibble(data.frame()))
 
-  # A plain data frame for the loop. Indexing a tibble row by row validates
-  # every column each time, and on 200 filings that was a large part of the run.
-  d <- as.data.frame(d)
-
-  # paste, not interaction(): interaction() takes its factors through `...`,
-  # so handing it one list groups everything into a handful of buckets and the
-  # checks run across companies that have nothing to do with each other.
-  key <- .row_key(d[c(by, "statement")], sep = "\r")
-  rows <- lapply(split(seq_len(nrow(d)), key), function(i) {
-    g <- d[i, , drop = FALSE]
-    conflicting <- .conflicting_codes(g, tol)
-    g <- g[!duplicated(g$code), , drop = FALSE]
-    .check_group(g, by, tol, conflicting)
-  })
-  tibble::as_tibble(data.table::rbindlist(rows, fill = TRUE))
+  # Statements in sorted order, which is the order of the result.
+  group <- as.integer(factor(.row_key(d[c(by, "statement")], sep = "\r")))
+  d <- d[order(group), , drop = FALSE]
+  tibble::as_tibble(.check_lines(d, sort(group), by, tol))
 }
 
-.check_group <- function(g, by, tol, conflicting = character()) {
-  # Each line's nearest reported ancestor, once for the group. Asking every
-  # subtotal which lines lie below it scanned the whole statement per
-  # subtotal; with the ancestor known, a subtotal's children are a lookup.
-  up <- .nearest_reported_parent(g$code)
-  kids_of <- split(seq_len(nrow(g)), factor(up, levels = g$code))
+# Every statement at once: `group` says which one each line belongs to, and its
+# lines stand together. Statement by statement this took four times as long,
+# because each needed its own table of a few rows cut and put together again.
+.check_lines <- function(d, group, by, tol, judge_repeats = TRUE) {
+  tree <- .code_tree(d$code)
+  # A line of one statement as one number.
+  n_codes <- length(tree$code)
+  line <- (group - 1) * n_codes + match(d$code, tree$code)
+  first <- !duplicated(line)
+
+  # Repeats that do not agree: which of the amounts was meant is not ours to say.
+  rival <- numeric()
+  if (judge_repeats && !all(first)) {
+    i <- which(line %in% line[!first])
+    rival <- unlist(lapply(split(i, line[i]), function(k)
+      if (diff(range(d$value[k])) > .room(tol, d$decimals[k], d$value[k])) line[k[1]]),
+      use.names = FALSE)
+  }
+  d <- d[first, , drop = FALSE]
+  group <- group[first]
+  line <- line[first]
+  n <- nrow(d)
+  half <- if (identical(tol, "decimals")) .half_unit(d[["decimals"]], d$value)
+  # What rounding explains of a sum of these lines, per sum.
+  room <- function(lines, sums, k) {
+    if (is.null(half)) return(rep(tol, k))
+    pmax(.sum_by(half[lines], sums, k), 1)
+  }
+
+  # Walk up from every line at once until a reported one is met. That is the
+  # subtotal it counts in: a filer may leave the heading between them empty.
+  # The headings passed on the way are the ones it stands under without one.
+  parent <- rep(NA_integer_, n)
+  at <- seq_len(n)
+  up <- tree$above[match(d$code, tree$code)]
+  passed <- list()
+  repeat {
+    on <- !is.na(up)
+    at <- at[on]
+    up <- up[on]
+    if (!length(at)) break
+    here <- (group[at] - 1) * n_codes + up
+    hit <- match(here, line)
+    parent[at] <- hit
+    on <- is.na(hit)
+    at <- at[on]
+    passed[[length(passed) + 1L]] <- list(line = at, heading = here[on])
+    up <- tree$above[up[on]]
+  }
 
   # One reported child is enough to check: subtotal minus that child is the
   # unspecified remainder, which is exactly what a statistic needs to see.
-  has <- which(lengths(kids_of) > 0)
-  if (length(has) == 0)
-    return(.check_sides(g, by, tol, structure_of(g), up))
-
-  n_kids    <- lengths(kids_of)[has]
-  total     <- g$value[has]
-  specified <- vapply(kids_of[has], function(k) sum(g$value[k]), numeric(1))
-  residual  <- total - specified
-  room <- vapply(has, function(j) {
-    i <- c(j, kids_of[[j]])
-    .room(tol, g$decimals[i], g$value[i])
-  }, numeric(1))
-  n_part <- vapply(seq_along(has), function(j)
-    if (abs(residual[j]) <= room[j]) n_kids[[j]]
-    else as.integer(.subset_hitting(g$value[kids_of[[has[j]]]], total[j], room[j])),
-    integer(1))
+  kid <- which(!is.na(parent))
+  n_kids <- tabulate(parent[kid], n)
+  has <- which(n_kids > 0)
+  k <- match(parent[kid], has)
+  total <- d$value[has]
+  specified <- .sum_by(d$value[kid], k, length(has))
+  residual <- total - specified
+  allowed <- room(c(kid, has), c(k, seq_along(has)), length(has))
+  fits <- abs(residual) <= allowed
+  n_part <- ifelse(fits, n_kids[has], NA_integer_)
+  for (j in which(!fits))
+    n_part[j] <- as.integer(.subset_hitting(d$value[kid[k == j]], total[j], allowed[j]))
 
   # A line stated twice with two different amounts makes the subtotal above
-  # it unjudgeable: which of the two was meant is not ours to decide.
-  clash <- vapply(seq_along(has), function(j)
-    any(c(g$code[has[j]], g$code[kids_of[[has[j]]]]) %in% conflicting),
-    logical(1))
-  # Unless the arithmetic decides: one of the two amounts fits the statement.
-  verdict <- ifelse(abs(residual) <= room, "complete",
+  # it unjudgeable: which of the two was meant is not ours to decide. Unless
+  # the arithmetic decides: one of the two amounts fits the statement.
+  disputed <- line %in% rival
+  clash <- disputed[has] | seq_along(has) %in% k[disputed[kid]]
+  verdict <- ifelse(fits, "complete",
              ifelse(!is.na(n_part), "two groupings",
              ifelse(clash, "conflicting duplicates",
              ifelse(residual > 0, "unspecified remainder", "over-specified"))))
+  sides <- .check_sides(d, group, line, tree, passed, room)
 
+  from <- c(has, sides$from)
+  none <- rep(NA_integer_, length(sides$from))
   out <- cbind(
-    g[has, by, drop = FALSE],
-    data.frame(statement = g$statement[has], code = g$code[has],
-               elementid = g$elementid[has], label = g$label[has],
-               total = total, specified = unname(specified),
-               residual = unname(residual), n_children = unname(n_kids),
-               n_partition = n_part, verdict = verdict, conflicting = clash,
+    d[from, by, drop = FALSE],
+    data.frame(statement = d$statement[from],
+               code = c(d$code[has], sides$code),
+               elementid = c(d$elementid[has], rep(NA_character_, length(none))),
+               label = c(d$label[has], rep("debit side vs credit side", length(none))),
+               total = c(total, sides$debit), specified = c(specified, sides$credit),
+               residual = c(residual, sides$debit - sides$credit),
+               n_children = c(n_kids[has], sides$n), n_partition = c(n_part, none),
+               verdict = c(verdict, sides$verdict),
+               conflicting = c(clash, rep(FALSE, length(none))),
                stringsAsFactors = FALSE),
     row.names = NULL)
-  rbind(out, .check_sides(g, by, tol, structure_of(g), up))
-}
-
-# The nearest code above each one that is itself in `codes`, or NA. Walks up
-# one segment at a time, so it costs the depth of the hierarchy per line and
-# not the length of the statement.
-.nearest_reported_parent <- function(codes) {
-  out <- rep(NA_character_, length(codes))
-  cur <- codes
-  # A code with no dot left has nowhere further up to go.
-  open <- grepl(".", cur, fixed = TRUE)
-  while (any(open)) {
-    cur[open] <- sub("[.][^.]+$", "", cur[open])
-    hit <- open & cur %in% codes
-    out[hit] <- cur[hit]
-    open <- open & !hit & grepl(".", cur, fixed = TRUE)
-  }
+  # A statement's subtotals as they come, and its two sides last.
+  out <- out[order(group[from], rep(1:2, c(length(has), length(none)))), , drop = FALSE]
+  rownames(out) <- NULL
   out
 }
 
-# The two sides of a statement: where the reported lines under one node split
-# into a debit group and a credit group, the groups are compared rather than
-# added. Nothing is named; the balance attribute decides.
-.check_sides <- function(g, by, tol, roots,
-                         up = .nearest_reported_parent(g$code)) {
-  # The four columns this reads, taken out once: subsetting the whole group,
-  # fifty columns wide, for every root was most of the time this check took.
-  code <- g$code
-  bal <- g$balance
-  val <- g$value
-  out <- lapply(roots, function(rt) {
-    # A root is not reported, so its children are the lines below it with no
-    # reported line between: their nearest reported ancestor, if any, lies
-    # outside it.
-    pre <- paste0(rt, ".")
-    k <- which(startsWith(code, pre) & (is.na(up) | !startsWith(up, pre)) &
-                 !is.na(bal))
-    if (length(k) < 2) return(NULL)
-    dr <- val[k][bal[k] == "debit"]
-    cr <- val[k][bal[k] == "credit"]
-    if (length(dr) == 0 || length(cr) == 0) return(NULL)
-    kids <- list(n = length(k))
-
-    diff <- sum(dr) - sum(cr)
-    room <- .room(tol, g$decimals[k], val[k])
-    cbind(
-      g[1, by, drop = FALSE],
-      data.frame(statement = g$statement[1], code = rt, elementid = NA_character_,
-                 label = "debit side vs credit side",
-                 total = sum(dr), specified = sum(cr), residual = diff,
-                 n_children = kids$n, n_partition = NA_integer_,
-                 verdict = if (abs(diff) <= room) "sides agree" else "sides differ",
-                 conflicting = FALSE,
-                 stringsAsFactors = FALSE),
-      row.names = NULL
-    )
-  })
-  do.call(rbind, rows_or_null(out))
-}
-
-# Nodes that have reported lines below them but are not reported themselves:
+# The two sides of a statement: where the reported lines under one heading
+# split into a debit group and a credit group, the groups are compared rather
+# than added. Nothing is named; the balance attribute decides.
+#
+# The heading has no amount of its own, and stands right above a reported line:
 # the abstract roots a statement hangs from.
-structure_of <- function(g) {
-  parents <- unique(sub("[.][0-9]{3}$", "", g$code))
-  setdiff(parents, g$code)
+.check_sides <- function(d, group, line, tree, passed, room) {
+  none <- list(from = integer(), code = character(), debit = numeric(),
+               credit = numeric(), n = integer(), verdict = character())
+  if (!length(passed) || is.null(d[["balance"]])) return(none)
+  heading <- unlist(lapply(passed, `[[`, "heading"))
+  under <- unlist(lapply(passed, `[[`, "line"))
+  roots <- passed[[1]]$heading[!duplicated(passed[[1]]$heading)]
+
+  keep <- heading %in% roots & !is.na(d$balance[under])
+  under <- under[keep]
+  r <- match(heading[keep], roots)
+  k <- length(roots)
+  is_debit <- d$balance[under] == "debit"
+  is_credit <- d$balance[under] == "credit"
+  n <- tabulate(r, k)
+  debit <- .sum_by(d$value[under] * is_debit, r, k)
+  credit <- .sum_by(d$value[under] * is_credit, r, k)
+  on <- which(n >= 2 & tabulate(r[is_debit], k) > 0 & tabulate(r[is_credit], k) > 0)
+  # In the order the statement's lines come to them.
+  from <- passed[[1]]$line[match(roots, passed[[1]]$heading)]
+  on <- on[order(from[on])]
+  if (!length(on)) return(none)
+  fits <- abs(debit - credit) <= room(under, r, k)
+  list(from = from[on], code = tree$code[(roots[on] - 1) %% length(tree$code) + 1],
+       debit = debit[on], credit = credit[on], n = n[on],
+       verdict = ifelse(fits[on], "sides agree", "sides differ"))
 }
 
-rows_or_null <- function(x) x[!vapply(x, is.null, logical(1))]
+# The codes given and every heading above them, with the one right above each.
+.code_tree <- function(codes) {
+  all <- unique(codes)
+  up <- .code_above(all)
+  new <- setdiff(up[!is.na(up)], all)
+  while (length(new)) {
+    all <- c(all, new)
+    more <- .code_above(new)
+    up <- c(up, more)
+    new <- setdiff(more[!is.na(more)], all)
+  }
+  list(code = all, above = match(up, all))
+}
+
+# The code one step up the hierarchy, NA at the top.
+.code_above <- function(code)
+  ifelse(grepl(".", code, fixed = TRUE), sub("[.][^.]+$", "", code), NA_character_)
+
+# The sum of `v` for each of the groups 1 to `n`.
+.sum_by <- function(v, group, n) {
+  out <- numeric(n)
+  if (length(v)) {
+    s <- rowsum(v, group)
+    out[as.integer(rownames(s))] <- s[, 1]
+  }
+  out
+}
 
 # Codes reported more than once with values that do not agree.
 .conflicting_codes <- function(g, tol) {

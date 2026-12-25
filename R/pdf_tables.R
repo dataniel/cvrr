@@ -62,8 +62,10 @@ read_pdf_tables <- function(path, cores = 1) {
   # Some fonts join f and i into one sign, and some programs leave signs of no
   # width behind.
   pages <- lapply(pages, function(p) {
-    p$text <- gsub("\ufb00", "ff", gsub("\ufb01", "fi", gsub("\ufb02", "fl", gsub(
-      "\ufb03", "ffi", gsub("[\u200b\u200c\u200d\ufeff]", "", p$text)))))
+    p <- .pdf_tabs(p)
+    k <- grep("[\ufb00-\ufb03\u200b-\u200d\ufeff]", p$text, perl = TRUE)
+    if (length(k)) p$text[k] <- gsub("\ufb00", "ff", gsub("\ufb01", "fi", gsub("\ufb02", "fl", gsub(
+      "\ufb03", "ffi", gsub("[\u200b\u200c\u200d\ufeff]", "", p$text[k])))))
     # And some set a word in pieces: "Kredit inst it ut t er".
     .pdf_mend_words(p[nzchar(p$text), , drop = FALSE])
   })
@@ -75,6 +77,41 @@ read_pdf_tables <- function(path, cores = 1) {
     p$text[i] <- chartr(",.", ".,", p$text[i])
     p
   })
+}
+
+# A figure a PDF has set in pieces: "21 .801", "109.39 6". What begins with a
+# point and three digits, or fills up the last group of the figure before it, is
+# the rest of that figure. Four of 360 public reports (2026) had such figures,
+# and one read 21 for 21.801. Done as a page is made ready and not in
+# pdf_text(), so that text saved before is mended too.
+.pdf_mend_figures <- function(w) {
+  n <- nrow(w)
+  k <- grep(".", w$text, fixed = TRUE)
+  if (n < 2L || !length(k)) return(w)
+  rest <- k[grepl("^(\\.[0-9]{3})+(,[0-9]{1,2})?\\)?[-\u2212]?$", w$text[k])]
+  open <- k[k < n & grepl("^[-\u2212(]?[0-9]{1,3}(\\.[0-9]{3})*\\.[0-9]{1,2}$", w$text[k])]
+  if (length(open)) {
+    lacks <- 3L - nchar(sub("^.*\\.", "", w$text[open]))
+    fills <- grepl("^[0-9]{1,2}(\\.[0-9]{3})*(,[0-9]{1,2})?\\)?[-\u2212]?$", w$text[open + 1L]) &
+      nchar(sub("[^0-9].*$", "", w$text[open + 1L])) == lacks
+    rest <- c(rest, open[fills] + 1L)
+  }
+  rest <- sort(rest[rest > 1L])
+  close <- abs(w$y[rest] - w$y[rest - 1L]) < 1.5 & abs(w$x[rest] - w$x[rest - 1L] - w$width[rest - 1L] - 1) < 3
+  drop <- logical(n)
+  into <- seq_len(n)
+  for (j in rest[close %in% TRUE]) {
+    i <- into[j - 1L]
+    if (!grepl("^[-\u2212(]?[0-9]{1,3}(\\.[0-9]{3})*(\\.[0-9]{1,2})?$", w$text[i])) next
+    w$text[i] <- paste0(w$text[i], w$text[j])
+    w$width[i] <- w$x[j] + w$width[j] - w$x[i]
+    drop[j] <- TRUE
+    into[j] <- i
+  }
+  if (!any(drop)) return(w)
+  out <- w[!drop, , drop = FALSE]
+  attr(out, "ocr") <- attr(w, "ocr")
+  out
 }
 
 # Reports straight out of a bookkeeping system may print 1 234 567 or 1234567.
@@ -130,80 +167,123 @@ read_pdf_tables <- function(path, cores = 1) {
 }
 
 # Words into lines. Each word keeps its place; `line` numbers the lines.
+#
+# Everything that reads a page begins here, and a page was made into lines five
+# times over in one reading. So a page that has been through .pdf_prepare() has
+# its lines with it.
 .pdf_lines <- function(w) {
-  if (is.null(w) || !nrow(w)) return(NULL)
+  if (is.null(w)) return(NULL)
+  if (!is.null(attr(w, "lines"))) return(attr(w, "lines"))
+  if (!nrow(w)) return(NULL)
   # Signing services print a key up the margin, and some reports a rule of dots
   # or underscores between the words and the figures.
-  w$text <- gsub("_{2,}|\\.{3,}|\u2026+|\u00ad", "", w$text)
-  up <- nchar(w$text) > 2 & w$height > 1.5 * w$width
-  w <- w[nzchar(w$text) & !up, , drop = FALSE]
-  if (!nrow(w)) return(NULL)
-  w$right <- w$x + w$width
+  text <- gsub("_{2,}|\\.{3,}|\u2026+|\u00ad", "", w$text)
+  up <- nchar(text) > 2 & w$height > 1.5 * w$width
   # By the middle of the word: a figure may be set in another size.
-  w$mid <- w$y + w$height / 2
-  w <- w[order(w$mid, w$x), , drop = FALSE]
-  line <- integer(nrow(w))
+  mid <- w$y + w$height / 2
+  # A word with no place is on no line.
+  k <- which(nzchar(text) & !up & !is.na(mid) & !is.na(w$x) & !is.na(w$width))
+  if (!length(k)) return(NULL)
+  k <- k[order(mid[k], w$x[k])]
+  m <- mid[k]
+  line <- integer(length(k))
   at <- -Inf
   n <- 0L
-  for (k in seq_len(nrow(w))) {
-    if (w$mid[k] - at > 3.5) { n <- n + 1L; at <- w$mid[k] }
-    line[k] <- n
+  for (j in seq_along(m)) {
+    if (m[j] - at > 3.5) { n <- n + 1L; at <- m[j] }
+    line[j] <- n
   }
-  w$line <- line
-  w <- w[order(w$line, w$x), , drop = FALSE]
+  o <- order(line, w$x[k])
+  k <- k[o]
+  line <- line[o]
+  text <- text[k]
+  x <- w$x[k]
+  right <- x + w$width[k]
+  is_figure <- grepl(.PDF_FIGURE, text)
 
   # A minus or a parenthesis set apart from its figure.
-  lone <- which(w$text %in% c("-", "\u2212", "(") & w$line == c(w$line[-1], 0L) &
-                  grepl(.PDF_FIGURE, c(w$text[-1], "")) &
-                  c(w$x[-1], Inf) - w$right < 4)
+  lone <- which(text %in% c("-", "\u2212", "(") & line == c(line[-1], 0L) &
+                  c(is_figure[-1], FALSE) & c(x[-1], Inf) - right < 4)
   if (length(lone)) {
-    w$text[lone + 1L] <- paste0("-", w$text[lone + 1L])
-    w <- w[-lone, , drop = FALSE]
+    text[lone + 1L] <- paste0("-", text[lone + 1L])
+    is_figure[lone + 1L] <- grepl(.PDF_FIGURE, text[lone + 1L])
+    k <- k[-lone]
+    line <- line[-lone]
+    text <- text[-lone]
+    x <- x[-lone]
+    right <- right[-lone]
+    is_figure <- is_figure[-lone]
   }
 
-  # A figure stands to the right of the words, clear of them. "1" in "note 1"
-  # and the day in "31 december" do not: a word follows them, or they follow a
-  # word at the distance of a space.
-  w$figure <- grepl(.PDF_FIGURE, w$text) | w$text %in% c("-", "\u2212", "\u2013")
-  for (i in split(seq_len(nrow(w)), w$line)) {
-    fig <- w$figure[i]
+  figure <- .pdf_figures(text, line, x, right, is_figure | text %in% c("-", "\u2212", "\u2013"))
+  out <- lapply(w, `[`, k)
+  out$text <- text
+  out$right <- right
+  out$mid <- mid[k]
+  out$line <- line
+  out$figure <- figure
+  attr(out, "row.names") <- .set_row_names(length(k))
+  class(out) <- "data.frame"
+  out
+}
+
+# Which of the words that look like figures are figures of the table. A figure
+# stands to the right of the words, clear of them. "1" in "note 1" and the day
+# in "31 december" do not: a word follows them, or they follow a word at the
+# distance of a space.
+.pdf_figures <- function(text, line, x, right, looks) {
+  figure <- looks
+  # A line with nothing that looks like a figure has none.
+  with <- which(line %in% line[looks])
+  for (i in split(with, line[with])) {
+    fig <- looks[i]
+    n <- length(i)
     # A mark in the margin, a speck that recognition took for "R" or "nm", is
     # not a word the figures stand before.
     word <- !fig
-    for (e in rev(seq_along(i))) {
-      if (!word[e] || e == 1L || nchar(w$text[i][e]) > 3 || !fig[e - 1L] ||
-          w$x[i][e] - w$right[i][e - 1L] < 20 ||
-          grepl("^(t\\.?)?(kr|dkk|eur|usd|mio|pct)\\.?$|%", tolower(w$text[i][e]))) break
+    for (e in n:1) {
+      if (!word[e] || e == 1L || nchar(text[i[e]]) > 3 || !fig[e - 1L] ||
+          x[i[e]] - right[i[e - 1L]] < 20 ||
+          grepl("^(t\\.?)?(kr|dkk|eur|usd|mio|pct)\\.?$|%", tolower(text[i[e]]))) break
       word[e] <- FALSE
     }
     last <- if (any(word)) max(which(word)) else 0L
     if (last) fig[seq_len(last)] <- FALSE
     # What is left after the last word; the first may still belong to it.
     k <- which(fig)
-    if (last && length(k) && w$x[i][k[1]] - w$right[i][last] < 4 &&
-        nchar(w$text[i][k[1]]) <= 3) fig[k[1]] <- FALSE
+    if (last && length(k) && x[i[k[1]]] - right[i[last]] < 4 &&
+        nchar(text[i[k[1]]]) <= 3) fig[k[1]] <- FALSE
     # The words may have run past the figures: a unit, a margin note.
-    if (last && !length(which(fig))) {
+    if (last && !any(fig)) {
+      t <- text[i]
       # Not "1.000 DKK" over a column: that is a unit.
-      unit <- grepl("^(t\\.? ?)?(kr|dkk)\\.?$", tolower(c(w$text[i][-1], "")))
-      raw <- grepl("\\.[0-9]{3}(,[0-9]{1,2})?\\)?$", w$text[i]) & w$figure[i] & !unit
-      word <- !w$figure[i] & grepl("[[:alpha:]]", w$text[i])
-      if (sum(raw) >= 1 && any(word) &&
-          min(which(raw)) > min(which(word)) &&
-          w$x[i][min(which(raw))] - w$right[i][min(which(raw)) - 1L] > 12)
-        fig <- raw
+      unit <- grepl("^(t\\.? ?)?(kr|dkk)\\.?$", tolower(c(t[-1], "")))
+      raw <- grepl("\\.[0-9]{3}(,[0-9]{1,2})?\\)?$", t) & looks[i] & !unit
+      word <- !looks[i] & grepl("[[:alpha:]]", t)
+      if (any(raw) && any(word)) {
+        first <- min(which(raw))
+        if (first > min(which(word)) && x[i[first]] - right[i[first - 1L]] > 12) fig <- raw
+      }
     }
-    w$figure[i] <- fig
+    figure[i] <- fig
   }
   # A short figure close on a word, as where a paragraph of the law is quoted
   # in between, is one after all where it ends on the edge of the column.
-  edges <- w$right[w$figure]
-  for (k in which(!w$figure & grepl("^[(-]?[0-9]{1,3}\\)?$", w$text))) {
-    last <- k == nrow(w) || w$line[k + 1L] != w$line[k]
-    if (last && k > 1 && w$line[k - 1L] == w$line[k] && sum(abs(edges - w$right[k]) < 1.5) >= 3)
-      w$figure[k] <- TRUE
+  edges <- right[figure]
+  n <- length(text)
+  for (k in which(!figure & looks & c(line[-1] != line[-n], TRUE) & c(FALSE, line[-1] == line[-n]) &
+                  grepl("^[(-]?[0-9]{1,3}\\)?$", text)))
+    if (sum(abs(edges - right[k]) < 1.5) >= 3) figure[k] <- TRUE
+  # "DKK 1.000" over each column is the unit, and no line of figures: read as
+  # one, it is the first line of the table, and the headings above it are lost.
+  thousand <- grepl("^\x27?1\\.?000$|^\x27000$", text)
+  k <- which(figure & thousand)
+  if (length(k)) {
+    code <- line[grepl("^(t\\.?)?(kr|dkk)\\.?$", tolower(text))]
+    k <- k[line[k] %in% code & !line[k] %in% line[figure & !thousand]]
+    figure[k] <- FALSE
   }
-  w
+  figure
 }
 
 # One row per figure, with the label and the column.

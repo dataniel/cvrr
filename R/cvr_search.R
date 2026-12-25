@@ -294,8 +294,9 @@ cvr_hits <- function(response) {
 #'   from [cvr_hits()].
 #' @param path Directory to download into. Created automatically if it does
 #'   not exist.
-#' @param sleep Seconds to wait between downloads. Must be at least 1; the
-#'   default of 3 matches the API's expectations for bulk retrieval.
+#' @param sleep Seconds from the start of one download to the start of the
+#'   next. Must be at least 1; the default of 3 matches the API's expectations
+#'   for bulk retrieval.
 #' @param overwrite What to do about files that already exist. `FALSE`
 #'   (default) aborts before downloading anything; `"skip"` leaves them alone
 #'   and fetches the rest, which is how an interrupted bulk download is
@@ -324,8 +325,7 @@ cvr_hits <- function(response) {
 #'
 #' @seealso [fetch_reports()], which searches and downloads in one call;
 #'   [cvr_query()], [cvr_search()], [cvr_hits()], and [read_xbrl()]
-#'   for the machine-readable filings. A PDF filing has no parser here; it
-#'   goes through `taxmill`.
+#'   for the machine-readable filings and [pdf_text()] for the printed ones.
 #' @family cvr
 #'
 #' @importFrom cli cli_abort cli_alert_info cli_alert_success cli_alert_warning
@@ -390,45 +390,110 @@ cvr_download <- function(hits, path, sleep = 3, overwrite = FALSE,
     cli::cli_alert_success("Nothing to download; every file is already in '{path_lnk}'.")
     return(.with_paths(hits, out_paths, exists_already))
   }
+  # Said before it starts: thousands of documents at one every three seconds
+  # are hours, and that is worth knowing now and not at lunch.
+  long <- if (n * sleep >= 120) paste0(", ", .about_time(n * sleep)) else ""
   cli::cli_alert_info(
-    "Downloading {n} document{?s} to '{path_lnk}' with {sleep}s between requests..."
+    "Downloading {n} document{?s} to '{path_lnk}', one every {sleep}s{long}."
   )
 
   t0 <- Sys.time()
   skipped <- exists_already & !fetch
   ok <- skipped
   todo <- which(fetch)
+  last <- NULL
   cli::cli_progress_bar("Downloading documents", total = n)
   for (k in seq_along(todo)) {
     i <- todo[[k]]
     cli::cli_progress_update(status = filenames[[i]])
-    ok[[i]] <- tryCatch({
-      h <- curl::new_handle(failonerror = TRUE, timeout = 300L)
-      curl::handle_setheaders(h, "User-Agent" = "cvrr")
-      curl::curl_download(hits$dokumenturl[[i]], out_paths[[i]], quiet = TRUE,
-                          handle = h)
-      TRUE
-    }, error = function(e) {
-      # A failed transfer can still have created the file; do not leave a
-      # truncated or error-page file behind to be mistaken for a filing.
-      if (file.exists(out_paths[[i]])) unlink(out_paths[[i]])
-      cli::cli_alert_warning(
-        "{filenames[[i]]}: download failed ({conditionMessage(e)}) -- skipped."
-      )
-      FALSE
-    })
-    if (k < n) Sys.sleep(sleep)
+    # The pause is from one request to the next. Waited out in full after each
+    # document, it was added to the time the document took, and a long run was
+    # slower than it has to be to ask for no more.
+    if (!is.null(last)) {
+      wait <- sleep - as.numeric(difftime(Sys.time(), last, units = "secs"))
+      if (wait > 0) Sys.sleep(wait)
+    }
+    last <- Sys.time()
+    why <- .download_one(hits$dokumenturl[[i]], out_paths[[i]], sleep)
+    ok[[i]] <- is.null(why)
+    if (!ok[[i]])
+      cli::cli_alert_warning("{filenames[[i]]}: download failed ({why}) -- skipped.")
   }
   cli::cli_progress_done()
 
   # cli reads a leading dot inside braces as style markup, so the elapsed time
   # is formatted before it goes into the message.
   elapsed <- .format_elapsed(Sys.time() - t0)
+  got <- sum(ok) - sum(skipped)
   cli::cli_alert_success(
-    "Downloaded {sum(ok) - sum(skipped)} of {n} document{?s} to '{path_lnk}' in {elapsed}."
+    "Downloaded {got} of {n} document{?s} to '{path_lnk}' in {elapsed}."
   )
+  if (got < n)
+    cli::cli_alert_info("Run the same call again to fetch the {n - got} that {cli::qty(n - got)}{?is/are} missing.")
 
   .with_paths(hits, out_paths, ok)
+}
+
+# One document to its place: NULL when it is there, and otherwise why not.
+#
+# What fails for a passing reason (no connection, HTTP 429 or 5xx) is asked
+# for again, with a longer pause each time. An address the service does not
+# know is not. The document is written beside its place and moved there when it
+# is whole and is what it says: a truncated file, or a page of regret with the
+# name of a report, would otherwise be "already there" for good.
+.download_one <- function(url, to, sleep = 3, retries = 2) {
+  part <- paste0(to, ".part")
+  on.exit(unlink(part), add = TRUE)
+  why <- NULL
+  for (attempt in 0:retries) {
+    if (attempt > 0) Sys.sleep(sleep * 2^attempt)
+    status <- tryCatch(.transfer(url, part), error = function(e) conditionMessage(e))
+    if (is.character(status)) {
+      why <- status
+      next
+    }
+    # 0 is an address with no status to give, such as a file.
+    if (status %in% c(0L, 200L)) {
+      if (!.is_document(part, tools::file_ext(to)))
+        return(paste("what came is no", toupper(tools::file_ext(to)), "document"))
+      if (file.exists(to)) unlink(to)
+      return(if (!file.rename(part, to)) "it could not be written")
+    }
+    why <- paste("HTTP status", status)
+    if (status != 429 && status < 500) break
+  }
+  why
+}
+
+# The request itself, and the status it was answered with.
+.transfer <- function(url, to) {
+  h <- curl::new_handle(timeout = 300L, connecttimeout = 30L)
+  curl::handle_setheaders(h, "User-Agent" = "cvrr")
+  curl::curl_fetch_disk(url, to, handle = h)$status_code
+}
+
+# Is the file what its ending says? Told by how it opens, which is enough to
+# know a report from an error page.
+.is_document <- function(file, ext) {
+  if (!file.exists(file) || file.size(file) == 0) return(FALSE)
+  head <- readBin(file, "raw", 1024L)
+  # Packed: it is unpacked when it is read, and there is no telling what is
+  # inside before that.
+  if (length(head) > 1 && head[1] == as.raw(0x1f) && head[2] == as.raw(0x8b)) return(TRUE)
+  ext <- tolower(ext)
+  # The first bytes that are letters or signs; what is before them is the mark
+  # of the encoding, and white space.
+  text <- rawToChar(head[head >= as.raw(0x21) & head <= as.raw(0x7e)])
+  if (ext == "pdf") return(grepl("%PDF", text, fixed = TRUE))
+  if (!ext %in% c("xml", "xhtml")) return(TRUE)
+  startsWith(text, "<") &&
+    (ext == "xhtml" || !grepl("^<(!doctypehtml|html)", text, ignore.case = TRUE))
+}
+
+# "about 3.6 hours", for the length of a job before it is begun.
+.about_time <- function(seconds) {
+  if (seconds < 5400) paste("about", round(seconds / 60), "minutes") else
+    paste("about", format(round(seconds / 3600, 1)), "hours")
 }
 
 .with_paths <- function(hits, out_paths, ok) {

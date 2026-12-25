@@ -65,6 +65,7 @@ check_inclusion <- function(x, note = "DisclosureOfEmployeeBenefitsExpense",
                             within = c("AdministrativeExpenses",
                                        "DistributionCosts",
                                        "CostOfSales")) {
+  x <- .facts(x)
   if (!all(c("elementid", "fact") %in% names(x)))
     cli::cli_abort("{.arg x} must be a tibble from {.fn read_xbrl}.")
 

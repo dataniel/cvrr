@@ -21,12 +21,20 @@
 #' @section Signs:
 #' One convention throughout. Incomes, balances and subtotals keep their
 #' natural sign, so a loss is negative and so is negative equity. Costs are
-#' positive amounts: 99% of filers write them so, and the rest have signed
-#' them already. Tax is the one cost that is genuinely negative -- a refund, a
-#' deferred tax asset -- in a fifth of filings, so where the result before
-#' and after tax are both reported it is their difference, which has the
-#' right sign by construction, and `net_financials` is likewise the result
-#' before tax less the operating result.
+#' positive amounts, whichever sign the filer wrote them with.
+#'
+#' A cost below nought is one the income statement adds: a gain on a sale
+#' booked with the depreciation, an impairment taken back, staff costs
+#' refunded. The steps of the statement say so (see [check_cascade()]), and not
+#' the sign as filed. Of 9,202 costs in 4,304 filings, 88 were filed below
+#' nought; 76 of those are added, and so are 2 filed above it. EBITDA has them
+#' the right way.
+#'
+#' Tax is genuinely negative -- a refund, a deferred tax asset -- in a fifth
+#' of filings, so where the result before and after tax are both reported it
+#' is their difference, which has the right sign by construction, and
+#' `net_financials` is likewise the result before tax less the operating
+#' result.
 #'
 #' That makes `net_financials` the complete figure and `finance_income` and
 #' `finance_expenses` only the lines called that. Income from subsidiaries and
@@ -86,7 +94,8 @@
 #' @importFrom tibble as_tibble
 #' @export
 xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) {
-  basis <- match.arg(basis, c("parent", "consolidated"), several.ok = TRUE)
+  x <- .facts(x)
+  basis <- .one_of(basis, c("parent", "consolidated"), several = TRUE, arg = "basis")
   if (!"file" %in% names(x))
     cli::cli_abort(c("{.arg x} has no {.field file} column.",
                      "i" = "It comes from {.fn read_xbrl}."))
@@ -109,7 +118,8 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
   # then only cut from them.
   w <- .validated(x)
   .checks <- .checks %||% w
-  rows <- lapply(basis, function(b) .panel_basis(x, b, w$lines[[b]]))
+  cascade <- .checks$cascade %||% .income_steps(x, basis)
+  rows <- lapply(basis, function(b) .panel_basis(x, b, w$lines[[b]], cascade))
   out <- do.call(rbind, rows)
   if (is.null(out) || !nrow(out)) out <- .panel_skeleton()
 
@@ -131,7 +141,7 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
   for (b in basis) {
     k <- out$basis == b
     ok_b <- .reconciles(x, "balance", b, .checks$statement)
-    ok_i <- .reconciles(x, "income", b, .checks$cascade)
+    ok_i <- .reconciles(x, "income", b, cascade)
     ok_c <- .cashflow_verdicts(x, b, .checks$cashflow)$reconciled
     out$balance_reconciled[k] <- unname(ok_b[out$file[k]])
     out$income_reconciled[k] <- unname(ok_i[out$file[k]])
@@ -152,7 +162,7 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
 
 # Each variable, the statement it is read from, and the elements that can
 # carry it, in order of preference. `cost` marks a figure kept as a positive
-# amount whatever sign the filer gave it.
+# amount whatever sign the filer gave it, unless the statement adds it.
 .PANEL_VARS <- list(
   revenue                = list(st = "income", el = "Revenue"),
   other_operating_income = list(st = "income", el = "OtherOperatingIncome"),
@@ -197,8 +207,36 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
   cf_financing           = list(st = "cashflow", el = "CashFlowsFromUsedInFinancingActivities")
 )
 
+# The line of the standard levels (utils_levels.R) each variable of the income
+# statement is, for a report that prints only the parts of it.
+.PANEL_LEVELS <- c(
+  revenue = .LEVEL_SALES, other_operating_income = .LEVEL_OTHER_INCOME, raw_materials = .LEVEL_GOODS,
+  external_expenses = .LEVEL_EXTERNAL, staff_costs = .LEVEL_STAFF, depreciation = .LEVEL_DEPRECIATION,
+  finance_income = .LEVEL_FINANCE_IN, finance_expenses = .LEVEL_FINANCE_OUT)
+
+# The costs as the panel has them: above nought, and below it where the income
+# statement adds them.
+#
+# Taken without its sign, a gain on a sale booked with the depreciation, or an
+# impairment taken back, counted the wrong way, and EBITDA was off by twice the
+# amount: 156 million less 182 came out as 156 and 182. The sign as filed does
+# not tell: of 9,202 costs in 4,304 filings 88 were filed below nought, 10 of
+# them by filers who write their costs so, and two costs that are added were
+# filed above it. The steps of the statement do, where all of them hold.
+.cost_amounts <- function(lines, cascade, basis) {
+  out <- abs(lines$value)
+  sg <- attr(cascade, "signs")
+  if (is.null(sg) || !nrow(lines)) return(out)
+  held <- .reconciles(NULL, "income", basis, cascade)
+  sg <- sg[sg$basis %in% basis & sg$file %in% names(held)[held], , drop = FALSE]
+  sign <- sg$sign[match(paste(lines$file, lines$elementid), paste(sg$file, sg$elementid))]
+  added <- which(sign * lines$value > 0)
+  out[added] <- -out[added]
+  out
+}
+
 # One basis: the three statements' lines, widened to one row per filing.
-.panel_basis <- function(x, basis, lines = NULL) {
+.panel_basis <- function(x, basis, lines = NULL, cascade = NULL) {
   st <- c(income = "income", balance = "balance", cashflow = "cashflow")
   if (is.null(lines))
     lines <- lapply(st, function(s)
@@ -208,21 +246,22 @@ xbrl_panel <- function(x, basis = "parent", standardise = TRUE, .checks = NULL) 
   if (!length(files)) return(NULL)
 
   out <- data.frame(file = files, basis = basis, stringsAsFactors = FALSE)
-  key <- unique(do.call(rbind, lapply(lines, function(l)
+  # One row a filing from each statement: every line of it has the same key.
+  key <- do.call(rbind, lapply(lines, function(l)
     if (is.null(l) || !nrow(l)) NULL else
-      as.data.frame(l[c("file", "cvr", "period_start", "period_end")]))))
-  key <- key[!duplicated(key$file), , drop = FALSE]
+      .plain(l, c("file", "cvr", "period_start", "period_end"))[!duplicated(l$file), ]))
   i <- match(out$file, key$file)
   out$cvr <- key$cvr[i]
   out$period_start <- key$period_start[i]
   out$period_end <- key$period_end[i]
 
+  costs <- lines$income
+  if (!is.null(costs)) costs$value <- .cost_amounts(costs, cascade, basis)
   for (v in names(.PANEL_VARS)) {
     spec <- .PANEL_VARS[[v]]
-    l <- lines[[spec$st]]
+    l <- if (isTRUE(spec$cost)) costs else lines[[spec$st]]
     out[[v]] <- if (is.null(l) || !nrow(l)) NA_real_ else
       .first_element(l, out$file, spec$el)
-    if (isTRUE(spec$cost)) out[[v]] <- abs(out[[v]])
   }
 
   # Signed by identity where the identity is there: the difference of two

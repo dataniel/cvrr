@@ -2,23 +2,28 @@
 % Please edit documentation in R/pdf_extract.R
 \name{pdf_extract}
 \alias{pdf_extract}
-\title{The income statement, balance sheet, cash flow, fixed assets or equity,
-tidy and verified}
+\title{The income statement, balance sheet, cash flow, fixed assets, equity, key
+figures or a panel, tidy and verified}
 \usage{
 pdf_extract(
   x,
-  what = c("income", "balance", "cash_flow", "fixed_assets", "equity"),
+  what = c("income", "balance", "cash_flow", "fixed_assets", "equity", "key_figures",
+    "panel"),
   verified = TRUE,
   scenario = "actual",
   comparative = FALSE,
-  xbrl = NULL
+  xbrl = NULL,
+  place = NULL
 )
 }
 \arguments{
-\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
+\item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned. PDF files, a folder of them, or what
+\code{\link[=pdf_text]{pdf_text()}} returned will do as well: the steps before are then run
+first. Reading is the slow one, so for more than one question, keep what
+\code{\link[=pdf_verify]{pdf_verify()}} returns.}
 
-\item{what}{\code{"income"}, \code{"balance"}, \code{"cash_flow"}, \code{"fixed_assets"} or
-\code{"equity"}.}
+\item{what}{\code{"income"}, \code{"balance"}, \code{"cash_flow"}, \code{"fixed_assets"},
+\code{"equity"}, \code{"key_figures"} or \code{"panel"}.}
 
 \item{verified}{Only what has proved itself? See the section.}
 
@@ -30,6 +35,11 @@ beside a report's own, where no report of their own was read?}
 
 \item{xbrl}{The filings of the same companies, as \code{\link[=read_reports]{read_reports()}} returned
 them, to put together with the PDFs. See the section.}
+
+\item{place}{For the statements: where lines with names of your company's
+own belong, as \code{c("Fremmed arbejde" = "Vareforbrug")}: the name as
+printed, and the \code{level_2} it is part of. It goes before what the package
+finds. A name of a group (\code{level_1}) makes it a line of that group.}
 }
 \value{
 A tibble, with the status of each report in \code{attr(, "status")}.
@@ -38,7 +48,9 @@ For the statements: \code{cvr}, \code{name}, \code{period_start}, \code{period_e
 (\code{"parent"} or \code{"consolidated"}), \code{scenario}, \code{statement} (\code{"income"},
 \code{"assets"}, \code{"liabilities"} or \code{"cash flow"}), \code{kind} (\code{"detail"};
 \code{"total"} for the result or the total of a side; \code{"opening"} and
-\code{"closing"} for the cash at the start and the end), \code{depth},
+\code{"closing"} for the cash at the start and the end), \code{level_1}, \code{level_2},
+\code{level_3} and on (the group, the line and what is told under it, the same
+for every report) and \code{placed}: see the section on levels; \code{depth},
 \code{statement_line} (the line of the statement), \code{detail_1} (the line of its
 note), \code{detail_2} (of the note to that), and so on as deep as any goes,
 \code{label}, \code{element} (the XBRL element, where the name tells), \code{value},
@@ -49,14 +61,34 @@ come to, labelled \code{"Residual"}),
 \code{\link[=pdf_verify]{pdf_verify()}}). The details add up to the total; costs are negative.
 
 For fixed assets and equity: \code{cvr}, \code{name}, \code{period_start}, \code{period_end},
+\code{basis} (\code{"parent"} or \code{"consolidated"}; the equity is the parent's),
 \code{what}, \code{category} (\code{"intangible"}, \code{"tangible"}, \code{"equity"}), \code{class}
-(the element of the class, or the reserve; \code{NA} for the total of equity),
-\code{heading}, \code{layer} (\code{"cost"}, \code{"depreciation"}, \code{"revaluation"},
-\code{"carrying"}, \code{"equity"}), \code{item} (\code{"opening"}, \code{"additions"},
-\code{"disposals"}, \code{"transfers"}, \code{"charge"}, \code{"reversals"}, ...,
-\code{"closing"}; for equity \code{"movement"} between), \code{label}, \code{value} (signed, so
+(the element of the class, or the reserve; \code{NA} for the total of equity, and
+for a class the taxonomy has no name for, as fishing quotas),
+\code{heading} (the class as printed), \code{layer} (\code{"cost"}, \code{"depreciation"},
+\code{"revaluation"}, \code{"carrying"}, \code{"equity"}), \code{item} (\code{"opening"},
+\code{"additions"}, \code{"disposals"}, \code{"transfers"}, \code{"charge"}, \code{"reversals"}, ...,
+\code{"closing"}; for equity \code{"movement"} between), \code{label} (\code{NA} where the
+figure is not printed but follows from the others), \code{value} (signed, so
 that the opening and what moved come to the closing), \code{adds_up},
-\code{in_balance}, \code{verified}, \code{page}, \code{file} and \code{currency}.
+\code{in_balance}, \code{verified}, \code{page}, \code{file} and \code{currency}. Where a note only
+follows the carrying amount from the start of the year to its end, all of it
+is in the layer \code{"carrying"}.
+
+For the key figures: \code{cvr}, \code{name}, \code{period_start} and \code{period_end} of the
+report, \code{basis} (\code{NA} from a PDF: where group and parent each have a table,
+\code{table} tells them apart), \code{section} (the heading of a part of the table),
+\code{label}, \code{element}, \code{measure} (\code{"amount"}, \code{"ratio"} or \code{"number"}, as of
+employees), \code{year} (the year of the figure), \code{value} (amounts in units, a
+ratio as printed), \code{statement_line} (the line of the statements it is),
+\code{verified}, \code{table}, \code{page}, \code{file} and \code{currency}.
+
+For the panel: the columns of \code{\link[=xbrl_panel]{xbrl_panel()}}, with \code{scenario}, \code{derived}
+(the figures that follow from the rest of the balance sheet, as a long term
+debt of nought that no line was printed for), \code{figures} and \code{verified} (how
+many there are, and how many of them are verified) and \code{source}. With
+\code{verified = TRUE} the figures of a statement that has not proved itself are
+\code{NA}.
 }
 \description{
 The last of three steps: \code{\link[=pdf_text]{pdf_text()}} reads the PDFs, \code{\link[=pdf_verify]{pdf_verify()}} finds
@@ -73,6 +105,12 @@ class, from cost and depreciation at the start through additions,
 disposals and depreciation to the end and the carrying amount.
 \item \code{"equity"}: each reserve and the total from the start through the year
 to the end.
+\item \code{"key_figures"}: the main amounts and ratios of several years, as set out
+under "Hoved- og nøgletal": one row per figure and year, with the three
+years that are in no statement of the report.
+\item \code{"panel"}: one row per company and year with the figures as variables
+(\code{revenue}, \code{gross_profit}, \code{profit}, \code{assets}, \code{equity}, ...), the same
+as \code{\link[=xbrl_panel]{xbrl_panel()}} gives for the filings. \code{\link[=xbrl_ratios]{xbrl_ratios()}} takes it.
 }
 }
 \section{Verified}{
@@ -80,14 +118,20 @@ to the end.
 With \code{verified = TRUE}, the default, only what has proved itself is given:
 a statement whose details come to its total (and for the balance sheet,
 assets equal to liabilities); a class of fixed assets whose every layer
-comes from its start to its end, whose carrying amount is the line in the
-balance sheet, and whose start is the line a year before; equity whose
+comes from its start to its end and whose carrying amount is the line in the
+balance sheet, alone or with others that share the line; equity whose
 every reserve comes from its start to its end and whose total is that of
 the balance sheet. A note that does not come to its line is not taken: the
 line stands as printed. A note to a line of the income statement that ends
 in the line without adding up to it is taken, with a residual for the rest
 (see \code{\link[=pdf_detail]{pdf_detail()}}); its lines are \code{verified = FALSE}. With
 \code{verified = FALSE} all of it is given, with \code{verified} on each row.
+
+A key figure is verified where its row is a line of the statements in this
+year and last, or where the amounts beside it give it: an equity ratio, a
+margin, the change in cash. A number of employees, or a ratio by a
+definition of the company's own, is held against nothing and needs
+\code{verified = FALSE}.
 }
 
 \section{With the filings}{
@@ -102,9 +146,58 @@ A report that is only filed is taken from the filing, one that is only
 printed from the PDF. \code{source} on each row says which: \code{"xbrl"}, \code{"pdf"},
 or \code{"both"} where the two have the same line and agree. Only what is
 verified on either side is used. \code{\link[=pdf_compare]{pdf_compare()}} shows where they differ.
+In the panel, a figure is the filing's where it has one and the PDF's where
+it does not, as the revenue often is.
 
 What passed and what failed for each report is in \code{attr(, "status")}, and
 printing what \code{\link[=pdf_verify]{pdf_verify()}} returned gives it for all the statements.
+}
+
+\section{Levels}{
+
+How deep a figure stands in a report tells how the report was printed, not
+what the figure is: one has the staff costs in the statement and the wages
+in a note, the next has the wages in the statement itself, and a third has
+the staff costs in a note to the capacity costs. \code{depth}, \code{statement_line},
+\code{detail_1} and on are that print as it stands. \code{level_1}, \code{level_2},
+\code{level_3} and on are one plan for all reports, so that figures can be added
+and compared across them:
+\itemize{
+\item \code{level_1} is the group. In the income statement \code{"Bruttofortjeneste"}
+(revenue, goods, external expenses), \code{"Driftsomkostninger"} (staff,
+depreciation), \code{"Finansielle poster"} and \code{"Skat"}; in the balance sheet
+\code{"Materielle anlægsaktiver"}, \code{"Tilgodehavender"}, \code{"Kortfristede gældsforpligtelser"} and so on; in the cash flow \code{"Driftsaktivitet"},
+\code{"Investeringsaktivitet"} and \code{"Finansieringsaktivitet"}.
+\item \code{level_2} is the line of the Danish Financial Statements Act:
+\code{"Personaleomkostninger"}, \code{"Andre eksterne omkostninger"}; and in the
+balance sheet \code{"Gæld til kreditinstitutter"}, with no word of its term,
+which \code{level_1} has.
+\item \code{level_3} and on is what is told under it: \code{"Lønninger"}, \code{"Pensioner"}.
+}
+
+The groups of the income statement end where the act's own lines do. The
+gross profit is what section 32 lets a small company print as one amount:
+the first five lines of the schedule by nature, or by function the revenue,
+the production costs and the other operating income, wherever a report has
+that last one. A report may print a gross profit without it; \code{level_1} has
+it in for all of them.
+
+Staff costs are \code{level_2} and wages \code{level_3} wherever they were printed.
+\code{placed} says how the line of the plan was found: \code{"name"} (it, or a line
+it is told under, has a name the package knows), \code{"total"} (it is printed
+under a total or a heading that has one), \code{"word"} (by a word in its name,
+as "Gager, kontor"), \code{"place"} (by where it stands between the results of
+the statement, and by its sign) or \code{"own"} (by your \code{place}). The last but
+one is the least certain, and \code{attr(, "status")} counts those in
+\code{by_place}: look at them, and where one is wrong, say where it belongs with
+\code{place}.
+
+Over 330 public reports read in 2026, the groups came to the same amount as
+in the filing for 99.8 of 100 in the income statement, 99.8 in the balance
+sheet and 99.2 in the cash flow, and the lines both had for 99.9, 99.4 and
+98.4 of 100. That is not what to expect of internal accounts: a public
+report has few lines of a company's own making, and an internal one many.
+\code{placed} and \code{by_place} are there for those.
 }
 
 \examples{
@@ -113,15 +206,31 @@ a <- pdf_verify(pdf_text("internt"))
 income <- pdf_extract(a, "income")
 attr(income, "status")                 # what passed, and why not
 
-# The details at the level of the note
-aggregate(value ~ name + period_end + statement_line + detail_1,
-          data = income[income$kind == "detail", ], sum, na.action = na.pass)
+# The same lines for every company, however each report was printed
+aggregate(value ~ name + period_end + level_1 + level_2, data = income, sum)
+
+# And the wages, pensions and so on under the staff costs
+staff <- income[income$level_2 \%in\% "Personaleomkostninger", ]
+staff[c("name", "period_end", "level_3", "value")]
+
+# What was placed by where it stands: look at it, and say if it is wrong
+income[income$placed \%in\% "place", c("name", "label", "level_2", "value")]
+pdf_extract(a, "income", place = c("Fremmed arbejde" = "Vareforbrug"))
 
 pdf_extract(a, "balance")
 pdf_extract(a, "cash_flow")
 fixed <- pdf_extract(a, "fixed_assets")
 fixed[fixed$item == "additions", c("name", "period_end", "class", "value")]
 pdf_extract(a, "equity")
+
+# Five years of the main amounts from one report
+k <- pdf_extract(a, "key_figures")
+k[k$element \%in\% "Assets", c("name", "year", "value")]
+
+# One row per company and year, and the ratios on it
+p <- pdf_extract(a, "panel")
+p[c("name", "period_end", "revenue", "gross_profit", "profit", "equity")]
+xbrl_ratios(p, group = "currency")
 }
 }
 \seealso{

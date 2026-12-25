@@ -84,13 +84,13 @@
 xbrl_lines <- function(x, statement = "balance",
                        basis = c("parent", "consolidated"), fill = TRUE,
                        taxonomy = NULL) {
-  basis <- match.arg(basis)
-  want  <- .statement_names(statement)
+  x <- .facts(x)
+  basis <- .one_of(basis, c("parent", "consolidated"), arg = "basis")
+  want  <- .statement_names(statement, x[["statement"]])
 
   # Facts from xbrl_validate() carry the lines at the defaults already.
-  if (isTRUE(fill) && is.null(taxonomy) && is.character(statement) &&
-      length(statement) == 1) {
-    hit <- .validated(x)$lines[[basis]][[statement]]
+  if (isTRUE(fill) && is.null(taxonomy) && length(statement) == 1) {
+    hit <- .validated(x)$lines[[basis]][[.statement_alias(statement, x[["statement"]])]]
     if (!is.null(hit)) return(hit)
   }
 
@@ -105,55 +105,99 @@ xbrl_lines <- function(x, statement = "balance",
   # The currency is read from the whole filing, not from the statement. Three
   # filings report in USD throughout with one stray DKK fact tagged elsewhere,
   # and a balance sheet that never sees it would call them pure USD.
-  cur <- vapply(split(x$unit, x$file),
-                function(u) .filing_currency(list(unit = u)), character(1))
+  cur <- .filing_currencies(x[["unit"]], x$file)
   nm <- .filing_names(x)
 
-  d <- x[x$statement %in% want & x$basis %in% basis, , drop = FALSE]
-  if (nrow(d) == 0) return(.empty_lines())
-
   # The closing balance, not the comparative: the filing's own declared period
-  # end is a column, so this needs no argument and no guessing.
+  # end is a column, so this needs no argument and no guessing. A fact with no
+  # date of its own drops out rather than becoming a row of NAs.
   #
-  # Written so a fact with no date of its own drops out rather than becoming a
-  # row of NAs: `NA == date` is NA, and a data frame indexed by NA yields a
-  # phantom row.
-  d <- d[!is.na(d$period) & !is.na(d$period_end) &
-           d$period == d$period_end, , drop = FALSE]
-
   # A dimensioned figure is a part of the line, not the line. Everything below
   # depends on this: derive a subtotal from breakdowns as well as lines and it
   # is counted twice.
-  d <- d[d$is_line %in% TRUE, , drop = FALSE]
+  #
+  # As a plain table of the columns the work below reads. The facts are fifty
+  # columns wide, and each cut of them cost all fifty.
+  d <- as.data.frame(x)[which(x$statement %in% want & x$basis %in% basis &
+                                x$is_line %in% TRUE & x$period == x$period_end),
+                        intersect(.LINE_READS, names(x)), drop = FALSE]
   # The taxonomy lists the result for the year and the cash among the cash
   # flow statement's lines, so every filing has facts placed in it. Most have
   # no such statement, and those few rows would pass for one.
   if (all(want %in% .statement_names("cashflow")))
     d <- d[d$file %in% .cash_flow_files(d), , drop = FALSE]
+  if (!"source" %in% names(d)) d$source <- rep("reported", nrow(d))
+  d <- .add_summed_parts(d, x, want, basis)
   if (nrow(d) == 0) return(.empty_lines())
 
-  # Filling is a balance-sheet operation. On a cascade it double-counts.
-  fill <- isTRUE(fill) && all(want %in% .BALANCE_STATEMENTS)
-
-  # A bar over the filings, because this is where the seconds go: on a corpus
-  # the balance sheet takes over a minute, and a stage that shows nothing while
-  # it runs reads as a hang.
-  grp <- split(d, d$file)
-  pb  <- .file_progress(grp, "  solving lines")
   # A filing whose duplicates could not be settled, or whose lines could not
   # be derived, still comes back -- as reported. Which filings and why is
   # collected here and said once, not once per filing and not never.
   failed <- new.env(parent = emptyenv())
-  out <- lapply(grp, function(g) {
-    .file_tick(pb)
-    .lines_one(g, taxonomy = taxonomy, fill = fill, want = want,
-               currency = unname(cur[g$file[1]]),
-               name = unname(nm[g$file[1]]), failed = failed)
-  })
-  .file_done(pb)
+  d <- .settle_duplicates(d, failed)
+
+  files <- levels(factor(d$file))
+  d$at <- match(d$file, files)
+  first <- match(seq_along(files), d$at)
+  l <- as.list(d[c("at", "statement", "code", "elementid", "label", "value", "source")])
+  # Filling is a balance-sheet operation. On a cascade it double-counts.
+  if (isTRUE(fill) && all(want %in% .BALANCE_STATEMENTS))
+    l <- .fill_lines(l, d$schemaref[first], files, taxonomy, failed)
   .warn_lines_failed(failed)
-  tibble::as_tibble(data.table::rbindlist(out, fill = TRUE))
+
+  keep <- !is.na(l$value) & !c(d$abstract %in% TRUE, rep(FALSE, length(l$at) - nrow(d)))
+  l <- lapply(l, `[`, keep)
+  keep <- !duplicated(data.table::as.data.table(
+    c(l[c("at", "value", "source")], list(line = .line_id(l$elementid, l$code)))))
+  l <- lapply(l, `[`, keep)
+  # In the order of the codes, each different code looked at once.
+  codes <- unique(l$code)
+  o <- order(l$at, match(l$code, codes[order(codes)]))
+  l <- lapply(l, `[`, o)
+  if (!length(l$at)) return(.empty_lines())
+
+  # No `depth`: it is the number of segments in `code` less two, every time, so
+  # it is a second name for something already in the row.
+  i <- first[l$at]
+  .key_first(tibble::tibble(
+    file = files[l$at], cvr = d$cvr[i], name = unname(nm[files[l$at]]),
+    period_start = d$period_start[i], period_end = d$period_end[i],
+    code = l$code, elementid = l$elementid, label = l$label, value = l$value,
+    currency = unname(cur[files[l$at]]), source = l$source))
 }
+
+# A line the filing gives in parts only: other operating income as grant one
+# and grant two, each under a number of its own, and the sum of them nowhere.
+# The line is their sum. Taken as it stood, the first part passed for the whole
+# line; of 4,304 filings 13 have one like that. Only parts the filer numbers
+# itself: the members the taxonomy names can hold each other.
+.add_summed_parts <- function(d, x, want, basis) {
+  one <- unique(x[["dimensions"]])
+  one <- one[grepl("IdentificationOf", one, fixed = TRUE) &
+               !grepl("IdentificationOf(RelatedEntity|Component)", one)]
+  own <- gsub("^;|;$", "", gsub("(^|;)[^;]*ConsolidatedSolo[^;]*", "", one))
+  one <- one[!grepl(";", own, fixed = TRUE)]
+  if (!length(one)) return(d)
+  i <- which(x$dimensions %in% one & x$statement %in% want & x$basis %in% basis &
+               !is.na(x$value) & x$period == x$period_end & x$file %in% d$file)
+  line <- function(z) paste(z$file, z$statement, z$elementid, sep = "\r")
+  p <- .plain(x, .LINE_READS)[i, , drop = FALSE]
+  p$member <- x$explicit_member[i]
+  p <- p[!line(p) %in% line(d), , drop = FALSE]
+  p <- p[!duplicated(paste(line(p), p$member)), , drop = FALSE]
+  if (!nrow(p)) return(d)
+  g <- match(line(p), unique(line(p)))
+  sums <- p[!duplicated(g), setdiff(names(p), "member"), drop = FALSE]
+  sums$value <- .sum_by(p$value, g, max(g))
+  sums$source <- "derived: sum of its parts"
+  as.data.frame(data.table::rbindlist(list(d, sums), fill = TRUE))
+}
+
+# What the work on the lines reads of the facts.
+.LINE_READS <- c("file", "cvr", "period_start", "period_end", "period", "basis",
+                 "schemaref", "contextid", "statement", "code", "depth",
+                 "elementid", "label", "value", "decimals", "balance",
+                 "abstract", "is_line", "source")
 
 .warn_lines_failed <- function(failed) {
   for (step in ls(failed)) {
@@ -170,63 +214,64 @@ xbrl_lines <- function(x, statement = "balance",
   invisible(NULL)
 }
 
-# One filing. Split first, then solve: the identities and the hierarchy walk
-# are statements of one company's arithmetic, and running them over a bound
-# table would derive a line for one filing out of another's figures.
-.lines_one <- function(d, taxonomy, fill, want, currency, name,
-                       failed = NULL) {
-  note <- function(step, e) {
-    if (is.null(failed)) return(invisible(NULL))
-    had <- if (exists(step, envir = failed, inherits = FALSE))
-      get(step, envir = failed) else character()
-    assign(step, c(had, stats::setNames(conditionMessage(e), d$file[1])),
-           envir = failed)
-  }
-  d <- tryCatch(xbrl_resolve(d, by = c("basis", "period")),
-                error = function(e) { note("xbrl_resolve", e); d })
-  if (!"source" %in% names(d)) d$source <- "reported"
+.note_failed <- function(failed, step, file, e) {
+  had <- if (exists(step, envir = failed, inherits = FALSE))
+    get(step, envir = failed) else character()
+  assign(step, c(had, stats::setNames(conditionMessage(e), file)), envir = failed)
+}
 
-  if (fill) {
-    # The identities run first, on what the filing actually reported. Running
-    # them after the hierarchy walk lets a wrong subtotal stand: given a total
-    # and its short-term part, the walk derives the total again from the one
-    # child it can see -- 500 where the answer is 600 -- and an identity that
-    # trusts it inherits the error.
-    d <- .solve_identities(d, .structure_for(
-      if ("schemaref" %in% names(d)) d$schemaref[1] else NA_character_,
-      taxonomy))
-    # xbrl_fill() resets `source`, and the identity rows have to keep theirs.
-    # Carried on a column of its own rather than matched back afterwards: the
-    # rows it appends get NA there, and every row it did not touch still has
-    # the source it arrived with. Matching on `paste(elementid, value)` -- what
-    # this did before -- keys on a floating-point number rendered as text, and
-    # collides whenever two lines of a statement hold the same amount.
-    d$.source_in <- d$source
-    f <- tryCatch(
-      xbrl_fill(d, taxonomy = taxonomy, statement = want,
-                by = c("basis", "period")),
-      error = function(e) { note("xbrl_fill", e); NULL })
-    if (!is.null(f) && nrow(f) > 0) {
-      keep <- !is.na(f$.source_in)
-      f$source[keep] <- f$.source_in[keep]
-      d <- f
-    }
-    d$.source_in <- NULL
-  }
+# The lines a filing states twice with different amounts, settled where they
+# can be. Only those filings are handed to xbrl_resolve(): of 4,304, 4,285
+# state no line of their balance sheet twice with two amounts, and looking for
+# it one filing at a time was most of what the looking cost.
+.settle_duplicates <- function(d, failed, tol = 1) {
+  live <- which(!is.na(d$value) & !d$abstract %in% TRUE)
+  key <- .row_key(d[live, c("file", "statement", "code")])
+  again <- which(duplicated(key))
+  if (!length(again)) return(d)
+  rival <- abs(d$value[live[again]] - d$value[live[match(key[again], key)]]) >= tol
+  files <- unique(d$file[live[again]][rival])
+  if (!length(files)) return(d)
 
-  d <- d[!is.na(d$value) & !d$abstract %in% TRUE, , drop = FALSE]
-  d <- d[!duplicated(d[c("elementid", "value", "source")]), , drop = FALSE]
-  d <- d[order(d$code), , drop = FALSE]
-  if (nrow(d) == 0) return(.empty_lines())
+  settled <- lapply(files, function(f) {
+    g <- d[d$file == f, , drop = FALSE]
+    r <- tryCatch(xbrl_resolve(g, by = c("basis", "period")),
+                  error = function(e) { .note_failed(failed, "xbrl_resolve", f, e); g })
+    as.data.frame(r)[names(d)]
+  })
+  as.data.frame(data.table::rbindlist(
+    c(list(d[!d$file %in% files, , drop = FALSE]), settled)))
+}
 
-  # No `depth`: it is the number of segments in `code` less two, every time, so
-  # it is a second name for something already in the row.
-  .key_first(tibble::tibble(
-    file = d$file, cvr = d$cvr, name = name,
-    period_start = d$period_start, period_end = d$period_end,
-    code = d$code, elementid = d$elementid,
-    label = d$label, value = d$value, currency = currency,
-    source = d$source))
+# The lines a balance sheet leaves out, added after those it has: `l` is the
+# columns of the lines, `ref` the taxonomy each filing declares.
+#
+# The identities run first, on what the filing actually reported. Running them
+# after the hierarchy walk lets a wrong subtotal stand: given a total and its
+# short-term part, the walk derives the total again from the one child it can
+# see -- 500 where the answer is 600 -- and an identity that trusts it inherits
+# the error.
+.fill_lines <- function(l, ref, files, taxonomy, failed) {
+  add <- function(l, r) if (is.null(r)) l else Map(c, l, r[names(l)])
+  l <- add(l, .solve_identities(l, ref, taxonomy))
+
+  has <- which(!is.na(l$value) & !is.na(ref[l$at]))
+  group <- paste(l$at[has], l$statement[has])
+  new <- lapply(split(has, factor(group, levels = unique(group))), function(i) {
+    a <- l$at[i[1]]
+    tryCatch({
+      shape <- .fill_shape(ref[a], l$statement[i[1]], taxonomy)
+      if (is.null(shape)) return(NULL)
+      r <- .fill_values(l$code[i], l$value[i], shape)
+      if (!length(r$node)) return(NULL)
+      list(at = rep(a, length(r$node)), statement = rep(l$statement[i[1]], length(r$node)),
+           code = shape$code[r$node], elementid = shape$elementid[r$node],
+           label = shape$label[r$node], value = r$value, source = r$source)
+    }, error = function(e) { .note_failed(failed, "xbrl_fill", files[a], e); NULL })
+  })
+  new <- new[!vapply(new, is.null, NA)]
+  if (!length(new)) return(l)
+  add(l, as.list(data.table::rbindlist(new)))
 }
 
 .empty_lines <- function()
@@ -272,41 +317,68 @@ xbrl_lines <- function(x, statement = "balance",
 # Solve each identity for its single unknown, repeatedly: a term recovered from
 # one identity is a known term in the next. Three passes settle the chain from
 # the balance sheet total down to long-term debt.
-.solve_identities <- function(b, st) {
-  if (is.null(st) || nrow(b) == 0) return(b)
-  for (pass in 1:3) {
-    known <- stats::setNames(b$value, b$elementid)
-    known <- known[!is.na(known)]
-    added <- FALSE
-    for (z in .BALANCE_IDENTITIES) {
-      have_t <- z$total %in% names(known)
-      have_p <- z$parts %in% names(known)
-      if (have_t && sum(!have_p) == 1) {
-        miss <- z$parts[!have_p]
-        v <- known[[z$total]] - sum(known[z$parts[have_p]])
-        b <- .add_identity_row(b, st, miss, v)
-        added <- TRUE
-      } else if (!have_t && all(have_p)) {
-        b <- .add_identity_row(b, st, z$total, sum(known[z$parts]))
-        added <- TRUE
-      }
-    }
-    if (!added) break
-  }
-  b
-}
+#
+# All the filings at once, a row each and a column for each line the
+# identities name. A solved line is placed in the statement by its own code, so
+# it sorts where it belongs, and an element the filing's taxonomy does not
+# place is not invented.
+.solve_identities <- function(l, ref, taxonomy) {
+  els <- unique(unlist(.BALANCE_IDENTITIES))
+  n <- length(ref)
+  place <- lapply(stats::setNames(nm = unique(ref[!is.na(ref)])), function(r) {
+    st <- .structure_for(r, taxonomy)
+    if (is.null(st)) return(NULL)
+    i <- match(els, st$elementid)
+    list(code = st$code[i], label = st$label[i])
+  })
+  placed <- vapply(els, function(e) vapply(ref, function(r)
+    !is.na(r) && !is.null(place[[r]]) && !is.na(place[[r]]$code[match(e, els)]), NA),
+    logical(n))
+  dim(placed) <- c(n, length(els))
 
-# A solved line, placed in the statement by its own code so it sorts where it
-# belongs. An element the taxonomy does not place is not invented.
-.add_identity_row <- function(b, st, elementid, value) {
-  i <- match(elementid, st$elementid)
-  if (is.na(i)) return(b)
-  r <- b[1, , drop = FALSE]
-  r$code <- st$code[i]
-  r$elementid <- elementid
-  r$label <- st$label[i]
-  r$value <- value
-  r$source <- "derived: identity"
-  if ("abstract" %in% names(r)) r$abstract <- FALSE
-  rbind(b, r)
+  V <- matrix(NA_real_, n, length(els), dimnames = list(NULL, els))
+  e <- match(l$elementid, els)
+  i <- which(!is.na(e) & !is.na(l$value))
+  i <- i[!duplicated((l$at[i] - 1L) * length(els) + e[i])]
+  V[cbind(l$at[i], e[i])] <- l$value[i]
+
+  got <- list()
+  for (pass in 1:3) {
+    known <- V
+    found <- FALSE
+    solved <- function(at, el, value) {
+      k <- match(el, els)
+      ok <- placed[cbind(at, k)]
+      if (!any(ok)) return()
+      at <- at[ok]; k <- k[ok]; value <- value[ok]
+      found <<- TRUE
+      got[[length(got) + 1L]] <<- list(at = at, el = k, value = value)
+      # What a line already is, it stays.
+      open <- is.na(V[cbind(at, k)])
+      V[cbind(at, k)[open, , drop = FALSE]] <<- value[open]
+    }
+    for (z in .BALANCE_IDENTITIES) {
+      total <- known[, z$total]
+      parts <- known[, z$parts, drop = FALSE]
+      gone <- is.na(parts)
+      one <- which(!is.na(total) & rowSums(gone) == 1L)
+      if (length(one))
+        solved(one, z$parts[max.col(gone[one, , drop = FALSE], ties.method = "first")],
+               total[one] - rowSums(parts[one, , drop = FALSE], na.rm = TRUE))
+      all_there <- which(is.na(total) & rowSums(gone) == 0L)
+      if (length(all_there))
+        solved(all_there, rep(z$total, length(all_there)),
+               rowSums(parts[all_there, , drop = FALSE]))
+    }
+    if (!found) break
+  }
+  if (!length(got)) return(NULL)
+  at <- unlist(lapply(got, `[[`, "at"))
+  el <- unlist(lapply(got, `[[`, "el"))
+  from <- function(what) vapply(seq_along(at), function(j)
+    place[[ref[at[j]]]][[what]][el[j]], "")
+  list(at = at, statement = l$statement[match(at, l$at)], code = from("code"),
+       elementid = els[el], label = from("label"),
+       value = unname(unlist(lapply(got, `[[`, "value"))),
+       source = rep("derived: identity", length(at)))
 }

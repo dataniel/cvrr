@@ -104,6 +104,8 @@
 #' @export
 check_movement <- function(x, statement = NULL, period = NULL,
                            assume_nil = FALSE, by = NULL, tol = 1) {
+  x <- .facts(x)
+  if (!is.null(statement)) statement <- .statement_names(statement, x[["statement"]])
   # Not `period`: a schedule spans the period, so grouping by it would split a
   # schedule's opening balance from the movements that explain it.
   by <- .default_by(x, by, want = c("file", "basis"))

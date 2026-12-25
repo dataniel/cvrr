@@ -61,6 +61,20 @@ test_that("cash spent on assets the note never received is named, with which way
   expect_true(ties(a)$ok[["purchases as in the fixed asset note"]])
 })
 
+test_that("the group's purchases are held against the group's note, and not both notes together", {
+  both <- rbind(cbind(move, basis = "consolidated"), cbind(move, basis = "parent"))
+  both$value[both$basis == "parent" & both$item == "additions"] <- 90000
+  both$page[both$basis == "parent"] <- 12L
+  a <- accounts()
+  what <- "purchases as in the fixed asset note"
+  expect_true(ties(a, both)$ok[[what]])
+  # On one page as well, where the page does not tell them apart.
+  both$page <- 9L
+  expect_true(ties(a, both)$ok[[what]])
+  a$value[a$label == "K\u00f8b af materielle anl\u00e6gsaktiver" & a$column == 1] <- -440000
+  expect_false(ties(a, both)$ok[[what]])
+})
+
 test_that("borrowing the balance sheet does not owe is told from a lease", {
   a <- accounts()
   a$value[a$label == "Optagelse af g\u00e6ld til kreditinstitutter" & a$column == 1] <- 700000

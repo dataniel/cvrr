@@ -29,11 +29,24 @@
   half <- function(v, constraints) {
     if (length(v) == 0)
       return(list(vals = matrix(integer(0), nrow = 1L), sums = 0, zeros = 0L))
-    vals <- .sign_grid(length(v), constraints)
-    list(vals = vals, sums = drop(vals %*% v), zeros = rowSums(vals == 0L))
+    g <- .sign_grid_kept(constraints)
+    list(vals = g$vals, sums = drop(g$vals %*% v), zeros = g$zeros)
   }
 
   h2 <- half(v2, c2)
+  # A step of a statement has a handful of lines, and then every pair is
+  # compared outright: quicker than the join below, and the same answer.
+  if (length(h2$sums) * .sign_grid_rows(c1) <= max_solutions) {
+    h1 <- half(v1, c1)
+    fits <- which(abs(outer(target - h1$sums, h2$sums, `-`)) <= tol &
+                    outer(h1$zeros, h2$zeros, `+`) <= max_zeros)
+    i <- (fits - 1L) %% length(h1$sums) + 1L
+    j <- (fits - 1L) %/% length(h1$sums) + 1L
+    out <- cbind(h1$vals[i, , drop = FALSE], h2$vals[j, , drop = FALSE])
+    attr(out, "truncated") <- FALSE
+    return(out)
+  }
+
   # Bucket the sums so the two halves can be matched by a hash join rather
   # than compared pairwise. A bucket is `tol` wide, so two sums within `tol`
   # of each other land in the same bucket or in adjacent ones -- never further
@@ -112,6 +125,25 @@
   }
   mat
 }
+
+# The grid and its number of zeros per row, kept for the small ones: the same
+# few are asked for over and over.
+.sign_grid_kept <- function(constraints) {
+  n <- length(constraints)
+  if (n > 7L) {
+    vals <- .sign_grid(n, constraints)
+    return(list(vals = vals, zeros = rowSums(vals == 0L)))
+  }
+  key <- paste(constraints, collapse = " ")
+  g <- .SIGN_GRIDS[[key]]
+  if (is.null(g)) {
+    vals <- .sign_grid(n, constraints)
+    g <- list(vals = vals, zeros = rowSums(vals == 0L))
+    assign(key, g, envir = .SIGN_GRIDS)
+  }
+  g
+}
+.SIGN_GRIDS <- new.env(parent = emptyenv())
 
 # How many rows the two halves would enumerate. Used to refuse a search that
 # would exhaust memory before it refuses itself.

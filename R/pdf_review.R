@@ -68,10 +68,9 @@
 #' }
 #' @export
 pdf_review <- function(x, advice = FALSE) {
-  if (!inherits(x, "cvrr_pdf_accounts"))
-    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   if (!isTRUE(advice) && !isFALSE(advice)) cli::cli_abort("{.arg advice} must be {.code TRUE} or {.code FALSE}.")
-  .pdf_review(x$reports, x$accounts, x$movements, x$tax, x$checks, advice)
+  x <- .checked_pdfs(x)
+  .pdf_review(x$reports, x$accounts, x$movements, x$tax, x$checks, advice, x$key_figures)
 }
 
 # Half a per cent of the total assets: below it a difference is "small".
@@ -100,9 +99,10 @@ pdf_review <- function(x, advice = FALSE) {
   "debt as in the balance sheet" = c("cash flow", "liabilities"),
   "capital as in the balance sheet" = c("cash flow", "liabilities"),
   "dividend as proposed" = c("cash flow", "liabilities"),
-  "equity carried forward" = c("income", "liabilities", "cash flow", "equity"))
+  "equity carried forward" = c("income", "liabilities", "cash flow", "equity"),
+  "key figures as in the statements" = "key figures")
 
-.pdf_review <- function(reports, accounts, movements, tax, checks, advice = FALSE) {
+.pdf_review <- function(reports, accounts, movements, tax, checks, advice = FALSE, key = NULL) {
   checks$counts <- !checks$check %in% .PDF_ADVICE
   no <- checks[checks$ok %in% FALSE & (advice | checks$counts), , drop = FALSE]
   if (!"diff" %in% names(no)) no$diff <- NA_real_
@@ -112,6 +112,8 @@ pdf_review <- function(x, advice = FALSE) {
   acc <- split(seq_len(nrow(accounts)), accounts$id)
   mov <- split(seq_len(nrow(movements)), movements$id)
   tx <- if (!is.null(tax) && nrow(tax)) split(seq_len(nrow(tax)), tax$id) else list()
+  ky <- which(key$agrees %in% FALSE)
+  ky <- split(ky, key$id[ky])
   where <- lapply(seq_len(nrow(no)), function(k) {
     id <- as.character(no$id[k])
     parts <- .PDF_CHECK_PARTS[[no$check[k]]]
@@ -131,6 +133,8 @@ pdf_review <- function(x, advice = FALSE) {
       pages <- rbind(pages, movements[mov[[id]], c("file", "page")])
     if ("tax" %in% parts && !is.null(tx[[id]]))
       pages <- rbind(pages, tax[tx[[id]], c("file", "page")])
+    if ("key figures" %in% parts && !is.null(ky[[id]]))
+      pages <- rbind(pages, key[ky[[id]], c("file", "page")])
     pages <- unique(pages[!is.na(pages$page), , drop = FALSE])
     list(ocr = any(pick$ocr %in% TRUE),
          corrected = sum(pick$corrected %in% TRUE),

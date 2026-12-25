@@ -39,17 +39,16 @@ own, a way of asking whether a filing's figures add up, or the company
 register, which begins at \code{\link[=cvr_register]{cvr_register()}}.
 }
 
-\section{Two forms, one useful}{
+\section{Two forms}{
 
 A filing usually exists as both a PDF and an XML file. The XML is XBRL,
 the machine-readable form, and \code{\link[=read_xbrl]{read_xbrl()}} turns it into a tibble with
-one row per reported fact, its context and its unit. That is the whole
-route: no manual step.
+one row per reported fact, its context and its unit.
 
-The PDF is the human-readable version, and there is no parser for it
-here. For older filings, small companies, and scanned reports it is the
-only digital trace, and turning one back into a table is a different
-kind of work -- \code{taxmill} is about that.
+The PDF has what the XBRL leaves out, and accounts that were never filed are
+in a PDF only. Three steps read it: \code{\link[=pdf_text]{pdf_text()}} the words, scanned pages
+too; \code{\link[=pdf_verify]{pdf_verify()}} the statements, checked; \code{\link[=pdf_extract]{pdf_extract()}} what is wanted,
+tidy, and only what holds.
 }
 
 \section{What the filing does not say}{
@@ -91,7 +90,8 @@ complete results, testing small first, and the legal frame.
 
 \itemize{
 \item \strong{Start here:} \code{\link[=fetch_reports]{fetch_reports()}}, \code{\link[=read_reports]{read_reports()}}, \code{\link[=xbrl_report]{xbrl_report()}}
-\item \strong{Find and fetch:} \code{\link[=cvr_query]{cvr_query()}}, \code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}},
+\item \strong{Find and fetch:} \code{\link[=find_reports]{find_reports()}} and \code{\link[=read_hits]{read_hits()}}; and, step by step,
+\code{\link[=clean_cvr]{clean_cvr()}}, \code{\link[=cvr_query]{cvr_query()}}, \code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}},
 \code{\link[=cvr_download]{cvr_download()}}
 \item \strong{Read:} \code{\link[=read_xbrl]{read_xbrl()}} -- one filing, a list of them, or a directory,
 with the taxonomy resolved on the way in
@@ -114,6 +114,10 @@ after \code{\link[=xbrl_standardise]{xbrl_standardise()}} has put the tagging ri
 \code{\link[=check_continuity]{check_continuity()}},
 \code{\link[=check_inclusion]{check_inclusion()}}, \code{\link[=find_signs]{find_signs()}}
 \item \strong{Read the notes:} \code{\link[=xbrl_note_tables]{xbrl_note_tables()}}, \code{\link[=xbrl_period]{xbrl_period()}}
+\item \strong{The printed report:} \code{\link[=pdf_text]{pdf_text()}}, \code{\link[=pdf_verify]{pdf_verify()}}, \code{\link[=pdf_review]{pdf_review()}},
+\code{\link[=pdf_extract]{pdf_extract()}}, \code{\link[=pdf_write]{pdf_write()}}, and against the filing \code{\link[=pdf_compare]{pdf_compare()}} and
+\code{\link[=xbrl_extract]{xbrl_extract()}}
+\item \strong{The company register:} \code{\link[=cvr_register_fetch]{cvr_register_fetch()}}, \code{\link[=cvr_register]{cvr_register()}}
 }
 
 The package stops at the accounting figures. Mapping them onto a statistic's

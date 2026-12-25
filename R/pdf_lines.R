@@ -12,11 +12,15 @@
 # What a column is, from the words over it: a period, a budget, a variance, a
 # per cent, or a part of the whole such as a class of assets or a reserve.
 .PDF_PER_CENT <- "%|procent|percent|indeks|index"
-.PDF_VARIANCE <- paste0("afvig|varians|variance|difference|forskel|\u00e6ndring|change|udvikling|",
-                        "\\+ ?/ ?-|\u0394")
+# Not "Udviklingsprojekter" or "Reserve for udviklingsomkostninger", which are
+# parts of the whole, nor the temporary differences of a deferred tax note.
+.PDF_VARIANCE <- paste0("afvig|varians|variance|\u00e6ndring|\\bchange|udvikling\\b|\\+ ?/ ?-|\u0394|",
+                        "(?<!midlertidig )(?<!midlertidige )(?<!temporary )(difference|forskel)")
 .PDF_BUDGET <- "budget|forecast|prognose|estimat|\\bplan\\b|forvent|expected"
 .PDF_GROUP <- "koncern|group|consolidated"
-.PDF_WHOLE <- "^\\W*(i ?alt|total|sum|ialt)\\W*$"
+# In a report in two languages, in both: "I alt Total".
+.PDF_WHOLE <- "^\\W*((i ?alt|total|sum|ialt)\\b\\W*)+$"
+.PDF_WHOLE_EQUITY <- "^\\W*((i ?alt|ialt|total|sum|egenkapital|equity)\\b\\W*)+$"
 # Words over a column that say nothing of what it is: the unit, the year, and
 # whose it is.
 .PDF_NOT_MEMBER <- paste0(
@@ -25,67 +29,7 @@
   "regnskab|\u00e5r|year|20[0-9]{2}(/[0-9]{2,4})?|[0-9]{1,2}[./-][0-9]{1,2}[./-]?[0-9]{0,4}|",
   "([0-9]+ ?)?(mdr|m\u00e5neder|m\u00e5neders|months?|mths|uger|weeks))\\b")
 .PDF_QUARTER <- "(?:^|\\W)(?:([1-4])\\.? ?(?:kvt|kvartal|quarter|qtr)|q([1-4]))(?:\\W|$)"
-.PDF_MONTH_NAMES <- c(jan = 1, feb = 2, mar = 3, apr = 4, maj = 5, may = 5, jun = 6, jul = 7,
-                      aug = 8, sep = 9, okt = 10, oct = 10, nov = 11, dec = 12, des = 12)
-# A month as a word of its own, and not the start of one: "separat" is none.
-.PDF_MONTH_WORD <- paste0("\\b(jan(uar|uary)?|feb(ruar|ruary)?|mar(ts|ch)?|apr(il)?|maj|may|jun[ie]?|",
-                         "jul[iy]?|aug(ust)?|sep(t|tember)?|o[kc]t(ober)?|nov(ember)?|de[cs](ember)?)\\b\\.?")
-# A line that is a balance at the start of the period, or at its end.
-.PDF_AT_START <- paste0("primo|\\bpr\\.? 1\\.? ?(jan|januar)|\\b1\\.? ?(jan|januar)\\b|begyndelse|",
-                        "beginning|opening|at 1 |start of")
-.PDF_AT_END <- paste0("ultimo|31\\.? ?(dec|december)|31[./]12|slut|end of|closing|at 31")
 
-# The first of the month m months after the month of d.
-# The date a line names, as "31-12-2023", "1.1.2023" or "1. maj 2022".
-.pdf_label_date <- function(low) {
-  out <- rep(as.Date(NA), length(low))
-  num <- regmatches(low, regexec("\\b([0-9]{1,2})[-./]([0-9]{1,2})[-./]((19|20)?[0-9]{2})\\b", low))
-  words <- regmatches(low, regexec(paste0("\\b([0-9]{1,2})\\.? ?", .PDF_MONTH_WORD, " ?((19|20)[0-9]{2})\\b"), low))
-  for (i in which(lengths(num) > 0 | lengths(words) > 0)) {
-    if (length(num[[i]])) {
-      y <- as.integer(num[[i]][4])
-      d <- c(as.integer(num[[i]][2]), as.integer(num[[i]][3]), if (y < 100) 2000L + y else y)
-    } else {
-      w <- words[[i]]
-      m <- .PDF_MONTH_NAMES[substr(gsub("[^a-z\u00e6\u00f8\u00e5]", "", w[3]), 1, 3)]
-      d <- c(as.integer(w[2]), as.integer(m), as.integer(w[length(w) - 1L]))
-    }
-    if (!anyNA(d)) out[i] <- as.Date(sprintf("%04d-%02d-%02d", d[3], d[2], d[1]), format = "%Y-%m-%d")
-  }
-  out
-}
-
-# The same day so many years later; the end of a month stays the end of one,
-# so that the year to the end of February is that in a leap year too.
-.pdf_years_later <- function(d, y) {
-  d <- as.Date(d)
-  y <- rep_len(as.integer(y), length(d))
-  out <- rep(as.Date(NA), length(d))
-  ok <- !is.na(d) & !is.na(y)
-  if (!any(ok)) return(out)
-  lt <- as.POSIXlt(d[ok])
-  first <- as.Date(sprintf("%04d-%02d-01", lt$year + 1900L + y[ok], lt$mon + 1L))
-  last <- as.Date(.pdf_months_later(first, 1L), origin = "1970-01-01") - 1
-  month_end <- as.integer(format(d[ok] + 1, "%d")) == 1L
-  out[ok] <- pmin(first + lt$mday - 1L, last)
-  out[ok][month_end] <- last[month_end]
-  out
-}
-
-.pdf_months_later <- function(d, m) {
-  d <- as.Date(d)
-  m <- rep_len(as.integer(m), length(d))
-  out <- rep(NA_real_, length(d))
-  ok <- !is.na(d) & !is.na(m)
-  if (!any(ok)) return(out)
-  lt <- as.POSIXlt(d[ok])
-  mo <- lt$mon + m[ok]
-  out[ok] <- as.numeric(as.Date(sprintf("%04d-%02d-01", lt$year + 1900L + mo %/% 12L, mo %% 12L + 1L)))
-  out
-}
-
-# The meaning of each column of a report, as columns: scenario, member, basis,
-# and the period it is for. `start` and `end` are the report's period.
 # The parent and the group each with an income statement and a balance sheet,
 # and nothing over them to say which is which. The parent owns the companies
 # it has shares in, and the group has them line by line: so the statement with
@@ -94,7 +38,7 @@
                             "(investments? in )?(subsidiar|group (enterprise|undertaking|compan))")
 .pdf_two_statements <- function(a, basis) {
   st <- a$part %in% "statement" & a$statement %in% c("income", "assets", "liabilities") & basis == "parent"
-  if (!any(st)) return(basis)
+  if (!any(st)) return(.pdf_whose(a, basis))
   where <- paste(a$file, a$page)
   for (id in unique(a$id[st])) {
     split_assets <- NULL
@@ -123,18 +67,110 @@
       if (!is.na(same)) basis[tables[[k]]] <- of_assets[same]
     }
   }
+  .pdf_whose(a, basis)
+}
+
+# Whose the cash flow, the changes in equity and the notes are, in a report
+# with the accounts of both and no word over the columns to say so. What they
+# end in is an amount of one of the two balance sheets: the cash, the equity,
+# the line a note explains. In all of the 10 public reports with both (2026)
+# the one cash flow ended in the group's cash, and it had been read as the
+# parent's; of their statements of changes in equity one was the parent's.
+#
+# The equity of the parent is also a column of the group's statement, on the
+# way to the total with the minority: with both amounts in it, it is the
+# group's. A cash flow that ends in neither is the group's, for the parent may
+# leave its own out where the group has one (section 86(4) of the act).
+.pdf_whose <- function(a, basis) {
+  st <- a$part %in% "statement"
+  main <- st & a$statement %in% c("income", "assets", "liabilities")
+  both <- unique(a$id[main & basis == "consolidated"])
+  if (!length(both)) return(basis)
+  over <- tolower(ifelse(is.na(a$header), "", a$header))
+  said <- ifelse(grepl(.PDF_GROUP, over), "consolidated", ifelse(grepl("moder|parent", over), "parent", NA))
+  low <- tolower(a$label)
+  of <- c("consolidated", "parent")
+  now <- function(i) {
+    y <- a$year[i]
+    i[if (all(is.na(y))) a$column[i] == min(a$column[i]) else y %in% max(y, na.rm = TRUE)]
+  }
+  # Is an amount of i one of j, within the rounding of either?
+  meet <- function(i, j) {
+    i <- i[!is.na(a$value[i]) & a$value[i] != 0]
+    j <- j[!is.na(a$value[j]) & a$value[j] != 0]
+    any(outer(i, j, function(p, q) abs(abs(a$value[p]) - abs(a$value[q])) <= ifelse(a$unit[p] == 1000 | a$unit[q] == 1000, 501, 1.01)))
+  }
+  # The one of the two whose lines `held` the amounts of i are in, or NA.
+  hits <- function(i, held) {
+    hit <- vapply(held, function(j) length(i) > 0 && length(j) > 0 && meet(i, j), NA)
+    if (sum(hit) == 1L) of[hit] else NA_character_
+  }
+  for (id in both) {
+    mine <- which(a$id == id)
+    sheet <- mine[main[mine]]
+    this <- lapply(of, function(b) unlist(lapply(split(sheet[basis[sheet] == b], a$statement[sheet[basis[sheet] == b]]), now)))
+    sets <- unique(basis[sheet[order(a$page[sheet], a$column[sheet])]])
+    end_in <- list(
+      `cash flow` = lapply(this, function(j) j[a$statement[j] == "assets" & .says("likvid|cash|kasse|bank", low[j])]),
+      equity = lapply(this, function(j) j[a$statement[j] == "liabilities" & (a$element[j] %in% "Equity" | .says(.PDF_TIE$equity, low[j]))]))
+    for (kind in names(end_in)) {
+      g <- mine[a$statement[mine] == kind]
+      tab <- g[st[g]]
+      held <- end_in[[kind]]
+      if (length(tab)) {
+        tab <- split(tab, cumsum(.pdf_new_table(a$line[tab])))
+        whose <- vapply(tab, function(i) {
+          word <- unique(said[i][!is.na(said[i])])
+          if (length(word) == 2L) return("")
+          if (length(word) == 1L) return(word)
+          end <- i[a$line[i] == max(a$line[i])]
+          if (kind == "cash flow") return(hits(now(end), held))
+          b <- hits(end, held)
+          if (is.na(b) && meet(end, held[[1]]) && !meet(held[[1]], held[[2]])) b <- "consolidated"
+          b
+        }, "")
+        # What the amounts do not tell, the order of the two sets does.
+        for (k in which(is.na(whose))) {
+          left <- setdiff(sets, whose)
+          whose[k] <- if (kind == "cash flow" && length(tab) == 1L) "consolidated" else if (length(left)) left[1] else sets[1]
+        }
+        for (k in which(nzchar(whose))) basis[tab[[k]]] <- whose[k]
+      }
+      # The notes to it are to the same one.
+      b <- unique(basis[unlist(tab)])
+      if (length(b) == 1L) basis[g[!st[g] & is.na(said[g])]] <- b
+    }
+    # A note to a line that is another amount in each of the two.
+    g <- mine[!st[mine] & a$statement[mine] %in% c("income", "assets", "liabilities") & !is.na(a$explains[mine])]
+    for (i in split(g, .group_id(a[g, c("file", "page", "statement", "heading", "note", "explains")]))) {
+      if (any(!is.na(said[i]))) next
+      lines <- .pdf_explained(a$explains[i[1]])
+      b <- hits(now(i), lapply(this, function(j) j[a$statement[j] == a$statement[i[1]] & a$label[j] %in% lines]))
+      if (!is.na(b)) basis[i] <- b
+    }
+  }
   basis
 }
 
+# The meaning of each column of a report, as columns: scenario, member, basis,
+# and the period it is for. `start` and `end` are the report's period.
 .pdf_column_meaning <- function(header, year, start, end) {
   n <- length(header)
+  # A column has a figure on every line, and its heading is read once.
+  id <- paste(header, year, start, end, sep = "\r")
+  if (anyDuplicated(id)) {
+    k <- which(!duplicated(id))
+    out <- .pdf_column_meaning(header[k], year[k], start[k], end[k])[match(id, id[k]), , drop = FALSE]
+    rownames(out) <- NULL
+    return(out)
+  }
   h <- tolower(ifelse(is.na(header), "", header))
   # A report whose period was not found is the calendar year over its column.
   y0 <- suppressWarnings(as.integer(year))
   end <- as.Date(ifelse(is.na(end) & !is.na(y0), as.Date(paste0(y0, "-12-31")), end), origin = "1970-01-01")
   start <- as.Date(ifelse(is.na(start), end - 364, start), origin = "1970-01-01")
   scenario <- ifelse(grepl(.PDF_PER_CENT, h), "per cent",
-              ifelse(grepl(.PDF_VARIANCE, h), "variance",
+              ifelse(grepl(.PDF_VARIANCE, h, perl = TRUE), "variance",
               ifelse(grepl(.PDF_BUDGET, h), "budget", "actual")))
   basis <- ifelse(grepl(.PDF_GROUP, h), "consolidated", "parent")
   # A part of the whole, as a reserve or a class of assets, has words left
@@ -142,7 +178,7 @@
   rest <- gsub(.PDF_NOT_MEMBER, " ", h, perl = TRUE)
   rest <- gsub(.PDF_QUARTER, " ", rest, perl = TRUE)
   rest <- gsub(.PDF_MONTH_WORD, " ", rest)
-  rest <- gsub(paste(.PDF_PER_CENT, .PDF_VARIANCE, .PDF_BUDGET, sep = "|"), " ", rest)
+  rest <- gsub(paste(.PDF_PER_CENT, .PDF_VARIANCE, .PDF_BUDGET, sep = "|"), " ", rest, perl = TRUE)
   rest <- trimws(gsub("[^[:alpha:]\u00e6\u00f8\u00e5 ]+", " ", rest))
   rest <- gsub(" +", " ", rest)
   member <- ifelse(nchar(rest) >= 3 & !grepl(.PDF_WHOLE, rest), rest, NA_character_)
@@ -192,10 +228,11 @@
 #' period nor a scenario is a part of the whole, such as a class of assets in
 #' the fixed asset note or a reserve in the statement of changes in equity,
 #' and its words are `member`; `NA` is the whole. `basis` is
-#' `"consolidated"` where the column says koncern or group, and else
-#' `"parent"`. The period is the report's, moved by the year over the column
-#' (2022 beside 2023 is the year before), or the quarter or month it names,
-#' as internal accounts often have.
+#' `"consolidated"` where the column says koncern or group, or where a report
+#' has two income statements or balance sheets and only the other one has
+#' shares in subsidiaries, and else `"parent"`. The period is the report's,
+#' moved by the year over the column (2022 beside 2023 is the year before), or
+#' the quarter or month it names, as internal accounts often have.
 #'
 #' A balance is at a point in time, and `period_start` is then `NA`. A line
 #' of a balance at the start of the period, as cash or equity "primo", is a
@@ -268,43 +305,66 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places =
   need <- c("reports", "accounts")
   if (!is.list(x) || !all(need %in% names(x)))
     cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
-  scenario <- match.arg(scenario, c("actual", "budget", "variance", "per cent"), several.ok = TRUE)
+  scenario <- .one_of(scenario, c("actual", "budget", "variance", "per cent"),
+                      several = TRUE, arg = "scenario")
+  .pdf_facts_once(.pdf_facts(x, scenario), .places)
+}
+
+# Every figure with its meaning, and the fact each is: figures that are one
+# fact have the same `key`, and the best place of it stands first. NULL where
+# there are none.
+.pdf_facts <- function(x, scenario) {
   a <- as.data.frame(x$accounts)
-  if (!nrow(a)) return(.pdf_lines_skeleton(.places))
+  if (!nrow(a)) return(NULL)
   if (!"as_filed" %in% names(a)) a$as_filed <- NA
   if (!"element" %in% names(a)) a$element <- NA_character_
+  if (!"under" %in% names(a)) a$under <- rep(NA_character_, nrow(a))
 
   # The meaning of every column. A column that follows from others by a sum or
   # a difference says more than its words: a difference of two is a variance.
   meaning <- .pdf_column_meaning(a$header, a$year, a$period_start, a$period_end)
-  for (t in .pdf_column_tables(a)) for (tie in .pdf_column_ties(t)) {
-    own <- t$idx[, tie$k]
-    own <- own[!is.na(own)]
-    if (tie$kind == "difference") meaning$scenario[own][meaning$scenario[own] == "actual"] <- "variance"
-    if (tie$kind %in% c("per cent", "index")) meaning$scenario[own] <- "per cent"
-    if (tie$kind == "sum") meaning$member[own] <- NA
+  for (t in .pdf_column_tables(a)) {
+    # The changes in equity have the reserves over the columns, and no variance.
+    if (t$equity) next
+    for (tie in .pdf_column_ties(t)) {
+      own <- t$idx[, tie$k]
+      own <- own[!is.na(own)]
+      if (tie$kind == "difference") meaning$scenario[own][meaning$scenario[own] == "actual"] <- "variance"
+      if (tie$kind %in% c("per cent", "index")) meaning$scenario[own] <- "per cent"
+      if (tie$kind == "sum") meaning$member[own] <- NA
+    }
   }
+  whole <- .pdf_equity_whole(a)
+  meaning$member[whole %in% TRUE] <- NA
+  part <- which(whole %in% FALSE & is.na(meaning$member))
+  own <- .pdf_over_words(a$header[part])
+  meaning$member[part] <- ifelse(grepl("[[:alpha:]]{2}", own), own, paste("column", a$column[part]))
   # A statement with nothing over its two columns, as the liabilities on the
   # page after the assets: this year and the year before, as they stand.
-  bare <- paste(a$id, a$file, a$page, a$statement)
-  is_bare <- a$part == "statement" & ave(is.na(a$header) & is.na(a$year), bare, FUN = all) &
-    ave(a$column, bare, FUN = function(z) length(unique(z))) == 2
-  second <- is_bare & a$column == ave(a$column, bare, FUN = max)
+  bare <- .group_id(a[c("id", "file", "page", "statement")])
+  headed <- tabulate(bare[!is.na(a$header) | !is.na(a$year)], max(bare)) > 0
+  o <- order(a$column)
+  o <- o[!duplicated(.group_id(list(bare[o], a$column[o])))]
+  columns <- tabulate(bare[o], max(bare))
+  widest <- integer(max(bare))
+  widest[bare[o]] <- a$column[o]
+  second <- a$part == "statement" & !headed[bare] & columns[bare] == 2 & a$column == widest[bare]
   meaning$period_start[second] <- .pdf_years_later(meaning$period_start[second], -1L)
   meaning$period_end[second] <- .pdf_years_later(meaning$period_end[second], -1L)
   # Columns of one table that the words over them do not tell apart, as the
   # classes of a note with no heading over them, are told apart by their place.
-  tab <- paste(a$id, a$file, a$page, a$statement, a$part, a$note, a$heading, a$explains)
-  what_col <- paste(meaning$scenario, meaning$member, meaning$basis, meaning$period_start, meaning$period_end)
-  cols <- unique(data.frame(tab = tab, column = a$column, what = what_col, stringsAsFactors = FALSE))
+  tab <- .group_id(a[c("id", "file", "page", "statement", "part", "note", "heading", "explains")])
+  says <- .group_id(meaning[c("scenario", "member", "basis", "period_start", "period_end")])
+  column <- .group_id(list(tab, a$column))
   # The first keeps its meaning: of group and parent each under its year,
   # with nothing over them to say which, the first is the one read before.
-  cols <- cols[order(cols$tab, cols$column), ]
-  twice <- cols[duplicated(cols[c("tab", "what")]), ]
-  hit <- paste(tab, a$column) %in% paste(twice$tab, twice$column)
+  o <- which(!duplicated(.group_id(list(column, says))))
+  o <- o[order(tab[o], a$column[o])]
+  hit <- column %in% column[o[duplicated(.group_id(list(tab[o], says[o])))]]
   meaning$member[hit] <- ifelse(is.na(a$header[hit]) | !nzchar(a$header[hit]),
                                 paste("column", a$column[hit]), a$header[hit])
-  meaning$basis <- .pdf_two_statements(a, meaning$basis)
+  # What was read before the accounts said whose each figure is does not.
+  meaning$basis <- if (is.null(a$basis)) .pdf_two_statements(a, meaning$basis) else a$basis
   a$scenario <- meaning$scenario
   a$member <- meaning$member
   a$basis <- meaning$basis
@@ -314,39 +374,41 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places =
 
   # A balance is at a point in time; one at the start is the end of the period
   # before.
+  names <- unique(a$label)
   # A space that recognition put before a point: "31 . december".
-  low <- gsub("\\s+([.,])", "\\1", tolower(a$label))
+  low <- gsub("\\s+([.,])", "\\1", tolower(names))
   # And a comma it read for the point after a day: "31, december".
   low <- gsub("(\\b\\d{1,2}),\\s*(jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)", "\\1. \\2", low)
-  # The words, or the date in the line: "Egenkapital 01-01-2023", or the
-  # first of May where the year starts then.
-  on <- .pdf_label_date(low)
-  dated_start <- !is.na(on) & !is.na(a$period_start) & (on == a$period_start | on == a$period_start - 1)
-  dated_end <- !is.na(on) & on == a$period_end
-  at_start <- (grepl(.PDF_AT_START, low) & !grepl(.PDF_AT_END, low) & !dated_end) | dated_start
-  balance <- a$statement %in% c("assets", "liabilities") | at_start | grepl(.PDF_AT_END, low) | dated_end
+  at <- .pdf_balance_at(low[match(a$label, names)], a$period_start, a$period_end)
+  at_start <- at == "start"
+  balance <- a$statement %in% c("assets", "liabilities") | nzchar(at)
+  years <- .pdf_equity_years(a, at)
   a$period_end[at_start] <- a$period_start[at_start] - 1
   a$period_start[balance] <- as.Date(NA)
+  a$period_start[years$row] <- years$period_start
+  a$period_end[years$row] <- years$period_end
 
   a <- a[a$scenario %in% scenario & !is.na(a$value) & !is.na(a$period_end), , drop = FALSE]
-  if (!nrow(a)) return(.pdf_lines_skeleton(.places))
+  if (!nrow(a)) return(NULL)
 
   # One fact: who, what, when. A line with no element is known by its name in
-  # its own note.
+  # its own note. A key is a number for each fact.
   who <- ifelse(is.na(a$cvr), paste0("name:", a$name), a$cvr)
-  what <- ifelse(is.na(a$element),
-                 paste("label", a$part, a$note, a$heading, .pdf_label_key(a$label)),
-                 paste("element", a$element))
+  names <- unique(a$label)
+  name <- .pdf_label_key(names)[match(a$label, names)]
+  own <- function(v) ifelse(is.na(a$element), v, "")
   group <- ifelse(a$statement %in% c("assets", "liabilities"), "balance", a$statement)
-  key <- paste(who, a$basis, a$scenario, a$period_start, a$period_end, group, what, a$member, sep = "\r")
+  key <- .group_id(list(who, a$basis, a$scenario, a$period_start, a$period_end, group, a$element,
+                        own(name), own(a$part), own(a$note), own(a$heading), a$member))
 
   # A figure in thousands and one in kroner are one amount within the rounding.
   same <- function(v, u, w, uw) abs(v - w) <= pmax(1.01, ifelse(u > 1 | uw > 1, 0.501 * pmax(u, uw), 0))
   own_year <- a$period_end == a$report_end
   rank <- order(key, !a$reconciled %in% TRUE, !a$as_filed %in% TRUE, !own_year,
-                a$part != "statement", a$level, a$ocr %in% TRUE, a$file, a$page, a$line)
+                a$part != "statement", a$level, a$ocr %in% TRUE, a$file, a$page, a$line, method = "radix")
   a <- a[rank, , drop = FALSE]
   key <- key[rank]
+  name <- name[rank]
   # A note that gives another amount than its line is not the line told
   # again: the depreciation on tangible assets alone, under the line for all.
   # It is a fact of its own. Places of one kind that disagree, as the report
@@ -354,45 +416,167 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places =
   # was restated or misread in one of them.
   b <- match(key, key)
   agree <- same(a$value, a$unit, a$value[b], a$unit[b])
-  key <- ifelse(agree | a$part == a$part[b], key, paste(key, a$part, sep = "\r"))
+  key <- .group_id(list(key, ifelse(agree | a$part == a$part[b], "", a$part)))
   # Two lines of one table with one element, as depreciation on each kind of
   # asset, are two lines.
   b <- match(key, key)
   agree <- same(a$value, a$unit, a$value[b], a$unit[b])
-  here <- a$file == a$file[b] & a$page == a$page[b] & a$column == a$column[b]
-  key <- ifelse(agree | !here, key, paste(key, .pdf_label_key(a$label), a$line, sep = "\r"))
+  two <- !agree & a$file == a$file[b] & a$page == a$page[b] & a$column == a$column[b]
+  key <- .group_id(list(key, ifelse(two, name, ""), ifelse(two, a$line, 0L)))
   b <- match(key, key)
   agree <- same(a$value, a$unit, a$value[b], a$unit[b])
   # Places, not the same place read twice.
-  place <- paste(a$file, a$page, a$line)
-  n_places <- tapply(place, key, function(p) length(unique(p)))
-  n_agree <- tapply(place[agree], key[agree], function(p) length(unique(p)))
-  against <- tapply(!agree & (a$reconciled %in% TRUE | a$as_filed %in% TRUE), key, any)
-  # Each fact once; or, for setting out one report as it was printed, each
-  # place, once in each report, with what is known of the fact.
+  place <- .group_id(list(key, a$file, a$page, a$line))
+  count <- function(i) tabulate(key[i][!duplicated(place[i])], max(key))
+  list(a = a, key = key, agree = agree, n_places = count(seq_along(key)), n_agree = count(which(agree)),
+       against = tabulate(key[!agree & (a$reconciled %in% TRUE | a$as_filed %in% TRUE)], max(key)) > 0)
+}
+
+# Which column of the changes in equity is the whole, TRUE, and which are parts
+# of it, FALSE; NA in a table with none that is seen to be. It is the others
+# together, on every line, wherever it stands and whatever is over it: the unit
+# alone may be all that was read over the capital, and "I alt" is the owners'
+# share where a column for the minority and one for all follow it. In 186 of
+# 192 public ones (2026) the last column is told in this way. Else the words tell.
+.pdf_over_words <- function(header) {
+  low <- tolower(ifelse(is.na(header), "", header))
+  gsub(" +", " ", trimws(gsub(.PDF_NOT_MEMBER, " ", low, perl = TRUE)))
+}
+.pdf_equity_whole <- function(a) {
+  out <- rep(NA, nrow(a))
+  k <- which(a$statement %in% "equity" & !is.na(a$value))
+  for (g in split(k, .group_id(a[k, c("id", "file", "page", "part", "heading", "explains")]))) {
+    co <- sort(unique(a$column[g]))
+    n <- length(co)
+    if (n < 2L) next
+    ln <- unique(a$line[g])
+    at <- cbind(match(a$line[g], ln), match(a$column[g], co))
+    V <- matrix(0, length(ln), n)
+    V[at] <- a$value[g]
+    unit <- max(a$unit[g])
+    whole <- 0L
+    # The columns not yet taken into a sum: a sum stands in their place.
+    parts <- 1L
+    for (j in seq_len(n)[-1L]) {
+      S <- V[, parts, drop = FALSE]
+      live <- V[, j] != 0 | rowSums(S != 0) > 0
+      holds <- abs(rowSums(S) - V[, j]) <= unit * max(1.01, 0.5 * length(parts) + 0.01)
+      if (length(parts) > 1L && sum(live) >= 2L && mean(holds[live]) >= 0.75 &&
+          any(holds & rowSums(S != 0) > 1L)) {
+        parts <- j
+        whole <- j
+      } else parts <- c(parts, j)
+    }
+    if (!whole) {
+      said <- which(grepl(.PDF_WHOLE_EQUITY, .pdf_over_words(a$header[g][match(seq_len(n), at[, 2L])])))
+      if (!length(said)) next
+      whole <- max(said)
+    }
+    out[g] <- at[, 2L] == whole
+  }
+  out
+}
+
+# A statement of changes in equity may run over two years or three, one below
+# the other: the equity at the start of last year, what moved it, the equity in
+# between, what moved it this year, and the end. In 44 of 192 public ones (2026)
+# it does, and in 28 of those the last line has no name. So the years are
+# counted from the end: each equity above it is a year before the one below,
+# and what stands between two of them moved in the year between.
+#
+# Or last year has a table of its own below this year's: that ends in what this
+# year began with, so it was read as a note to that line. It is counted from
+# there: 7 public reports (2026) have one.
+#
+# `at` is what .pdf_balance_at() says of each row. An equity at the start of
+# this year may stand twice, as reported and as put right: what is between them
+# is no year. Returns the rows of such statements with the period of each.
+.pdf_equity_years <- function(a, at) {
+  none <- list(row = integer(), period_start = as.Date(character()), period_end = as.Date(character()))
+  equity <- a$statement %in% "equity" & !is.na(a$period_start) & !is.na(a$period_end)
+  k <- which(equity & a$part %in% "statement")
+  if (!length(k)) return(none)
+  line <- function(i, label) paste(a$id[i], a$file[i], label[i], sep = "\r")
+  notes <- which(equity & a$part %in% "note")
+  notes <- notes[line(notes, a$explains) %in% line(k[at[k] == "start"], a$label)]
+  k <- c(k, notes)
+  older <- a$part[k] %in% "note"
+  who <- .group_id(list(a$id[k], a$file[k], ifelse(older, paste(a$page[k], a$heading[k], a$explains[k]), "")))
+  back <- rep(NA_integer_, length(k))
+  still <- rep(FALSE, length(k))
+  for (g in split(seq_along(k), paste(who, stats::ave(a$line[k], who, FUN = function(l) cumsum(.pdf_new_table(l)))))) {
+    ln <- unique(a$line[k[g]])
+    i <- k[g][match(ln, a$line[k[g]])]
+    n <- length(ln)
+    low <- tolower(a$label[i])
+    equity <- a$element[i] %in% "Equity"
+    # The equity at a date: said so, a sum with no name, or the first line.
+    whole <- nzchar(at[i]) | (equity & (a$role[i] %in% "sum" | seq_len(n) == 1L)) |
+      grepl("^\\W*(korrigeret )?(egenkapital|equity|saldo|balance)\\b.*[0-9]", low)
+    last <- older[g[1L]]
+    if (!whole[n] || (last && !whole[1L])) next
+    below <- if (last || at[i[n]] == "start") 1L else 0L
+    years <- rep(below, n)
+    for (j in rev(seq_len(n - 1L))) {
+      if (!whole[j]) years[j] <- below else {
+        below <- if (at[i[j]] == "start") 1L else below + 1L
+        years[j] <- below
+      }
+    }
+    # What puts the start of the year right is no movement of the year before.
+    first <- which(at[i] == "start")
+    if (length(first)) {
+      between <- !whole & seq_len(n) > min(first) & seq_len(n) < max(first)
+      years[between] <- 0L
+    }
+    m <- match(a$line[k[g]], ln)
+    back[g] <- years[m]
+    still[g] <- whole[m]
+  }
+  on <- which(!is.na(back))
+  if (!length(on)) return(none)
+  row <- k[on]
+  back <- back[on]
+  still <- still[on]
+  start <- as.Date(a$period_start[row])
+  end <- as.Date(a$period_end[row])
+  before <- .pdf_years_later(start - 1, 1L - back)
+  list(row = row,
+       period_start = as.Date(ifelse(still, NA, .pdf_years_later(start, -back)), origin = "1970-01-01"),
+       period_end = as.Date(ifelse(still, ifelse(back == 0L, end, before), .pdf_years_later(end, -back)), origin = "1970-01-01"))
+}
+
+# Each fact of .pdf_facts() once; or, for setting out one report as it was
+# printed, each place, once in each report, with what is known of the fact.
+.pdf_facts_once <- function(f, .places = FALSE) {
+  if (is.null(f)) return(.pdf_lines_skeleton(.places))
+  a <- f$a
+  key <- f$key
+  agree <- f$agree
   # In its report a line stands where the statement has it, before a note.
   if (.places) {
-    o <- order(paste(key, a$id), a$part != "statement", a$level, a$line)
+    in_report <- .group_id(list(key, a$id))
+    o <- order(in_report, a$part != "statement", a$level, a$line)
     first <- rep(FALSE, nrow(a))
-    first[o[!duplicated(paste(key, a$id)[o])]] <- TRUE
+    first[o[!duplicated(in_report[o])]] <- TRUE
   } else first <- !duplicated(key)
   ok_here <- agree[first]
   a <- a[first, , drop = FALSE]
   k <- key[first]
-  a$sources <- as.integer(n_places[k])
-  a$confirmed <- as.integer(n_agree[k]) > 1
+  a$sources <- f$n_places[k]
+  a$confirmed <- f$n_agree[k] > 1
   if (.places) a$confirmed <- a$confirmed & ok_here
-  a$conflict <- unname(against[k])
+  a$conflict <- f$against[k]
   a$verified <- (a$reconciled %in% TRUE | a$confirmed | a$as_filed %in% TRUE) & !a$as_filed %in% FALSE
 
   out <- a[c("cvr", "name", "period_start", "period_end", "basis", "scenario", "statement",
              "part", "level", "note", "heading", "explains", "line", "role", "element", "label",
              "member", "value", "verified", "reconciled",
              "confirmed", "as_filed", "corrected", "ocr", "sources", "conflict", "report_end",
-             "page", "file", if (.places) "id")]
+             "page", "file", if (.places) c("id", "under"))]
   out <- out[order(out$cvr, out$name, out$basis, out$scenario, out$period_end,
                    match(out$statement, c("income", "assets", "liabilities", "cash flow", "equity")),
-                   out$part != "statement", out$level, out$note, out$heading, out$line), , drop = FALSE]
+                   out$part != "statement", out$level, out$note, out$heading, out$line, method = "radix"), , drop = FALSE]
   rownames(out) <- NULL
   out <- tibble::as_tibble(out)
   class(out) <- c("cvrr_pdf_lines", class(out))
@@ -409,7 +593,10 @@ pdf_lines <- function(x, scenario = c("actual", "budget", "variance"), .places =
                         confirmed = logical(), as_filed = logical(), corrected = logical(),
                         ocr = logical(), sources = integer(), conflict = logical(),
                         report_end = as.Date(character()), page = integer(), file = character())
-  if (places) out$id <- integer()
+  if (places) {
+    out$id <- integer()
+    out$under <- character()
+  }
   class(out) <- c("cvrr_pdf_lines", class(out))
   out
 }
@@ -435,8 +622,9 @@ print.cvrr_pdf_lines <- function(x, ...) {
 #' Each variable is read from the elements [pdf_lines()] gives the lines, in
 #' the order [xbrl_panel()] reads them, from the statement first and its
 #' notes after. A variable no line is named as is `NA`. The signs are those of
-#' [xbrl_panel()]: costs are positive amounts, and `tax`, `net_financials` and
-#' `ebitda` are worked out as there.
+#' [xbrl_panel()]: costs are positive amounts, and below nought where the
+#' statement adds them, as a gain on a sale printed with the depreciation;
+#' `tax`, `net_financials` and `ebitda` are worked out as there.
 #'
 #' A report prints what a company has, so one with no long term debt prints
 #' no line of it. Where the balance sheet adds up and one figure of an
@@ -444,11 +632,22 @@ print.cvrr_pdf_lines <- function(x, ...) {
 #' assets as intangible, tangible and financial; the total of liabilities as
 #' equity, provisions, long term and short term debt), the others say what it
 #' is: nought where the rest leaves nothing, or the rest where it stands
-#' printed in the balance sheet as a line that was not named. `derived` names
-#' the variables filled so, and they are not counted in `figures` or
-#' `verified`. Held against 149 public reports, the 98 the filings could tell
-#' were all right. The income statement is not filled: an item the panel has
-#' no variable for would go into the remainder.
+#' printed in the balance sheet as a line that was not named.
+#'
+#' And a report may print the parts of a line and not the line, as wages and
+#' pensions with no staff costs, or go from the external expenses to the staff
+#' costs with no gross profit between. Where the details of the income
+#' statement come to the result and each has its place in the standard levels
+#' (see [pdf_extract()]), such a variable is the sum of its level, and a result
+#' is what the groups down to it come to. A gross profit the report does print
+#' is left as the report has it, though it may be without the other operating
+#' income: `level_1` in [pdf_extract()] is the one that is the same for all.
+#'
+#' `derived` names the variables filled in these two ways, and they are not
+#' counted in `figures` or `verified`. Over 330 public reports read in 2026 it
+#' was 351 figures of the balance sheet, of which the filings had 298 and 297
+#' were the same, and 99 of the income statement, of which the filings had 50
+#' and 45 were the same.
 #'
 #' A year read only as last year's figures in the next year's report is a row
 #' too, with `comparative = TRUE`. Budget and variance are rows of their own,
@@ -462,6 +661,8 @@ print.cvrr_pdf_lines <- function(x, ...) {
 #'
 #' @inheritParams pdf_lines
 #' @param basis `"parent"` (default), `"consolidated"`, or both.
+#' @param .facts For use within the package: the facts of `x` for these
+#'   scenarios, where the caller has them already.
 #'
 #' @return A tibble of class `cvrr_panel`, as [xbrl_panel()], with `scenario`,
 #'   `comparative`, `verified`, `figures` and `source = "pdf"`.
@@ -476,10 +677,14 @@ print.cvrr_pdf_lines <- function(x, ...) {
 #' both <- dplyr::bind_rows(pdf = p, xbrl = xbrl_panel(read_xbrl("materiale/xbrl")), .id = "from")
 #' }
 #' @keywords internal
-pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "variance")) {
-  basis <- match.arg(basis, c("parent", "consolidated"), several.ok = TRUE)
-  scenario <- match.arg(scenario, c("actual", "budget", "variance"), several.ok = TRUE)
-  l <- pdf_lines(x, scenario)
+pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "variance"), .facts = NULL) {
+  basis <- .one_of(basis, c("parent", "consolidated"), several = TRUE, arg = "basis")
+  scenario <- .one_of(scenario, c("actual", "budget", "variance"),
+                      several = TRUE, arg = "scenario")
+  if (!is.list(x) || !all(c("reports", "accounts") %in% names(x)))
+    cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
+  facts <- if (is.null(.facts)) .pdf_facts(x, scenario) else .facts
+  l <- .pdf_facts_once(facts)
   l <- l[l$basis %in% basis & is.na(l$member), , drop = FALSE]
   st <- c(income = "income", balance = "balance", cashflow = "cash flow")
   l$group <- ifelse(l$statement %in% c("assets", "liabilities"), "balance", l$statement)
@@ -499,11 +704,13 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
   out$period_start <- flow$period_start[match(row, fk)]
 
   verified <- figures <- integer(nrow(out))
+  held <- list()
   for (v in names(.PANEL_VARS)) {
     spec <- .PANEL_VARS[[v]]
     s <- st[[spec$st]]
     val <- rep(NA_real_, nrow(out))
     ok <- rep(NA, nrow(out))
+    added <- rep(FALSE, nrow(out))
     # From the statement first, its notes after; the first element wins.
     for (part in c("note", "statement")) for (e in rev(spec$el)) {
       m <- l[l$group == s & l$part == part & l$element %in% e &
@@ -513,11 +720,30 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
       hit <- match(row, mk)
       val[!is.na(hit)] <- m$value[hit[!is.na(hit)]]
       ok[!is.na(hit)] <- m$verified[hit[!is.na(hit)]]
+      # In a statement that adds up a cost is below nought. One above it is
+      # an income, as in .cost_amounts(). A note has the sign of its line.
+      added[!is.na(hit)] <- (part == "statement" & m$reconciled %in% TRUE & m$value > 0)[hit[!is.na(hit)]]
     }
-    if (isTRUE(spec$cost)) val <- abs(val)
+    if (isTRUE(spec$cost)) val <- ifelse(added, -1, 1) * abs(val)
     out[[v]] <- val
     figures <- figures + !is.na(val)
     verified <- verified + (ok %in% TRUE & !is.na(val))
+    held[[v]] <- ifelse(is.na(val), NA, ok %in% TRUE)
+  }
+  # What the income statement prints only the parts of.
+  derived <- vector("list", nrow(out))
+  if (!is.null(x$checks)) {
+    places <- .pdf_facts_once(facts, .places = TRUE)
+    for (sc in intersect(scenario, unique(out$scenario))) {
+      d <- .pdf_detail_of(x, places[places$scenario == sc, , drop = FALSE], "income", comparative = TRUE)
+      p <- .pdf_panel_parts(out, d)
+      for (v in names(p)) {
+        out[[v]][p[[v]]$row] <- p[[v]]$value
+        # Of the figures it is the sum of, and so as sure as they are.
+        held[[v]][p[[v]]$row] <- p[[v]]$verified
+        for (i in p[[v]]$row) derived[[i]] <- c(derived[[i]], v)
+      }
+    }
   }
   out$tax <- ifelse(!is.na(out$profit_before_tax) & !is.na(out$profit),
                     out$profit_before_tax - out$profit, out$tax_reported)
@@ -527,19 +753,20 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
   out$tax_reported <- NULL
 
   # How far to trust it: all of a statement's figures in the row verified?
-  trust <- function(g) {
-    d <- l[l$group == g & (g == "balance" | !is.na(l$period_start)), , drop = FALSE]
-    dk <- paste(d$cvr, d$name, d$basis, d$scenario, d$period_end, sep = "\r")
-    r <- tapply(d$verified, dk, all)
-    unname(r[row])
+  # The figures in the row, and not every line and note there is: a note that
+  # sets out a part of its line only does not make the line wrong.
+  trust <- function(s) {
+    vars <- names(.PANEL_VARS)[vapply(.PANEL_VARS, function(z) z$st == s, NA)]
+    m <- do.call(cbind, held[vars])
+    ifelse(rowSums(!is.na(m)) == 0, NA, rowSums(!m, na.rm = TRUE) == 0)
   }
   out$income_reconciled <- trust("income")
   out$balance_reconciled <- trust("balance")
-  out$cashflow_reconciled <- trust("cash flow")
+  out$cashflow_reconciled <- trust("cashflow")
   # What the balance sheet leaves no room for, and what it prints unnamed.
   bal <- l[l$group == "balance", , drop = FALSE]
   out <- .pdf_panel_fill(out, split(bal$value, factor(paste(bal$cvr, bal$name, bal$basis, bal$scenario,
-                                                              bal$period_end, sep = "\r"), levels = row)))
+                                                              bal$period_end, sep = "\r"), levels = row)), derived)
   out$verified <- verified
   out$figures <- figures
   # Read only as last year's figures in the next report.
@@ -547,7 +774,7 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
   out$comparative <- !row %in% own
   files <- tapply(l$file, lk, function(f) paste(unique(basename(f)), collapse = "; "))
   out$source <- "pdf"
-  out$file <- unname(files[row])
+  out$file <- as.vector(files[row])
   out <- .key_first(tibble::as_tibble(out))
   out <- out[order(out$cvr, out$name, out$period_end, out$basis, out$scenario), , drop = FALSE]
   attr(out, "variables") <- .PANEL_VARS
@@ -566,6 +793,50 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
   out
 }
 
+# Variables of the income statement a report prints only the parts of
+#
+# An income statement with the wages, the pensions and the premises in it, and
+# no line of staff costs or of external expenses, has the variables all the
+# same: they are the sums of the standard levels (utils_levels.R), the same for
+# every report. So has one with no line of the gross profit, or of the result
+# before financial items: they are what the groups before them come to.
+#
+# Only where the details come to the result for the year and each of them has
+# its place, so that nothing is left out of the sums, and only where no line
+# has the name. Over 330 public reports 99 figures were filled in so, most of
+# them results the report does not print. The filings had 50 of them, and 45
+# were the same; of the other five two were last year's figures, changed since,
+# one was filed in thousands, one is off by the rounding, and one filing has
+# its revenue as the gross profit.
+#
+# For each variable the rows of `out` it is known for, and the amounts.
+.pdf_panel_parts <- function(out, d) {
+  key <- function(z) paste(z$cvr, z$name, z$basis, z$period_end, sep = "\r")
+  s <- d$status[d$status$adds_up %in% TRUE, , drop = FALSE]
+  l <- d$lines[d$lines$kind %in% "detail" & key(d$lines) %in% key(s), , drop = FALSE]
+  l <- l[!key(l) %in% key(l[is.na(l$level_1), , drop = FALSE]), , drop = FALSE]
+  if (!nrow(l)) return(list())
+  row <- match(paste(key(l), l$scenario), paste(key(out), out$scenario))
+  l <- l[!is.na(row), , drop = FALSE]
+  row <- row[!is.na(row)]
+  parts <- list()
+  add <- function(v, i, sign = 1) {
+    if (!length(i)) return()
+    at <- sort(unique(row[i]))
+    value <- sign * as.vector(tapply(l$value[i], row[i], sum))
+    verified <- as.vector(tapply(l$verified[i] %in% TRUE, row[i], all))
+    # A cost that came out as an income is not what the variable says it is.
+    new <- is.na(out[[v]][at]) & (value >= 0 | !v %in% names(.PANEL_LEVELS))
+    if (any(new)) parts[[v]] <<- list(row = at[new], value = value[new], verified = verified[new])
+  }
+  for (v in names(.PANEL_LEVELS))
+    add(v, which(l$level_2 %in% .PANEL_LEVELS[[v]]), if (isTRUE(.PANEL_VARS[[v]]$cost)) -1 else 1)
+  # A result is what the groups down to it come to.
+  groups <- c(gross_profit = .LEVEL_GROSS, operating_profit = .LEVEL_OPERATING, profit_before_tax = .LEVEL_FINANCIAL)
+  for (k in seq_along(groups)) add(names(groups)[k], which(l$level_1 %in% groups[seq_len(k)]))
+  parts
+}
+
 # Figures of the balance sheet that follow from the others
 #
 # A report prints what a company has. One with no long term debt prints no
@@ -573,36 +844,35 @@ pdf_panel <- function(x, basis = "parent", scenario = c("actual", "budget", "var
 # that was not read. The balance sheet tells the two apart: where it adds up
 # and one figure of an identity is missing, the others say what it is.
 #
-# Only what cannot be wrong is filled in, and so only the balance sheet. Held
-# against the filings of 149 public reports read in 2026 (pdf_panel() beside
-# xbrl_panel()):
-#
-# * a remainder within the rounding is nought: the item is not there. 86 such,
-#   and the 83 the filing has are all right; long term debt alone was missing
-#   from 66 rows before, and 58 of those were nought in the filing.
-# * a remainder that is more is filled in only where it stands printed in the
+# * A remainder within the rounding is nought: the item is not there.
+# * A remainder that is more is filled in only where it stands printed in the
 #   year's balance sheet: a line that is there and was not named, as
-#   "Hens\u00e6ttelser" with no element. 15 such, all of them right.
+#   "Hens\u00e6ttelser" with no element.
 #
-# Where a report was read in thousands it is not in, a filled figure is right
-# in the report's own unit and as wrong as the rest; "unit" in pdf_review()
-# names those reports. After filling, long term debt is missing from 38 rows,
-# intangible assets from 12 (43 before): where two figures are missing, or the
-# balance sheet does not add up, nothing can be told.
-# * the income statement is not filled. Its identities hold only for the lines
-#   the panel names, and an item it has no variable for went into the
-#   remainder: operating profit and finance expenses came out wrong in 2 of 3.
+# Over 330 public reports read in 2026 351 figures were filled in so, most of
+# them the long term debt, the provisions and the intangible assets a company
+# does not have. The filings had 298 of them and 297 were the same; the last
+# was moved from tangible to intangible assets in the report of the next year.
 #
 # A remainder below nought means the identity lacks a term (subordinated loan
-# capital, minority interests) and nothing is filled. Each row says what was
-# filled in `derived`, and a filled figure is never counted as read.
+# capital, minority interests) and nothing is filled; nor is it where two
+# figures are missing or the balance sheet does not add up. Where a report was
+# read in thousands it is not in, a filled figure is right in the report's own
+# unit and as wrong as the rest: "unit" in pdf_review() names those reports.
+#
+# The income statement is not filled this way. Its identities hold only for
+# the lines the panel has a variable for, and any other went into the
+# remainder: operating profit and finance expenses came out wrong in 2 of 3.
+# .pdf_panel_parts() above adds up the lines themselves, each by its level.
+#
+# Each row says what was filled in `derived`, and a filled figure is never
+# counted as read.
 .PDF_FILL <- list(
   c("assets", "noncurrent_assets", "current_assets"),
   c("noncurrent_assets", "intangible_assets", "tangible_assets", "financial_assets"),
   c("assets", "equity", "provisions", "longterm_debt", "shortterm_debt"))
 
-.pdf_panel_fill <- function(out, printed) {
-  derived <- vector("list", nrow(out))
+.pdf_panel_fill <- function(out, printed, derived = vector("list", nrow(out))) {
   ok <- out$balance_reconciled %in% TRUE
   # Twice: a figure filled by one identity may leave one missing in the next.
   for (pass in 1:2) for (vars in .PDF_FILL) {

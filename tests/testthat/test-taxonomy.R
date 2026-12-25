@@ -489,10 +489,16 @@ test_that("check_cascade() takes its steps from the statement it is checking", {
 # every subtotal. The answer has to be the nearest *reported* one: a filer may
 # leave an intermediate parent empty.
 test_that("each line's nearest reported ancestor skips the unreported ones", {
-  codes <- c("400.00.020", "400.00.020.010.020", "400.00.020.010",
-             "400.00.020.030.010", "400.00.021")
-  expect_equal(cvrr:::.nearest_reported_parent(codes),
-               c(NA, "400.00.020.010", "400.00.020", "400.00.020", NA))
+  d <- data.frame(statement = "BalanceSheetAccountForm", elementid = letters[1:5],
+                  code = c("400.00.020", "400.00.020.010.020", "400.00.020.010",
+                           "400.00.020.030.010", "400.00.021"),
+                  label = "", value = c(100, 60, 70, 30, 5), balance = "debit",
+                  is_line = TRUE, abstract = FALSE, file = "a.xml")
+  ch <- check_statement(d)
+  expect_equal(ch$elementid, c("a", "c"))
+  expect_equal(ch$specified, c(100, 60))
+  expect_equal(ch$n_children, c(2, 1))
+  expect_equal(ch$verdict, c("complete", "unspecified remainder"))
 })
 
 # The dimensions and their members are parallel `;`-joined strings, and the

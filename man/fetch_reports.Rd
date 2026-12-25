@@ -8,40 +8,80 @@ fetch_reports(
   cvr,
   year = NULL,
   path = NULL,
-  type = "xml",
+  type = "xbrl",
   contact = NULL,
-  sleep = 3
+  sleep = 3,
+  fallback = FALSE
 )
 }
 \arguments{
-\item{cvr}{CVR numbers, any number of them; or hits from an earlier call,
-or from \code{\link[=cvr_hits]{cvr_hits()}}, to download.}
+\item{cvr}{CVR numbers, any number of them; or hits from \code{\link[=find_reports]{find_reports()}},
+\code{\link[=read_hits]{read_hits()}}, \code{\link[=cvr_hits]{cvr_hits()}} or an earlier call.}
 
 \item{year}{The years the accounting periods end in, such as \code{2024} or
-\code{2020:2024}. Not used with hits.}
+\code{2020:2024}. With hits it is optional, and keeps those years.}
 
-\item{path}{Folder to download to. Created if it does not exist. \code{NULL}
-(default) searches only.}
+\item{path}{Folder to download to. Created if it does not exist. With hits
+that were kept in a folder, that folder by default. With CVR numbers and
+\code{NULL}, nothing is downloaded, as with \code{\link[=find_reports]{find_reports()}}.}
 
-\item{type}{Formats to download: \code{"xml"} (default), \code{"pdf"}, \code{"xhtml"}, or
-several of them.}
+\item{type}{Formats to download: \code{"xbrl"} (default), \code{"pdf"}, \code{"xhtml"},
+several of them, or \code{"all"}.}
 
-\item{contact}{Your email address. Erhvervsstyrelsen asks that requests
-identify their sender; see \code{\link[=cvr_search]{cvr_search()}}. Not used with hits.}
+\item{contact}{Your email address, for the search. By default the option
+\code{cvrr.contact} or the environment variable \code{CVR_CONTACT}; see
+\code{\link[=find_reports]{find_reports()}}. Not used with hits.}
 
-\item{sleep}{Seconds between downloads, at least 1.}
+\item{sleep}{Seconds from the start of one download to the start of the
+next, at least 1.}
+
+\item{fallback}{Are the formats in \code{type} an order of preference, one for
+each report? \code{FALSE} (default) downloads every one of them.}
 }
 \value{
-A tibble with one row per document found, as from \code{\link[=cvr_hits]{cvr_hits()}},
-with \code{file}, the name the document has or would have. With \code{path} also
-\code{path}, where that is, and \code{downloaded}, whether it is there.
+The hits, as from \code{\link[=find_reports]{find_reports()}}: one row per document found,
+\emph{also} those in a format that was not downloaded, with \code{path} and
+\code{downloaded}. They are saved as \code{hits.rds} in the folder as well, and a
+later call with the same \code{path} adds to that file.
 }
 \description{
 From a list of CVR numbers and years to the annual reports in a folder, in
 one call. It searches Erhvervsstyrelsens distribution service, downloads
-what it finds, and keeps a record of everything it found, ready for
-\code{\link[=read_reports]{read_reports()}}.
+what it finds in the format you want, and keeps a record of everything it
+found, ready for \code{\link[=read_reports]{read_reports()}}.
 }
+\section{In one call, or in two}{
+
+With CVR numbers it searches and downloads. To look before you download,
+search with \code{\link[=find_reports]{find_reports()}} and give the hits in place of the CVR numbers.
+The hits are kept in the folder, so another format can be fetched later
+without a new search:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{fetch_reports(c("12345678", "87654321"), 2020:2024, "materiale")
+
+hits <- read_hits("materiale")            # another day
+fetch_reports(hits, type = "pdf")         # the same reports, as printed
+fetch_reports(hits, 2024, type = "all")   # one year, every format
+}\if{html}{\out{</div>}}
+}
+
+\section{Formats}{
+
+\itemize{
+\item \code{"xbrl"} is the filing as data, an XML file, and what \code{\link[=read_reports]{read_reports()}}
+reads best.
+\item \code{"pdf"} is the report as printed. \code{\link[=pdf_text]{pdf_text()}} reads it.
+\item \code{"xhtml"} is what listed companies file; there is no parser for it here.
+\item \code{"all"} is all three.
+}
+
+Not every report exists in every format, and the function says how many lack
+the ones asked for. With \code{fallback = TRUE} the formats are an order of
+preference, and each report comes in the first it is published in:
+\verb{type = c("xbrl", "pdf"), fallback = TRUE} is the XBRL, and the PDF only
+for the reports that have none.
+}
+
 \section{What is decided for you}{
 
 \itemize{
@@ -57,26 +97,10 @@ are in the hits, but are not downloaded.
 \item A file that is already there is not downloaded again. An interrupted run,
 or one where some downloads failed, is finished by running the same call
 once more.
+\item A download that fails for a passing reason is tried again, and what
+arrives is looked at: a page that says the document is not there is not
+kept as a report.
 }
-}
-
-\section{The hits}{
-
-The function returns the hits, one row per document found, \emph{also} those in
-a format that was not downloaded. They are saved as \code{hits.rds} in \code{path} as
-well, and a later call with the same \code{path} adds to that file.
-
-Without \code{path} nothing is downloaded and nothing is saved. Look at the
-hits, filter them, save them, and give them back in place of the CVR
-numbers to download them without searching again.
-}
-
-\section{Formats}{
-
-\code{"xml"} is XBRL, the only format \code{\link[=read_reports]{read_reports()}} can read. \code{"pdf"} is the
-report as printed. \code{"xhtml"} is what listed companies file; there is no
-parser for it here. Not every report exists in every format, and the
-function says how many lack the ones asked for.
 }
 
 \examples{
@@ -85,23 +109,24 @@ fetch_reports(c("12345678", "87654321"), 2020:2024, "materiale",
               contact = "you@example.com")
 d <- read_reports("materiale")
 
-# Both the figures and the printed report
-fetch_reports("12345678", 2024, "materiale", type = c("xml", "pdf"),
-              contact = "you@example.com")
+# Every report in the best format it has
+fetch_reports("12345678", 2015:2024, "materiale",
+              type = c("xbrl", "pdf"), fallback = TRUE)
 
-# Search first, download later
-hits <- fetch_reports("12345678", 2020:2024, contact = "you@example.com")
-hits <- hits[hits$slutdato >= "2023-01-01", ]
-fetch_reports(hits, path = "materiale", type = "pdf")
+# Search first, choose, and download
+hits <- find_reports("12345678", 2020:2024, "materiale")
+fetch_reports(hits[hits$period_end >= "2023-01-01", ], type = "pdf")
 }
 
 }
 \seealso{
-\code{\link[=read_reports]{read_reports()}} for the next step. \code{\link[=cvr_query]{cvr_query()}},
-\code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}} and \code{\link[=cvr_download]{cvr_download()}} are the steps one by
-one.
+\code{\link[=find_reports]{find_reports()}} to look first, and \code{\link[=read_reports]{read_reports()}} for the next
+step. \code{\link[=cvr_query]{cvr_query()}}, \code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}} and \code{\link[=cvr_download]{cvr_download()}}
+are the steps one by one.
 
 Other reports:
+\code{\link[=find_reports]{find_reports()}},
+\code{\link[=read_hits]{read_hits()}},
 \code{\link[=read_reports]{read_reports()}}
 }
 \concept{reports}

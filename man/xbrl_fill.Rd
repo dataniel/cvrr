@@ -7,7 +7,7 @@
 xbrl_fill(
   x,
   taxonomy = NULL,
-  statement = c("BalanceSheetAccountForm", "BalanceSheetReportForm"),
+  statement = "balance",
   residual = "default",
   by = c("basis", "period"),
   tol = 1
@@ -20,8 +20,8 @@ xbrl_fill(
 The hierarchy is what names the missing line; the reported facts alone
 cannot say which line is absent.}
 
-\item{statement}{Restrict to these statements. Defaults to the balance
-sheet, for the reason above.}
+\item{statement}{Restrict to these statements, named as in \code{\link[=xbrl_lines]{xbrl_lines()}}.
+Defaults to the balance sheet, for the reason above.}
 
 \item{residual}{Which line receives a remainder that cannot be attributed to
 one absent component: a named character vector, subtotal to line.

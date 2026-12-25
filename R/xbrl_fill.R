@@ -53,8 +53,8 @@
 #' @param taxonomy A `cvrr_taxonomy` from [read_taxonomy()], or a list of them.
 #'   The hierarchy is what names the missing line; the reported facts alone
 #'   cannot say which line is absent.
-#' @param statement Restrict to these statements. Defaults to the balance
-#'   sheet, for the reason above.
+#' @param statement Restrict to these statements, named as in [xbrl_lines()].
+#'   Defaults to the balance sheet, for the reason above.
 #' @param residual Which line receives a remainder that cannot be attributed to
 #'   one absent component: a named character vector, subtotal to line.
 #'   `"default"` (the default) uses the map for the Danish balance sheet
@@ -91,10 +91,11 @@
 #' @importFrom data.table rbindlist
 #' @importFrom tibble as_tibble
 #' @export
-xbrl_fill <- function(x, taxonomy = NULL, statement = c("BalanceSheetAccountForm",
-                                                 "BalanceSheetReportForm"),
+xbrl_fill <- function(x, taxonomy = NULL, statement = "balance",
                       residual = "default", by = c("basis", "period"),
                       tol = 1) {
+  x <- .facts(x)
+  if (!is.null(statement)) statement <- .statement_names(statement, x[["statement"]])
   need <- c("statement", "code", "elementid", "value", "schemaref", "is_line")
   missing_cols <- setdiff(c(need, by), names(x))
   if (length(missing_cols) > 0)
@@ -125,21 +126,21 @@ xbrl_fill <- function(x, taxonomy = NULL, statement = c("BalanceSheetAccountForm
   # Split once: compared with the key on every pass, a corpus is scanned as
   # many times as it has statements.
   at    <- split(seq_along(key), factor(key, levels = keys))
-  cache <- new.env(parent = emptyenv())
 
   rows <- lapply(seq_along(keys), function(i) {
-    ref <- refs[i]
-    if (is.na(ref)) return(NULL)
+    if (is.na(refs[i])) return(NULL)
     g <- d[at[[i]], , drop = FALSE]
-    if (is.null(cache[[ref]])) {
-      st0 <- .structure_for(ref, taxonomy)
-      if (is.null(st0)) return(NULL)
-      cache[[ref]] <- st0
-    }
-    st <- cache[[ref]]
-    st <- st[st$statement == g$statement[1] & !st$abstract, , drop = FALSE]
-    if (nrow(st) == 0) return(NULL)
-    .fill_one(g, st, by, tol, residual)
+    shape <- .fill_shape(refs[i], g$statement[1], taxonomy)
+    if (is.null(shape)) return(NULL)
+    r <- .fill_values(g$code, g$value, shape, tol, residual)
+    if (!length(r$node)) return(NULL)
+    out <- g[rep(1L, length(r$node)), , drop = FALSE]
+    out$code <- shape$code[r$node]
+    out$elementid <- shape$elementid[r$node]
+    out$label <- shape$label[r$node]
+    out$value <- r$value
+    out$source <- r$source
+    out
   })
 
   out <- data.table::rbindlist(
@@ -170,68 +171,89 @@ xbrl_fill <- function(x, taxonomy = NULL, statement = c("BalanceSheetAccountForm
 # misattribution this argument exists to avoid. A caller who has checked their
 # own population can add it.
 
-# One statement, one period, one basis.
-.fill_one <- function(g, st, by, tol, residual) {
-  st <- st[!duplicated(st$code), , drop = FALSE]
-  reported <- stats::setNames(g$value[!duplicated(g$code)], g$code[!duplicated(g$code)])
-
-  # Each code's children, looked up rather than searched for: the search ran
-  # over the whole structure for every code it was asked about, and it is
-  # asked about every code and again inside nearest(). split() keeps the
-  # structure's own order, so the children come back as they did.
-  kids_map <- split(st$code, sub("[.][^.]+$", "", st$code))
-  kids_of <- function(cd) {
-    k <- kids_map[[cd]]
-    if (is.null(k)) character() else k
+# A statement as the filling walks it: each line's parent and its children, by
+# number. The same for every filing that declares the entry point, so it is
+# worked out once in a session; one from a taxonomy the caller has read is
+# worked out when asked for, since two of them can have one name.
+.fill_shape <- function(ref, statement, taxonomy = NULL) {
+  key <- paste(ref, statement)
+  if (is.null(taxonomy)) {
+    hit <- .SHAPE_CACHE[[key]]
+    if (!is.null(hit)) return(if (identical(hit, FALSE)) NULL else hit)
   }
-  # The nearest reported lines beneath a code: a filer may report a figure and
-  # leave its own parent empty, so descending only one level would miss it.
-  nearest <- function(cd) {
-    out <- character()
-    stack <- kids_of(cd)
-    while (length(stack) > 0) {
-      k <- stack[1]; stack <- stack[-1]
-      if (k %in% names(reported)) out <- c(out, k) else stack <- c(stack, kids_of(k))
+  st <- .structure_for(ref, taxonomy)
+  if (!is.null(st))
+    st <- st[st$statement == statement & !st$abstract & !duplicated(paste(st$statement, st$code)), ,
+             drop = FALSE]
+  shape <- if (!is.null(st) && nrow(st)) {
+    up <- match(sub("[.][^.]+$", "", st$code), st$code)
+    # A code with nothing above it is its own prefix.
+    up[up %in% seq_along(up) & up == seq_along(up)] <- NA
+    kids <- split(seq_along(up), factor(up, levels = seq_along(up)))
+    list(code = st$code, elementid = st$elementid,
+         label = if (is.null(st$label)) rep(NA_character_, nrow(st)) else st$label,
+         up = up, kids = unname(kids), parents = which(lengths(kids) > 0))
+  }
+  if (is.null(taxonomy))
+    assign(key, if (is.null(shape)) FALSE else shape, envir = .SHAPE_CACHE)
+  shape
+}
+
+.SHAPE_CACHE <- new.env(parent = emptyenv())
+
+# One statement, one period, one basis: the lines that follow from those there
+# are, as numbers in the shape, with the value and how it was arrived at.
+.fill_values <- function(code, value, shape, tol = 1, residual = .dk_residual_lines) {
+  node <- match(code, shape$code)
+  # The first where a line is stated twice, and none the taxonomy has not.
+  use <- which(!is.na(node) & !duplicated(node))
+  node <- node[use]
+  value <- value[use]
+  n <- length(shape$code)
+  there <- logical(n)
+  there[node] <- TRUE
+
+  # What is below each line: the nearest reported ones, however far down. A
+  # filer may report a figure and leave its own parent empty, so descending
+  # only one level would miss it. So each reported line counts in every line
+  # above it, up to the first that is itself reported.
+  total <- numeric(n)
+  below <- integer(n)
+  up <- shape$up
+  for (j in seq_along(node)) {
+    p <- up[node[j]]
+    while (!is.na(p)) {
+      total[p] <- total[p] + value[j]
+      below[p] <- below[p] + 1L
+      if (there[p]) break
+      p <- up[p]
     }
-    out
   }
+  gap <- numeric(n)
+  gap[node] <- value
+  gap <- gap - total
 
-  new <- list()
-  row_for <- function(code, value, source) {
-    tpl <- g[1, , drop = FALSE]
-    i <- match(code, st$code)
-    tpl$code <- code
-    tpl$elementid <- st$elementid[i]
-    tpl$label <- if ("label" %in% names(st)) st$label[i] else NA_character_
-    tpl$value <- value
-    tpl$source <- source
-    tpl
+  out <- list(node = integer(), value = numeric(), source = character())
+  add <- function(at, value, source) {
+    out$node <<- c(out$node, at)
+    out$value <<- c(out$value, value)
+    out$source <<- c(out$source, source)
   }
-
-  parents <- st$code[st$code %in% names(kids_map)]
-
-  for (cd in parents) {
-    below <- nearest(cd)
-    total <- if (length(below) == 0) 0 else sum(reported[below])
-
-    if (!cd %in% names(reported)) {
-      # Nothing reported above and nothing below: not a gap, an empty branch.
-      if (length(below) == 0) next
+  # Nothing reported above and nothing below is not a gap but an empty branch,
+  # and a subtotal that is the sum of what is below it needs nothing.
+  p <- shape$parents
+  for (cd in p[ifelse(there[p], abs(gap[p]) > tol, below[p] > 0L)]) {
+    if (!there[cd]) {
       # No subtotal over lines that are there: it is their sum.
-      new[[length(new) + 1L]] <- row_for(cd, total, "derived: sum of components")
+      add(cd, total[cd], "derived: sum of components")
       next
     }
-
-    gap <- reported[[cd]] - total
-    if (abs(gap) <= tol) next
     # A subtotal that exceeds what is specified below it, with exactly one line
     # of the hierarchy unaccounted for: the remainder is that line.
-    absent <- setdiff(kids_of(cd), c(below, names(reported)))
-    absent <- absent[vapply(absent, function(k)
-      length(intersect(nearest(k), names(reported))) == 0, logical(1))]
-
-    if (length(absent) == 1) {
-      new[[length(new) + 1L]] <- row_for(absent, gap, "derived: residual")
+    kids <- shape$kids[[cd]]
+    absent <- kids[!there[kids] & below[kids] == 0L]
+    if (length(absent) == 1L) {
+      add(absent, gap[cd], "derived: residual")
       next
     }
     # Several lines unaccounted for. The remainder cannot be attributed to any
@@ -240,15 +262,11 @@ xbrl_fill <- function(x, taxonomy = NULL, statement = c("BalanceSheetAccountForm
     # among the absent, that is where the remainder belongs.
     # `[` not `[[`: a name absent from a character vector is an error under
     # `[[`, and most subtotals are not in the map.
-    parent_el <- st$elementid[match(cd, st$code)]
-    target <- unname(residual[parent_el])
+    target <- unname(residual[shape$elementid[cd]])
     if (length(target) != 1 || is.na(target)) next
-    at <- absent[match(target, st$elementid[match(absent, st$code)])]
-    at <- at[!is.na(at)]
-    if (length(at) != 1) next
-    new[[length(new) + 1L]] <- row_for(at, gap, "derived: remainder to residual line")
+    line <- absent[match(target, shape$elementid[absent])]
+    if (is.na(line)) next
+    add(line, gap[cd], "derived: remainder to residual line")
   }
-
-  if (length(new) == 0) return(NULL)
-  data.table::rbindlist(new, fill = TRUE)
+  out
 }

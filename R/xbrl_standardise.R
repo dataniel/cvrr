@@ -82,7 +82,8 @@
 #' @importFrom tibble as_tibble
 #' @export
 xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
-  what <- match.arg(what, several.ok = TRUE)
+  x <- .facts(x)
+  what <- .one_of(what, c("units", "signs"), several = TRUE)
   need <- c("file", "cvr", "elementid", "value", "period", "period_end", "basis",
             "is_line", "instant")
   gone <- setdiff(need, names(x))
@@ -122,11 +123,15 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
 
 .standardise_units <- function(x) {
   none <- list(x = x, log = NULL)
-  line <- x$is_line %in% TRUE & !is.na(x$value)
-  if (!any(duplicated(unique(x[line, c("cvr", "period_end")])$cvr))) return(none)
+  one <- !duplicated(x$file)
+  if (!anyDuplicated(unique(.plain(x, c("cvr", "period_end"))[one, ])$cvr)) return(none)
 
-  cc <- check_continuity(x[line, , drop = FALSE], filing = "period_end")
-  sc <- cc[cc$verdict %in% "scaled", , drop = FALSE]
+  line <- x$is_line %in% TRUE & !is.na(x$value)
+  cc <- check_continuity(
+    .plain(x, c("cvr", "period_end", "elementid", "value", "dimensions", "basis",
+                "startdate", "enddate", "instant"))[line, , drop = FALSE],
+    filing = "period_end")
+  sc <- as.data.frame(cc)[cc$verdict %in% "scaled", , drop = FALSE]
   if (!nrow(sc)) return(none)
 
   # The later filing's own figure for the line, in its own year: the third
@@ -147,26 +152,25 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
   later_file <- file_of(sc$cvr, sc$opened_in)
   mine <- which(line & x$file %in% later_file)
   mine <- split(mine, x$file[mine])
+  dates <- .plain(x, c("startdate", "enddate", "instant"))
   found <- lapply(seq_len(nrow(sc)), function(i) {
     j <- if (is.na(later_file[i])) integer() else mine[[later_file[i]]]
-    j <- j[x$elementid[j] == sc$elementid[i]]
-    when <- intersect(c("startdate", "enddate", "instant"), names(x))
-    j[.period_rows(x[j, when, drop = FALSE], sc$period[i])]
+    j <- j[x$elementid[j] == sc$elementid[i] & x$basis[j] %in% sc$basis[i]]
+    j[.period_rows(dates[j, , drop = FALSE], sc$period[i])]
   })
-  # The basis of the figure in the later filing: the comparison is only of
-  # undimensioned lines, and a filing states its parent and its group apart.
-  bases <- vapply(found, function(j)
-    if (length(j)) x$basis[j[1]] else NA_character_, character(1))
   own <- which(own & x$elementid %in% sc$elementid)
-  thirds <- own[match(paste(sc$cvr, sc$opened_in, sc$elementid, bases),
-                      paste(x$cvr, x$period_end, x$elementid, x$basis)[own])]
+  thirds <- own[match(paste(sc$cvr, sc$opened_in, sc$elementid, sc$basis),
+                      paste(x$cvr[own], x$period_end[own], x$elementid[own], x$basis[own]))]
 
+  # The figures and their marks by themselves while they are changed: each
+  # change to a column of the table copied it.
+  value <- x$value
+  tagged <- x$value_tagged
+  mark <- x$standardised
   log_rows <- vector("list", nrow(sc))
   for (i in seq_len(nrow(sc))) {
     r <- sc[i, ]
-    later <- later_file[i]
-    basis <- bases[i]
-    third <- x$value[thirds[i]]
+    third <- value[thirds[i]]
     same <- function(a, b) !is.na(a) && !is.na(b) && a != 0 && b != 0 &&
       abs(log10(abs(a / b))) < 1.5
     # Only the case the later filing proves against itself: its own two
@@ -174,31 +178,33 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
     # with its own year. The other case -- the later filing's columns agree,
     # and the earlier filing is the odd one -- looks the same as a later filing
     # tagged in thousands throughout, so it is not settled here.
-    action <- if (length(third) && same(third, r$closing) && !same(third, r$opening))
+    action <- if (same(third, r$closing) && !same(third, r$opening))
                 "corrected comparative"
               else "undecided"
     if (action == "corrected comparative") {
       f <- .thousands(r$closing / r$opening)
-      rows <- found[[i]][x$basis[found[[i]]] %in% basis]
+      rows <- found[[i]]
     } else {
       f <- NA_real_
       rows <- integer()
     }
     if (length(rows)) {
-      x$value[rows] <- x$value_tagged[rows] * f
-      x$standardised[rows] <- sprintf(
+      value[rows] <- tagged[rows] * f
+      mark[rows] <- sprintf(
         "unit: x%s, comparative to agree with the earlier filing and this one's own year",
         format(f, big.mark = ",", scientific = FALSE))
     }
     log_rows[[i]] <- data.frame(
-      kind = "unit", file = later, cvr = r$cvr, elementid = r$elementid,
+      kind = "unit", file = later_file[i], cvr = r$cvr, elementid = r$elementid,
       period = r$period, value_tagged = r$opening,
       value = if (is.na(f)) r$opening else r$opening * f, action = action,
       detail = sprintf("closed at %s in %s; this filing's own year %s",
                        .std_num(r$closing), format(r$closed_in),
-                       if (length(third)) .std_num(third) else "not stated"),
+                       if (is.na(third)) "not stated" else .std_num(third)),
       stringsAsFactors = FALSE)
   }
+  x$value <- value
+  x$standardised <- mark
   list(x = x, log = do.call(rbind, log_rows))
 }
 
@@ -215,36 +221,35 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
 # The same test is then made one level up: the activities against the change
 # in cash, where exactly one activity reversed makes them agree.
 .standardise_signs <- function(x, tol) {
-  cfr <- which(x$statement %in% "CashFlowStatement" & x$is_line %in% TRUE &
+  own <- which(x$statement %in% "CashFlowStatement" & x$is_line %in% TRUE &
                  !is.na(x$value) & !is.na(x$period) & !is.na(x$period_end) &
                  x$period == x$period_end & !x$abstract %in% TRUE &
                  !is.na(x$code))
-  if (!length(cfr)) return(list(x = x, log = NULL))
-  grp <- split(cfr, paste(x$file[cfr], x$basis[cfr], sep = "\r"))
+  # Only filings that state the total of an activity: the taxonomy lists the
+  # result for the year among the statement's lines, so every filing has some.
+  own <- own[x$file[own] %in% x$file[own][x$elementid[own] %in% .CF$sections]]
+  if (!length(own)) return(list(x = x, log = NULL))
+  cfr <- .plain(x, c("file", "cvr", "basis", "elementid", "code", "value",
+                     "balance", "period_end"))[own, , drop = FALSE]
+  grp <- split(seq_along(own), paste(cfr$file, cfr$basis, sep = "\r"))
+  cfr$line <- .line_id(cfr$elementid, cfr$code)
   log <- list()
 
-  # Every copy of a fact: the same element, filing, basis and year, in every
-  # statement it is placed in, so the figure stays one figure.
-  flip <- function(x, file, basis, el, period_end, why) {
-    rows <- which(x$file == file & x$basis == basis & x$elementid == el &
-                    x$is_line %in% TRUE & !is.na(x$period) &
-                    x$period == period_end)
-    x$value[rows] <- -x$value[rows]
-    x$standardised[rows] <- ifelse(is.na(x$standardised[rows]), why,
-                                   paste(x$standardised[rows], why, sep = "; "))
-    x
-  }
-  note <- function(cf, el, action, detail)
+  # `k` is the line, or the lines it could be: then there is no one value.
+  note <- function(cf, k, action, detail) {
+    value <- if (length(k) == 1) cf$value[k] else NA_real_
     data.frame(kind = "sign", file = cf$file[1], cvr = cf$cvr[1],
-               elementid = el, period = as.character(cf$period_end[1]),
-               value_tagged = cf$value[match(el, cf$elementid)],
-               value = if (action == "flipped sign")
-                 -cf$value[match(el, cf$elementid)] else cf$value[match(el, cf$elementid)],
-               action = action, detail = detail, stringsAsFactors = FALSE)
+               elementid = paste(cf$elementid[k], collapse = ", "),
+               period = as.character(cf$period_end[1]),
+               value_tagged = value,
+               value = if (action == "flipped sign") -value else value,
+               action = action, detail = detail, basis = cf$basis[1],
+               line = cf$line[k[1]], stringsAsFactors = FALSE)
+  }
 
   for (gi in grp) {
-    cf <- x[gi, , drop = FALSE]
-    cf <- cf[!duplicated(cf$elementid), , drop = FALSE]
+    cf <- cfr[gi, , drop = FALSE]
+    cf <- cf[!duplicated(cf$line), , drop = FALSE]
     sect <- .cf_section_of(cf)
     out_pos <- .outflows_positive(cf, sect)
 
@@ -262,13 +267,11 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
       # Reversing line k moves the sum by twice its contribution.
       fix <- which(abs(res + 2 * contrib) <= tol & contrib != 0)
       if (length(fix) == 1) {
-        el <- cf$elementid[kids[fix]]
-        why <- sprintf("sign: reversed, %s adds up only that way", nm)
-        x <- flip(x, cf$file[1], cf$basis[1], el, cf$period_end[1], why)
-        log[[length(log) + 1L]] <- note(cf, el, "flipped sign", why)
+        log[[length(log) + 1L]] <- note(cf, kids[fix], "flipped sign",
+          sprintf("sign: reversed, %s adds up only that way", nm))
         cf$value[kids[fix]] <- -cf$value[kids[fix]]
       } else if (length(fix) > 1) {
-        log[[length(log) + 1L]] <- note(cf, paste(cf$elementid[kids[fix]], collapse = ", "),
+        log[[length(log) + 1L]] <- note(cf, kids[fix],
           "undecided", sprintf("%s adds up with any one of %d lines reversed",
                                nm, length(fix)))
       }
@@ -286,14 +289,27 @@ xbrl_standardise <- function(x, what = c("units", "signs"), tol = 1) {
     fx <- cf$value[match(.CF$fx, cf$elementid)]
     if (!is.na(fx) && abs(res - fx) <= tol) next
     fix <- which(abs(res + 2 * v) <= tol & v != 0)
-    if (length(fix) == 1) {
-      el <- cf$elementid[sec_i[!is.na(sec_i)][fix]]
-      why <- "sign: reversed, the activities sum to the change in cash only that way"
-      x <- flip(x, cf$file[1], cf$basis[1], el, cf$period_end[1], why)
-      log[[length(log) + 1L]] <- note(cf, el, "flipped sign", why)
-    }
+    if (length(fix) == 1)
+      log[[length(log) + 1L]] <- note(cf, sec_i[!is.na(sec_i)][fix],
+        "flipped sign", "sign: reversed, the activities sum to the change in cash only that way")
   }
-  list(x = x, log = if (length(log)) do.call(rbind, log) else NULL)
+  if (!length(log)) return(list(x = x, log = NULL))
+  log <- do.call(rbind, log)
+
+  # Every copy of a fact: the same element, filing, basis and year, in every
+  # statement it is placed in, so the figure stays one figure.
+  turn <- log[log$action == "flipped sign", , drop = FALSE]
+  rows <- which(x$file %in% turn$file & x$elementid %in% turn$elementid &
+                  x$is_line %in% TRUE & !is.na(x$period))
+  at <- match(paste(x$file[rows], x$basis[rows], .line_id(x$elementid[rows], x$code[rows]),
+                    x$period[rows], sep = "\r"),
+              paste(turn$file, turn$basis, turn$line, turn$period, sep = "\r"))
+  rows <- rows[!is.na(at)]
+  why <- turn$detail[at[!is.na(at)]]
+  x$value[rows] <- -x$value[rows]
+  x$standardised[rows] <- ifelse(is.na(x$standardised[rows]), why,
+                                 paste(x$standardised[rows], why, sep = "; "))
+  list(x = x, log = log[setdiff(names(log), c("basis", "line"))])
 }
 
 # The rows of `x` dated as check_continuity() writes a period: an instant as

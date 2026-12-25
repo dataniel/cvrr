@@ -70,6 +70,13 @@
 #' `explicit_member`, semicolon-separated, with the dimension each belongs to
 #' in `dimensions` in the same order.
 #'
+#' A `typedMember` is in there with them: a dimension whose members the filer
+#' makes up, most often a number. That is how a filing tells its auditors, its
+#' board and its subsidiaries apart, so without it the equity of a subsidiary
+#' is the company's own, stated a second time. In 4,304 filings 26 state the
+#' equity and the result of related companies that way, and 73 name cash flow
+#' lines of their own.
+#'
 #' @param path A directory, a path to a single filing, or a vector of either.
 #'   Directories contribute every `.xml` file they hold.
 #' @param taxonomy Resolve the taxonomy while reading. `TRUE`, the default,
@@ -81,8 +88,8 @@
 #'   are usually filed by year.
 #' @param encoding Character encoding of the files. Defaults to `"UTF-8"`.
 #' @param cores How many processes to read with. `1`, the default, reads in
-#'   this session. More needs the package \pkg{mirai}, and pays from a few
-#'   hundred filings. See [read_reports()].
+#'   this session, 1,500 filings in six seconds. More needs the package
+#'   \pkg{mirai}, and is for folders larger than that. See [read_reports()].
 #'
 #' @return A [`tibble`][tibble::tibble] with one row per fact: `file`, `cvr`,
 #'   `period_start`, `period_end`, `prev_start`, `prev_end`, `elementid` (local
@@ -129,15 +136,14 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   got <- .run_portions(lengths(part), function(i) files[part[[i]]], .read_files,
                        encoding = encoding, label = "Reading reports",
                        cores = cores)
-  out <- unlist(lapply(got, `[[`, "facts"), recursive = FALSE)
   why <- unlist(lapply(got, `[[`, "why"), use.names = FALSE)
 
   # The path and the reason together: a list of paths says which files to look
   # at and nothing about whether they share one cause.
-  bad <- vapply(out, is.null, logical(1))
+  bad <- !is.na(why)
   failed <- stats::setNames(files[bad], why[bad])
-  out <- out[!bad]
-  if (length(out) == 0) {
+  n_read <- sum(!bad)
+  if (n_read == 0) {
     reason <- unique(names(failed))[1]
     cli::cli_abort(c("No filing in {.arg path} could be read.",
                      "x" = "{reason}"))
@@ -147,8 +153,9 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   # steps come after it: binding a directory's worth of tables, and resolving
   # the taxonomy. Left silent they read as a hang -- the bar has finished, so
   # the work looks finished.
-  if (many) cli::cli_progress_message("Putting {length(out)} reports together")
-  x <- tibble::as_tibble(data.table::rbindlist(out, fill = TRUE))
+  if (many) cli::cli_progress_message("Putting {n_read} reports together")
+  x <- tibble::as_tibble(data.table::rbindlist(lapply(got, `[[`, "facts")))
+  got <- NULL
   if (many) cli::cli_progress_done()
 
   .warn_unparsed(x)
@@ -168,7 +175,7 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   if (many) {
     elapsed <- .format_elapsed(Sys.time() - t0)
     cli::cli_alert_success(
-      "{length(out)} filing{?s}, {nrow(x)} fact{?s}, {elapsed}.")
+      "{n_read} filing{?s}, {nrow(x)} fact{?s}, {elapsed}.")
   }
   x
 }
@@ -186,12 +193,13 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
 # catch a tool that stops doing so.
 .warn_unparsed <- function(x) {
   declared <- !is.na(x$unitid) | !is.na(x$decimals)
-  bad <- declared & is.na(x$value) & nzchar(x$fact) & grepl("[0-9]", x$fact)
-  if (!any(bad)) return(invisible(NULL))
+  bad <- which(declared & is.na(x$value) & nzchar(x$fact))
+  bad <- bad[grepl("[0-9]", x$fact[bad])]
+  if (!length(bad)) return(invisible(NULL))
 
   ex <- unique(paste0(x$elementid[bad], " = ", x$fact[bad]))
   cli::cli_warn(c(
-    "{sum(bad)} numeric fact{?s} did not parse as {?a number/numbers}.",
+    "{length(bad)} numeric fact{?s} did not parse as {?a number/numbers}.",
     "i" = "{.val {utils::head(ex, 3)}}",
     "i" = "They are {.field NA} in {.field value}; {.field fact} keeps the text."))
   invisible(NULL)
@@ -219,76 +227,148 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   files
 }
 
-# One instance document. Everything above this is about many of them.
-.read_instance <- function(path, encoding = "UTF-8") {
-  doc <- xml2::read_xml(path, encoding = encoding)
+# One instance document as it stands: its facts, and what its contexts and
+# units say, as text. Nothing is worked out here. That is done in
+# .assemble_facts() for many documents at once, because a filing is a few
+# hundred facts, and most of the time went to setting up a table for each and
+# joining it: 21.5 milliseconds a filing that way, and 3.8 this way.
+.parse_instance <- function(path, encoding = "UTF-8") {
+  # As bytes: from a path, xml2 is slower to the same document.
+  doc <- xml2::read_xml(.file_bytes(path), encoding = encoding)
   ns  <- xml2::xml_ns(doc)
 
-  fact_nodes    <- xml2::xml_find_all(doc, "//*[@contextRef]")
-  context_nodes <- xml2::xml_find_all(doc, ".//*[local-name()='context']")
-  unit_nodes    <- xml2::xml_find_all(doc, ".//*[local-name()='unit']")
-
-  if (length(fact_nodes) == 0)
+  facts <- xml2::xml_find_all(doc, "//*[@contextRef]")
+  if (length(facts) == 0)
     cli::cli_warn(c(
       "No XBRL facts in {.path {basename(path)}}.",
       "i" = "A fact is an element carrying a {.field contextRef} attribute; this file has none."
     ))
-
-  # Every accessor below is vectorised over the whole nodeset. Building the
-  # tables row by row was ~70x slower on a filing of ordinary size.
-  facts <- data.table::data.table(
+  # The rest is contexts, units and what they hold. They come in the order of
+  # the document, so what belongs to a context is what follows it. Taken all
+  # together and picked by name here: naming them in the search took three
+  # times as long.
+  rest <- xml2::xml_find_all(doc, "/*//*[not(@contextRef)]")
+  part <- xml2::xml_name(rest)
+  schema <- which(part == "schemaRef")
+  keep <- part %in% .PARTS
+  rest <- rest[keep]
+  list(
     # The taxonomy the filing declares. Carried on every row rather than as an
     # attribute because a panel binds many filings together and each names its
     # own: the version follows when the filing was prepared, not its year.
-    schemaref = .schema_ref(doc),
-    elementid    = xml2::xml_name(fact_nodes),
-    prefix     = .qname_prefix(fact_nodes, ns),
-    namespace  = .namespace_uri(fact_nodes, ns),
-    contextid = .strip_prefix(xml2::xml_attr(fact_nodes, "contextRef")),
-    fact       = xml2::xml_text(fact_nodes, trim = TRUE),
-    unitid    = .strip_prefix(xml2::xml_attr(fact_nodes, "unitRef")),
-    decimals   = xml2::xml_attr(fact_nodes, "decimals")
-  )
-
-  contexts <- data.table::data.table(
-    # Ids are stripped on both sides of the join, so an id that does contain a
-    # colon cannot break it. In valid XBRL neither side ever does.
-    contextid = .strip_prefix(xml2::xml_attr(context_nodes, "id")),
-    startdate = .as_date(.child_text(context_nodes, "startDate")),
-    enddate   = .as_date(.child_text(context_nodes, "endDate")),
-    instant    = .as_date(.child_text(context_nodes, "instant"))
-  )
-  contexts <- merge(contexts, .context_dimensions(doc, ns), by = "contextid",
-                    all.x = TRUE, sort = FALSE)
-
-  units <- data.table::data.table(
-    unitid = .strip_prefix(xml2::xml_attr(unit_nodes, "id")),
-    unit    = .child_text(unit_nodes, "measure")
-  )
-
-  merged <- merge(facts,  contexts, by = "contextid", all.x = TRUE, sort = FALSE)
-  merged <- merge(merged, units,    by = "unitid",    all.x = TRUE, sort = FALSE)
-
-  # The figure as a number, once, here. Every caller used to write this line
-  # itself, and the ones that forgot compared amounts as text.
-  merged$value <- suppressWarnings(as.numeric(merged$fact))
-
-  # The filing's own identity, so that a bound table can be split again.
-  merged$file <- path
-  merged$cvr  <- .first_fact(merged, "IdentificationNumberCvrOfReportingEntity")
-  p <- xbrl_period(merged)
-  merged$period_start <- p$start
-  merged$period_end   <- p$end
-  merged$prev_start   <- p$prev_start
-  merged$prev_end     <- p$prev_end
-
-  cols <- c("file", "cvr", "period_start", "period_end", "prev_start",
-            "prev_end", "elementid", "prefix", "namespace", "schemaref",
-            "contextid", "fact", "value", "unitid", "unit", "decimals",
-            "startdate", "enddate", "instant", "dimensions",
-            "explicit_member")
-  merged[, cols, with = FALSE]
+    schemaref = if (length(schema)) .xattr(rest[match(schema[1], which(keep))], "href") else
+      NA_character_,
+    prefix = names(ns), uri = as.character(ns),
+    name = xml2::xml_name(facts, ns = ns), fact = xml2::xml_text(facts),
+    contextref = xml2::xml_attr(facts, "contextRef"),
+    unitref = xml2::xml_attr(facts, "unitRef"),
+    decimals = xml2::xml_attr(facts, "decimals"),
+    part = part[keep], id = xml2::xml_attr(rest, "id"),
+    dimension = xml2::xml_attr(rest, "dimension"), text = xml2::xml_text(rest))
 }
+
+.PARTS <- c("schemaRef", "context", "startDate", "endDate", "instant",
+            "explicitMember", "typedMember", "unit", "measure")
+
+# The bytes of a file, unpacked where it is packed: a server may send a file
+# gzipped, and a tool that saves it as it comes leaves an .xml that is not one
+# yet.
+.file_bytes <- function(path) {
+  b <- readBin(path, "raw", file.size(path))
+  if (!length(b)) stop("The file is empty", call. = FALSE)
+  if (length(b) > 2 && b[1] == 0x1f && b[2] == 0x8b) memDecompress(b, "gzip") else b
+}
+
+# The facts of many documents as one table, one row per fact.
+.assemble_facts <- function(docs, files) {
+  of <- function(what) unlist(lapply(docs, `[[`, what), use.names = FALSE)
+  count <- function(what) lengths(lapply(docs, `[[`, what), use.names = FALSE)
+  doc <- rep(seq_along(docs), count("name"))
+
+  # Prefixes are the document's own, so each is looked up where it was bound.
+  bound <- paste(rep(seq_along(docs), count("prefix")), of("prefix"))
+  uris <- of("uri")
+  uri_of <- function(doc, prefix) uris[match(paste(doc, prefix), bound)]
+
+  # -- what each context and unit says
+  part <- of("part")
+  text <- of("text")
+  part_doc <- rep(seq_along(docs), count("part"))
+  is_owner <- part %in% c("context", "unit")
+  owner <- cumsum(is_owner)
+  owner_doc <- part_doc[is_owner]
+  # Ids are stripped on both sides of the join, so an id that does contain a
+  # colon cannot break it. In valid XBRL neither side ever does.
+  id <- .strip_prefix(of("id")[is_owner])
+  kind <- part[is_owner]
+  held <- which(!is_owner & owner > 0)
+  held <- held[owner_doc[owner[held]] == part_doc[held]]
+  first_text <- function(what) {
+    i <- held[part[held] == what]
+    .trim(text[i[match(seq_along(id), owner[i])]])
+  }
+
+  # The members of a context, joined in document order, so nothing is
+  # discarded: a context with two dimensions gets both.
+  dims <- members <- rep(NA_character_, length(id))
+  i <- held[part[held] %in% c("explicitMember", "typedMember")]
+  if (length(i)) {
+    canonical <- function(qnames) .canonical_qname(qnames, function(prefix) uri_of(part_doc[i], prefix))
+    dim <- canonical(of("dimension")[i])
+    # A typed member is a value of the filer's own, most often a number. It is
+    # given as it stands, but for the sign that parts one member from the next.
+    said <- .trim(text[i])
+    typed <- gsub(";", ",", said, fixed = TRUE)
+    member <- ifelse(part[i] == "typedMember", ifelse(nzchar(typed), typed, "?"),
+                     canonical(said))
+    at <- owner[i]
+    nth <- sequence(rle(at)$lengths)
+    for (k in seq_len(max(nth))) {
+      j <- which(nth == k)
+      dims[at[j]] <- if (k == 1) dim[j] else paste(dims[at[j]], dim[j], sep = ";")
+      members[at[j]] <- if (k == 1) member[j] else paste(members[at[j]], member[j], sep = ";")
+    }
+  }
+  refer <- function(ref, what) {
+    j <- which(kind == what)
+    j[match(paste(doc, ref), paste(owner_doc[j], id[j]))]
+  }
+  contextid <- .strip_prefix(of("contextref"))
+  unitid <- .strip_prefix(of("unitref"))
+  context <- refer(contextid, "context")
+
+  name <- of("name")
+  each <- unique(name)
+  prefix <- sub(":.*$", "", each)[match(name, each)]
+  elementid <- sub("^[^:]*:", "", each)[match(name, each)]
+  fact <- .trim(of("fact"))
+
+  # -- the filing's own identity, so that a bound table can be split again
+  cvr <- which(elementid == "IdentificationNumberCvrOfReportingEntity" & nzchar(fact))
+  cvr <- fact[cvr[match(seq_along(docs), doc[cvr])]]
+  dates <- .declared_dates(elementid, fact, doc, length(docs))
+
+  data.table::data.table(
+    file = files[doc], cvr = cvr[doc],
+    period_start = dates$start[doc], period_end = dates$end[doc],
+    prev_start = dates$prev_start[doc], prev_end = dates$prev_end[doc],
+    elementid = elementid, prefix = prefix, namespace = uri_of(doc, prefix),
+    schemaref = vapply(docs, `[[`, "", "schemaref")[doc],
+    contextid = contextid, fact = fact,
+    # The figure as a number, once, here. Every caller used to write this line
+    # itself, and the ones that forgot compared amounts as text.
+    value = suppressWarnings(as.numeric(fact)),
+    unitid = unitid, unit = first_text("measure")[refer(unitid, "unit")],
+    decimals = of("decimals"),
+    startdate = .as_date(first_text("startDate"))[context],
+    enddate = .as_date(first_text("endDate"))[context],
+    instant = .as_date(first_text("instant"))[context],
+    dimensions = dims[context], explicit_member = members[context])
+}
+
+# White space at either end. The text of a note can be long, and a pattern that
+# only looks at the ends is ten times quicker than the one xml2 trims with.
+.trim <- function(x) gsub("^[\\h\\v]+|[\\h\\v]+$", "", x, perl = TRUE)
 
 # Dates are Date. A filing occasionally writes a datetime or a malformed date;
 # that becomes NA rather than stopping the read of 4,000 other filings.
@@ -312,97 +392,31 @@ read_xbrl <- function(path, taxonomy = TRUE, recurse = TRUE,
   do.call(paste, c(unname(cols), sep = sep))
 }
 
-.first_fact <- function(x, elementid) {
-  v <- x$fact[x$elementid == elementid & nzchar(x$fact)]
-  if (length(v)) v[1] else NA_character_
-}
-
-# All explicitMembers per context, collapsed to one row each. A context with
-# two dimensions gets both, in document order, so nothing is discarded.
-.context_dimensions <- function(doc, ns) {
-  nodes <- xml2::xml_find_all(
-    doc, ".//*[local-name()='context']//*[local-name()='explicitMember']"
-  )
-  if (length(nodes) == 0)
-    return(data.table::data.table(
-      contextid = character(), dimensions = character(),
-      explicit_member = character()
-    ))
-
-  owner <- xml2::xml_find_first(nodes, "ancestor::*[local-name()='context']")
-  d <- data.table::data.table(
-    contextid       = .strip_prefix(xml2::xml_attr(owner, "id")),
-    dimensions      = .canonical_qname(xml2::xml_attr(nodes, "dimension"), ns),
-    explicit_member = .canonical_qname(xml2::xml_text(nodes, trim = TRUE), ns)
-  )
-  collapse <- function(x) paste(x, collapse = ";")
-  data.table::data.table(
-    contextid       = names(tapply(d$dimensions, d$contextid, collapse)),
-    dimensions      = unname(tapply(d$dimensions, d$contextid, collapse)),
-    explicit_member = unname(tapply(d$explicit_member, d$contextid, collapse))
-  )
-}
-
-# The taxonomy entry point the instance points at, from its single schemaRef.
-.schema_ref <- function(doc) {
-  n <- xml2::xml_find_first(doc, ".//*[local-name()='schemaRef']")
-  if (inherits(n, "xml_missing")) return(NA_character_)
-  href <- xml2::xml_attr(n, "href")
-  if (is.na(href)) xml2::xml_attr(n, "xlink:href") else href
-}
-
-# Trimmed text of a namespace-agnostic child element, e.g. <...:startDate>.
-# Vectorised: one value per node, NA where the child is absent.
-.child_text <- function(nodes, name) {
-  xml2::xml_text(
-    xml2::xml_find_first(nodes, sprintf(".//*[local-name()='%s']", name)),
-    trim = TRUE
-  )
-}
-
-# The namespace URI an element belongs to, resolved through the document's own
-# prefix bindings.
-.namespace_uri <- function(nodes, ns) {
-  if (length(nodes) == 0) return(character())
-  qn <- xml2::xml_name(nodes, ns = ns)
-  as.character(ns)[match(sub(":.*$", "", qn), names(ns))]
-}
-
-.qname_prefix <- function(nodes, ns) {
-  if (length(nodes) == 0) return(character())
-  sub(":.*$", "", xml2::xml_name(nodes, ns = ns))
-}
-
 # Rewrite a QName's prefix to the last segment of the namespace it resolves to,
 # so the same dimension reads the same way in every filing. Prefixes are
 # document-local and filers pick them freely: the member written
 # `fsa:LandAndBuildingsMember` in one filing is `g:LandAndBuildingsMember` in
 # the next, and `e:` means two different namespaces in two different filings.
-.canonical_qname <- function(qnames, ns) {
-  if (length(qnames) == 0) return(character())
+# `uri_of` says which namespace a prefix is, name by name.
+.canonical_qname <- function(qnames, uri_of) {
   has_prefix <- grepl(":", qnames, fixed = TRUE)
-  pre <- sub(":.*$", "", qnames)
+  uri <- uri_of(sub(":.*$", "", qnames))
   loc <- sub("^[^:]*:", "", qnames)
-  uri <- as.character(ns)[match(pre, names(ns))]
   ifelse(has_prefix & !is.na(uri), paste0(sub(".*/", "", uri), ":", loc), qnames)
 }
 
 .strip_prefix <- function(x) sub("^[^:]+:", "", x)
 
-# A portion of the files: the facts of each, NULL where it could not be read,
-# and the reason.
+# A portion of the files: the facts of those that could be read, and for each
+# file the reason it could not be, or NA.
 .read_files <- function(files, encoding) {
   why <- rep(NA_character_, length(files))
-  facts <- vector("list", length(files))
-  for (i in seq_along(files)) {
-    r <- tryCatch(.read_instance(files[i], encoding),
-                  error = function(e) {
-                    why[i] <<- conditionMessage(e)
-                    NULL
-                  })
-    # list() around it: assigning NULL removes the element, and a failure in
-    # the last file then went unreported.
-    facts[i] <- list(r)
-  }
-  list(facts = facts, why = why)
+  docs <- lapply(seq_along(files), function(i)
+    tryCatch(.parse_instance(files[i], encoding),
+             error = function(e) {
+               why[i] <<- conditionMessage(e)
+               NULL
+             }))
+  read <- is.na(why)
+  list(facts = if (any(read)) .assemble_facts(docs[read], files[read]), why = why)
 }

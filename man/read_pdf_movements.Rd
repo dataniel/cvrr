@@ -19,11 +19,13 @@ between them.}
 \value{
 A tibble in the shape of \code{\link[=xbrl_movements]{xbrl_movements()}}, one row per line of the
 note and class: \code{id} and \code{cvr}, \code{period_end}, \code{report} (its number in the file, see
-\code{\link[=read_pdf_reports]{read_pdf_reports()}}), \code{category}, \code{class} (the taxonomy's
+\code{\link[=read_pdf_reports]{read_pdf_reports()}}), \code{basis} (\code{"parent"} or \code{"consolidated"}, by the
+words over the columns, \code{NA} where they do not say), \code{category}, \code{class} (the taxonomy's
 name, \code{NA} where the heading was not recognised), \code{heading} (as printed),
 \code{layer}, \code{item}, \code{label} (as printed), \code{value}, with a disposal below zero,
 and in kroner also where the note is in thousands, \code{unit} (1 or 1,000),
-\code{reconciled}, \code{page} and \code{file}. The total column is left out.
+\code{reconciled}, \code{page}, \code{table} (which note on the page), \code{column} (which
+column of it) and \code{file}. The total column is left out.
 }
 \description{
 Reads the note on fixed assets out of a PDF and checks it: the cost rolls

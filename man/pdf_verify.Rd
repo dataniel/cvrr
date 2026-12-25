@@ -43,10 +43,13 @@ subsidiaries; see \code{basis} in \code{\link[=pdf_extract]{pdf_extract()}}. \co
 or why not, as \code{\link[=pdf_review]{pdf_review()}} tells it.}
 \item{\code{accounts}}{every statement and its notes, as \code{\link[=read_pdf_income]{read_pdf_income()}},
 with \code{statement} (\code{"income"}, \code{"assets"}, \code{"liabilities"}, \code{"cash flow"}
-or \code{"equity"}; for a note, the statement its line is in), \code{as_filed}:
-is the amount in the filing for the same year?, and \code{element}: what the
-line is in the Danish XBRL taxonomy, as far as its name tells. See the
-section on elements.}
+or \code{"equity"}; for a note, the statement its line is in), \code{under} (the
+heading a line of a statement stands under, as "Kortfristede
+gældsforpligtelser", until the next sum; \code{NA} in the notes, which have
+\code{heading}), \code{basis} (\code{"parent"} or \code{"consolidated"}: by the words over the
+column, else by the balance sheet its amounts end in), \code{as_filed}: is the amount in the filing for the same year?,
+and \code{element}: what the line is in the Danish XBRL taxonomy, as far as
+its name tells. See the section on elements.}
 \item{\code{movements}}{the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}}
 \item{\code{tax}}{the tax pages, one row per line and column, with the figures
 as printed. \code{kind} is \code{"computation"} (of taxable income),
@@ -66,6 +69,14 @@ line to its end. The lines are named as lines of the accounts, as
 of the statements or their notes: a note ends where a tax table begins,
 and a note that begins with the computation of taxable income is what
 comes after it, the tax at the rate and what is added to that.}
+\item{\code{key_figures}}{the main amounts and ratios of several years, one row
+per figure and year: \code{title}, \code{section} and \code{label} as printed, \code{table}
+and \code{line} (which table on the page, which row of it), \code{measure}
+(\code{"amount"}, \code{"ratio"} or \code{"number"}), \code{column}, \code{header}, \code{year},
+\code{value} (amounts in units), \code{unit} and \code{step} (the last digit printed),
+\code{element}, \code{statement_line} (the line of the statements it is) and
+\code{agrees}: with the statements, or with the amounts beside it. \code{NA} where
+there was nothing to hold it against.}
 \item{\code{checks}}{one row per report and check: \code{check}, \code{ok}, \code{detail},
 \code{diff} (what it is off by, where it can tell) and \code{share} (that over
 the total assets)}
@@ -148,9 +159,11 @@ returned, so take one \code{file} at a time when adding up notes.
 
 \section{Many reports}{
 
-A report takes a second or two. With \code{cores} the files are shared out between
-that many R processes, which needs the package mirai; the result is the same.
-It takes some seconds to start them, so it pays from some twenty files on.
+A report with text in it takes about half a second: 40 took 21 seconds with
+one process and 10 with eight, 360 took 40 with eight. With \code{cores} the files
+are shared out between that many R processes, which needs the package mirai;
+the result is the same. It takes some seconds to start them, so it does not
+pay for a few files.
 A single scanned file is the exception: its pages are shared out instead,
 which pays at once, as a page takes a second or two to recognise.
 }
@@ -207,25 +220,30 @@ told by the line's name, from a dictionary learned from public reports, where
 both the print and the XBRL are to be had: what a line is called in many of
 them, and which element the same amount is in the filing. It knows the names
 more than one company uses. A line in a statement whose name it does not
-know is asked of the taxonomy's own names, so that a line no public report
-has may be named all the same; where a name is several elements there, as
-"Anden gæld" is short and long term debt, the total the line is under tells
-which, and the newest element is taken. The notes are not asked of the
-taxonomy: there its names were wrong as often as right. \code{element} is \code{NA}
-where neither knows.
+know is asked of the taxonomy's own names, Danish and English, so that a
+line no public report has may be named all the same; where a name is several
+elements there, as "Anden gæld" is short and long term debt, the total the
+line is under tells which, and the newest element is taken. The notes are
+not asked of the taxonomy: there its names were wrong as often as right.
+
+A name that is not known as it stands is asked by the stems of its words
+("Øvrige tilgodehavender" is "Andre tilgodehavender"), and then as a known
+name with a letter wrong, as a scan may give it. \code{element} is \code{NA} where
+none of it tells.
 
 A name does not say whether a debt or a receivable is long or short term:
-"Gæld til pengeinstitutter" is printed under both. The total a line is
-under does, as "Langfristede gældsforpligtelser" or "Omsætningsaktiver",
-and so does a line's own name; a note is the term of the line it explains.
-The total is the one the line is added into, traced by the amounts, and not
-the first after it: long term debt of one line with no total of its own is
-no part of the short term debt below it.
-Held against public reports it learned nothing from,
-it names nine lines of ten in the statements and six of ten in the notes,
-and names them right 19 times of 20 in the statements and 9 of 10 in the
-notes. A name is not a definition: hold \code{element} against the line where it
-matters.
+"Gæld til pengeinstitutter" is printed under both. The heading or the total
+a line is under does, as "Langfristede gældsforpligtelser" or
+"Omsætningsaktiver", and so does a line's own name; a note is the term of
+the line it explains. The total is the one the line is added into, traced by
+the amounts, and not the first after it: long term debt of one line with no
+total of its own is no part of the short term debt below it. The headings
+are in \code{under}, and a sum with no name of its own is named by its heading.
+
+Held against public reports it learned nothing from, it names 97 figures of
+100 in the statements and 77 of 100 in the notes, and 97 of 100 of them
+right in both. A name is not a definition: hold \code{element} against the line
+where it matters.
 }
 
 \section{The checks}{
@@ -278,9 +296,13 @@ line and they are reconciled, as a per cent column is that is never added.
 Between them:
 \itemize{
 \item \strong{cash as in the balance sheet}: the cash at the end of the cash flow is a
-line of the assets.
+line of the assets, by itself or less what is drawn on the bank: a line of
+the liabilities that makes up the difference in both years. In a report
+with the accounts of both group and parent it is asked of the one the cash
+flow is for.
 \item \strong{equity as in the balance sheet}: the statement of changes in equity ends
-in the equity of the balance sheet.
+in the equity of the balance sheet, the group's in the group's and the
+parent's in the parent's.
 \item \strong{assets in the balance sheet}: the carrying amount of each class in the
 fixed asset note is on another page of the report as well.
 }
@@ -292,7 +314,7 @@ Against the filing, asked only where \code{xbrl} has it:
 year.
 }
 
-Seventeen more tell what to look into, and do not count against a report:
+Eighteen more tell what to look into, and do not count against a report:
 \itemize{
 \item \strong{result carried over}: the result for the year is in the cash flow or
 the statement of changes in equity. Where it is split between reserves
@@ -377,12 +399,38 @@ the capital, treasury shares, the lines of the statement of changes in
 equity) come to this year's. It needs no statement of changes in equity,
 which internal accounts often leave out. Over 149 public reports read in
 2026 it was asked of 123, and 114 agreed.
+\item \strong{key figures as in the statements}: the table of several years
+("Hoved- og nøgletal") has the amounts of the statements in this year and
+last, and in every year of it a ratio is what the amounts beside it give,
+and the change in cash what the three cash flows come to. \code{detail} names
+the row and the year. A ratio by another definition is not held against
+the usual one. See the section below.
 }
 
 Each check that says no has the amount it is off by in \code{diff}, where it
 can tell, and that over the total assets in \code{share}: a krone out and half
 the balance sheet out are both a no. \code{\link[=pdf_review]{pdf_review()}} sorts them by cause and
 size, with the pages to open.
+}
+
+\section{Key figures}{
+
+A management's review sets out the main amounts and ratios for five years.
+Three of those years are in no statement of the report, so a report for 2023
+has figures back to 2019. They are read into \code{key_figures}, one row per
+figure and year; \code{\link[=pdf_extract]{pdf_extract()}} with \code{"key_figures"} gives them tidy.
+
+What a row is needs no name known beforehand: one with the amounts of a line
+of the statements in both years is that line, and takes its element from it.
+A table that does not say whether it is in thousands or millions is in what
+makes its rows lines of the statements. The three older years are held
+against the ratios: the equity ratio printed for 2019 is the equity for 2019
+over the total assets for 2019, or one of the three was misread or misprinted.
+Over 360 public reports read in 2026, 55 had such a table, and the ones that
+did not hold were misprints in the report every time they were looked up.
+}
+
+\section{What verified is}{
 
 \code{ok} is \code{NA} where there was nothing to ask. A report is \code{verified} if its
 income statement adds up and no check that counts says no; look at the

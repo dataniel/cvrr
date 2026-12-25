@@ -238,3 +238,81 @@ test_that("cvr_download() keeps a slash in name_by out of the path", {
 test_that("cvr_search() defaults to the http endpoint", {
   expect_match(formals(cvr_search)$url, "^http://distribution[.]virk[.]dk/")
 })
+
+# The transfer, with .transfer() faked: it writes `body` and answers `status`,
+# one of each for every attempt.
+fake_transfer <- function(status, body = "<?xml version=\"1.0\"?><xbrl/>", env = parent.frame()) {
+  log <- new.env()
+  log$n <- 0
+  testthat::local_mocked_bindings(.transfer = function(url, to) {
+    log$n <- log$n + 1
+    s <- status[[min(log$n, length(status))]]
+    if (is.character(s)) stop(s)
+    writeLines(body, to)
+    s
+  }, .env = env)
+  log
+}
+
+test_that("a download that fails for a passing reason is tried again", {
+  to <- file.path(withr::local_tempdir(), "a.xml")
+  log <- fake_transfer(list("Timeout was reached", 503L, 200L))
+  why <- .download_one("u", to, sleep = 0)
+  expect_null(why)
+  expect_equal(log$n, 3)
+  expect_true(file.exists(to))
+  expect_equal(list.files(dirname(to)), "a.xml")
+
+  log <- fake_transfer(list(500L))
+  why <- .download_one("u", to, sleep = 0)
+  expect_match(why, "500")
+  expect_equal(log$n, 3)
+})
+
+test_that("an address that is not there is not asked for again", {
+  to <- file.path(withr::local_tempdir(), "a.xml")
+  log <- fake_transfer(list(404L))
+  why <- .download_one("u", to, sleep = 0)
+  expect_match(why, "HTTP status 404")
+  expect_equal(log$n, 1)
+  expect_length(list.files(dirname(to)), 0)
+})
+
+test_that("an error page is not kept as a report, nor put in place of one", {
+  to <- file.path(withr::local_tempdir(), "a.xml")
+  writeLines("the report", to)
+  fake_transfer(list(200L), body = "<!DOCTYPE html><html><body>Beklager</body></html>")
+  expect_match(.download_one("u", to, sleep = 0), "no XML document")
+  expect_equal(readLines(to), "the report")
+})
+
+test_that("a document is known by how it opens", {
+  f <- withr::local_tempfile()
+  is <- function(bytes, ext) { writeBin(if (is.character(bytes)) charToRaw(bytes) else bytes, f); .is_document(f, ext) }
+  expect_true(is("%PDF-1.7 ...", "pdf"))
+  expect_false(is("<html>", "pdf"))
+  expect_true(is(c(as.raw(c(0xef, 0xbb, 0xbf)), charToRaw("\n<xbrl>")), "xml"))
+  # UTF-16 has a nought between the letters.
+  expect_true(is(as.raw(c(0xff, 0xfe, 0x3c, 0, 0x3f, 0, 0x78, 0)), "xml"))
+  expect_true(is("<html xmlns=\"http://www.w3.org/1999/xhtml\">", "xhtml"))
+  expect_true(is(as.raw(c(0x1f, 0x8b, 8)), "xml"))
+  expect_false(is(raw(), "xml"))
+})
+
+test_that("a long run says how long before it starts", {
+  expect_equal(.about_time(600), "about 10 minutes")
+  expect_equal(.about_time(4304 * 3), "about 3.6 hours")
+})
+
+test_that("the pause is from one download to the next, and what is missing is said", {
+  dir <- withr::local_tempdir()
+  hits <- tibble::tibble(cvrnummer = c("1", "2"), dokumenturl = c("http://example.invalid/a.xml", "http://example.invalid/b.xml"))
+  fake_transfer(list(200L, 404L))
+  said <- capture_messages(t <- system.time(res <- cvr_download(hits, dir, sleep = 1))[["elapsed"]])
+  expect_equal(res$downloaded, c(TRUE, FALSE))
+  expect_match(said, "2.xml: download failed \\(HTTP status 404\\)", all = FALSE)
+  expect_match(said, "Downloaded 1 of 2", all = FALSE)
+  expect_match(said, "same call again to fetch the 1 that is missing", all = FALSE)
+  # One pause, not two.
+  expect_lt(t, 1.9)
+})

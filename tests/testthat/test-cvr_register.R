@@ -384,7 +384,7 @@ test_that("cvr_register_join() explains what it needs", {
   expect_error(cvr_register_join(data.frame(cvr = "12345678"), reg), "period_end")
   expect_error(cvr_register_join(p, reg, when = "during"), "first day")
   expect_error(cvr_register_join(p, reg["names"]), "lifespans")
-  expect_error(cvr_register_join(p, reg, when = "midway"), "should be one of")
+  expect_error(cvr_register_join(p, reg, when = "midway"), "`when` must be one of")
 })
 
 # ---- owners -----------------------------------------------------------------
@@ -547,7 +547,7 @@ test_that("cvr_register_years() explains what it needs", {
   expect_error(cvr_register_years(yr_reg["names"], 2025), "lifespans")
   expect_error(cvr_register_years(yr_reg, "i aar"), "years")
   expect_error(cvr_register_years(yr_reg, data.frame(cvr = "11111111")), "cvr_register_join")
-  expect_error(cvr_register_years(yr_reg, 2025, when = "primo"), "should be one of")
+  expect_error(cvr_register_years(yr_reg, 2025, when = "primo"), "`when` must be one of")
 })
 
 # ---- an area: moving in and out ---------------------------------------------

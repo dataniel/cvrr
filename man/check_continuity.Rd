@@ -24,7 +24,8 @@ Default \code{0.001}.}
 }
 \value{
 A tibble with one row per figure stated twice: the \code{by} column,
-\code{elementid}, \code{period} (the instant, or the span a duration covers), the
+\code{basis} where \code{x} has it, \code{elementid}, \code{period} (the instant, or the span a
+duration covers), the
 two filings and their values, \code{diff}, \code{rel},
 and \code{verdict} -- \code{"agrees"}, \code{"rounding"}, \code{"scaled"} where the ratio is a
 power of a thousand, or \code{"differs"}.
@@ -42,8 +43,9 @@ balance balances, its cascade reconciles, every structural test in this
 package passes -- because everything in it was multiplied by the same
 number. Only a figure from outside disagrees.
 
-Across 4,304 Danish filings this found 84 such figures, 8 out by a thousand
-and 76 by a thousandth. Nothing else here would have seen them.
+Across 4,304 Danish filings it finds 207 such figures in 48 of them: 41 are a
+thousand times what the filing before had, and 166 a thousandth of it.
+Nothing else here would have seen them.
 }
 
 \section{A difference is not always an error}{
@@ -57,10 +59,13 @@ that line. The verdicts say which shape it is; neither is called wrong.
 
 \section{What is compared}{
 
-Undimensioned figures, where two filings state the same element for the same
-date -- a balance by its instant, an income statement line by the period it
-covers. Both are things a company says twice: the comparative column of one
-filing against the primary column of the one before it.
+The lines of the statements, where two filings state the same element for the
+same date -- a balance by its instant, an income statement line by the period
+it covers. Both are things a company says twice: the comparative column of one
+filing against the primary column of the one before it. Where \code{x} has a
+\code{basis}, as from \code{\link[=read_xbrl]{read_xbrl()}}, the parent's figures are held against the
+parent's and the group's against the group's; without one, only figures with
+no dimension are compared.
 
 Comparatives \emph{inside} a single filing are not used. They are the same
 document making the same claim twice, and agreeing with itself proves

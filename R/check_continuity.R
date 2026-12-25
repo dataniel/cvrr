@@ -11,8 +11,9 @@
 #' package passes -- because everything in it was multiplied by the same
 #' number. Only a figure from outside disagrees.
 #'
-#' Across 4,304 Danish filings this found 84 such figures, 8 out by a thousand
-#' and 76 by a thousandth. Nothing else here would have seen them.
+#' Across 4,304 Danish filings it finds 207 such figures in 48 of them: 41 are a
+#' thousand times what the filing before had, and 166 a thousandth of it.
+#' Nothing else here would have seen them.
 #'
 #' @section A difference is not always an error:
 #' Companies restate. Where more than half a balance sheet's lines disagree the
@@ -22,10 +23,13 @@
 #' that line. The verdicts say which shape it is; neither is called wrong.
 #'
 #' @section What is compared:
-#' Undimensioned figures, where two filings state the same element for the same
-#' date -- a balance by its instant, an income statement line by the period it
-#' covers. Both are things a company says twice: the comparative column of one
-#' filing against the primary column of the one before it.
+#' The lines of the statements, where two filings state the same element for the
+#' same date -- a balance by its instant, an income statement line by the period
+#' it covers. Both are things a company says twice: the comparative column of one
+#' filing against the primary column of the one before it. Where `x` has a
+#' `basis`, as from [read_xbrl()], the parent's figures are held against the
+#' parent's and the group's against the group's; without one, only figures with
+#' no dimension are compared.
 #'
 #' Comparatives *inside* a single filing are not used. They are the same
 #' document making the same claim twice, and agreeing with itself proves
@@ -43,7 +47,8 @@
 #'   Default `0.001`.
 #'
 #' @return A tibble with one row per figure stated twice: the `by` column,
-#'   `elementid`, `period` (the instant, or the span a duration covers), the
+#'   `basis` where `x` has it, `elementid`, `period` (the instant, or the span a
+#'   duration covers), the
 #'   two filings and their values, `diff`, `rel`,
 #'   and `verdict` -- `"agrees"`, `"rounding"`, `"scaled"` where the ratio is a
 #'   power of a thousand, or `"differs"`.
@@ -67,6 +72,7 @@
 #' @export
 check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
                              rel = 0.001) {
+  x <- .facts(x)
   need <- c("elementid", "instant", "value", by, filing)
   missing_cols <- setdiff(need, names(x))
   if (length(missing_cols) > 0)
@@ -74,8 +80,12 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
       "{cli::qty(length(missing_cols))}Column{?s} not found in {.arg x}: {.val {missing_cols}}."
     )
 
-  d <- x[!is.na(x$value), , drop = FALSE]
-  if ("dimensions" %in% names(d)) d <- d[is.na(d$dimensions), , drop = FALSE]
+  d <- .plain(x, c(need, "basis", "dimensions", "startdate", "enddate"))
+  keep <- !is.na(d$value)
+  who <- c(by, intersect("basis", names(d)))
+  if ("dimensions" %in% names(d))
+    keep <- keep & if ("basis" %in% who) .is_statement_line(d$dimensions) else is.na(d$dimensions)
+  d <- d[keep, , drop = FALSE]
 
   # A balance is dated by its instant and an income statement line by the
   # period it covers. Both are figures a company states twice, so both are
@@ -83,36 +93,46 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
   # of the one before it.
   # As text, both of them: ifelse() given a Date beside a string keeps the
   # Date's day count and drops its class, so an instant came back as "19722"
-  # rather than "2023-12-31".
-  d$..when <- if (!"startdate" %in% names(d)) .date_text(d$instant) else
-    ifelse(is.na(d$instant), .row_key(d[c("startdate", "enddate")], sep = " "),
-           .date_text(d$instant))
-  d <- d[!is.na(d$..when) & !grepl("NA", d$..when, fixed = TRUE), , drop = FALSE]
-  if (nrow(d) == 0) return(.no_continuity(x, by, filing))
+  # rather than "2023-12-31". Each period once: there are few of them.
+  dates <- intersect(c("startdate", "enddate", "instant"), names(d))
+  if (!"startdate" %in% dates) dates <- "instant"
+  id <- .group_id(d[dates])
+  each <- d[!duplicated(id), dates, drop = FALSE]
+  when <- .date_text(each$instant)
+  if ("startdate" %in% dates) {
+    span <- is.na(each$instant) & !is.na(each$startdate) & !is.na(each$enddate)
+    when[span] <- paste(.date_text(each$startdate[span]), .date_text(each$enddate[span]))
+  }
+  d$..when <- when[id]
+  d <- d[!is.na(d$..when), , drop = FALSE]
+  if (nrow(d) == 0) return(.no_continuity(x, who, filing))
 
   # One value per filing, element and date: a filing repeating a figure is
   # still one claim.
-  key <- .row_key(d[c(by, "elementid", "..when")], sep = "\r")
-  once <- !duplicated(paste(key, d[[filing]], sep = "\r"))
+  key <- .group_id(d[c(who, "elementid", "..when")])
+  once <- !duplicated(.group_id(list(key, d[[filing]])))
   d <- d[once, , drop = FALSE]
   key <- key[once]
   twice <- key %in% key[duplicated(key)]
   d <- d[twice, , drop = FALSE]
   key <- key[twice]
-  if (nrow(d) == 0) return(.no_continuity(x, by, filing))
+  if (nrow(d) == 0) return(.no_continuity(x, who, filing))
 
   # The earliest filing to state a figure closed on it and the latest reopened
   # on it. Sorted once, the two ends of each run are its first and last rows.
   # This was a data frame built per figure, and on a corpus there are hundreds
   # of thousands of figures stated twice: 200 seconds, where this takes a few.
   # order() is stable, so ties within a filing date keep the order they came
-  # in, as they did.
-  o <- order(key, d[[filing]])
+  # in, as they did. By the letters themselves (radix), not by the rules of the
+  # language the computer is set to: those put the same table in another order
+  # on another machine.
+  o <- do.call(order, c(unname(as.list(d[c(who, "elementid", "..when", filing)])),
+                        list(method = "radix")))
   d <- d[o, , drop = FALSE]
   key <- key[o]
   first <- !duplicated(key)
   last <- !duplicated(key, fromLast = TRUE)
-  r <- as.data.frame(d[first, c(by, "elementid"), drop = FALSE])
+  r <- as.data.frame(d[first, c(who, "elementid"), drop = FALSE])
   r$period <- d$..when[first]
   r$closed_in <- d[[filing]][first]
   r$opened_in <- d[[filing]][last]
@@ -137,8 +157,8 @@ check_continuity <- function(x, by = "cvr", filing = "year", tol = 1,
 }
 
 # Nothing stated twice: no rows, but the columns a caller goes on to read.
-.no_continuity <- function(x, by, filing) {
-  r <- tibble::as_tibble(as.data.frame(x)[0, c(by, "elementid"), drop = FALSE])
+.no_continuity <- function(x, who, filing) {
+  r <- tibble::as_tibble(as.data.frame(x)[0, c(who, "elementid"), drop = FALSE])
   r$period <- character()
   r$closed_in <- x[[filing]][0]
   r$opened_in <- x[[filing]][0]

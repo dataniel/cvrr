@@ -159,6 +159,7 @@
 #' @export
 check_cashflow <- function(x, by = NULL, tol = "decimals", rel = 0.05) {
   .check_tol(tol)
+  x  <- .facts(x)
   by <- .default_by(x, by, want = c("file", "basis"))
   need <- c("statement", "code", "elementid", "value", "balance", "is_line",
             "period", "period_end", "period_start")
@@ -380,7 +381,7 @@ check_cashflow <- function(x, by = NULL, tol = "decimals", rel = 0.05) {
 
   # -- what the tagged lines leave of each activity
   cf <- g[g$statement %in% "CashFlowStatement" & g$period %in% end, , drop = FALSE]
-  cf <- cf[!duplicated(cf$elementid), , drop = FALSE]
+  cf <- cf[!duplicated(.line_id(cf$elementid, cf$code)), , drop = FALSE]
   sect <- .cf_section_of(cf)
   out_pos <- .outflows_positive(cf, sect)
   untagged <- c(investing = NA_real_, financing = NA_real_)

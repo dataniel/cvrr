@@ -77,9 +77,11 @@
 #' returned, so take one `file` at a time when adding up notes.
 #'
 #' @section Many reports:
-#' A report takes a second or two. With `cores` the files are shared out between
-#' that many R processes, which needs the package mirai; the result is the same.
-#' It takes some seconds to start them, so it pays from some twenty files on.
+#' A report with text in it takes about half a second: 40 took 21 seconds with
+#' one process and 10 with eight, 360 took 40 with eight. With `cores` the files
+#' are shared out between that many R processes, which needs the package mirai;
+#' the result is the same. It takes some seconds to start them, so it does not
+#' pay for a few files.
 #' A single scanned file is the exception: its pages are shared out instead,
 #' which pays at once, as a page takes a second or two to recognise.
 #'
@@ -132,25 +134,30 @@
 #' both the print and the XBRL are to be had: what a line is called in many of
 #' them, and which element the same amount is in the filing. It knows the names
 #' more than one company uses. A line in a statement whose name it does not
-#' know is asked of the taxonomy's own names, so that a line no public report
-#' has may be named all the same; where a name is several elements there, as
-#' "Anden gæld" is short and long term debt, the total the line is under tells
-#' which, and the newest element is taken. The notes are not asked of the
-#' taxonomy: there its names were wrong as often as right. `element` is `NA`
-#' where neither knows.
+#' know is asked of the taxonomy's own names, Danish and English, so that a
+#' line no public report has may be named all the same; where a name is several
+#' elements there, as "Anden gæld" is short and long term debt, the total the
+#' line is under tells which, and the newest element is taken. The notes are
+#' not asked of the taxonomy: there its names were wrong as often as right.
+#'
+#' A name that is not known as it stands is asked by the stems of its words
+#' ("Øvrige tilgodehavender" is "Andre tilgodehavender"), and then as a known
+#' name with a letter wrong, as a scan may give it. `element` is `NA` where
+#' none of it tells.
 #'
 #' A name does not say whether a debt or a receivable is long or short term:
-#' "Gæld til pengeinstitutter" is printed under both. The total a line is
-#' under does, as "Langfristede gældsforpligtelser" or "Omsætningsaktiver",
-#' and so does a line's own name; a note is the term of the line it explains.
-#' The total is the one the line is added into, traced by the amounts, and not
-#' the first after it: long term debt of one line with no total of its own is
-#' no part of the short term debt below it.
-#' Held against public reports it learned nothing from,
-#' it names nine lines of ten in the statements and six of ten in the notes,
-#' and names them right 19 times of 20 in the statements and 9 of 10 in the
-#' notes. A name is not a definition: hold `element` against the line where it
-#' matters.
+#' "Gæld til pengeinstitutter" is printed under both. The heading or the total
+#' a line is under does, as "Langfristede gældsforpligtelser" or
+#' "Omsætningsaktiver", and so does a line's own name; a note is the term of
+#' the line it explains. The total is the one the line is added into, traced by
+#' the amounts, and not the first after it: long term debt of one line with no
+#' total of its own is no part of the short term debt below it. The headings
+#' are in `under`, and a sum with no name of its own is named by its heading.
+#'
+#' Held against public reports it learned nothing from, it names 97 figures of
+#' 100 in the statements and 77 of 100 in the notes, and 97 of 100 of them
+#' right in both. A name is not a definition: hold `element` against the line
+#' where it matters.
 #'
 #' @section The checks:
 #' Within the statements:
@@ -197,9 +204,13 @@
 #'
 #' Between them:
 #' * **cash as in the balance sheet**: the cash at the end of the cash flow is a
-#'   line of the assets.
+#'   line of the assets, by itself or less what is drawn on the bank: a line of
+#'   the liabilities that makes up the difference in both years. In a report
+#'   with the accounts of both group and parent it is asked of the one the cash
+#'   flow is for.
 #' * **equity as in the balance sheet**: the statement of changes in equity ends
-#'   in the equity of the balance sheet.
+#'   in the equity of the balance sheet, the group's in the group's and the
+#'   parent's in the parent's.
 #' * **assets in the balance sheet**: the carrying amount of each class in the
 #'   fixed asset note is on another page of the report as well.
 #'
@@ -208,7 +219,7 @@
 #'   **period as filed**: the same as in the XBRL filing for that company and
 #'   year.
 #'
-#' Seventeen more tell what to look into, and do not count against a report:
+#' Eighteen more tell what to look into, and do not count against a report:
 #' * **result carried over**: the result for the year is in the cash flow or
 #'   the statement of changes in equity. Where it is split between reserves
 #'   there, it is not found as one amount.
@@ -290,12 +301,34 @@
 #'   equity) come to this year's. It needs no statement of changes in equity,
 #'   which internal accounts often leave out. Over 149 public reports read in
 #'   2026 it was asked of 123, and 114 agreed.
+#' * **key figures as in the statements**: the table of several years
+#'   ("Hoved- og nøgletal") has the amounts of the statements in this year and
+#'   last, and in every year of it a ratio is what the amounts beside it give,
+#'   and the change in cash what the three cash flows come to. `detail` names
+#'   the row and the year. A ratio by another definition is not held against
+#'   the usual one. See the section below.
 #'
 #' Each check that says no has the amount it is off by in `diff`, where it
 #' can tell, and that over the total assets in `share`: a krone out and half
 #' the balance sheet out are both a no. [pdf_review()] sorts them by cause and
 #' size, with the pages to open.
 #'
+#' @section Key figures:
+#' A management's review sets out the main amounts and ratios for five years.
+#' Three of those years are in no statement of the report, so a report for 2023
+#' has figures back to 2019. They are read into `key_figures`, one row per
+#' figure and year; [pdf_extract()] with `"key_figures"` gives them tidy.
+#'
+#' What a row is needs no name known beforehand: one with the amounts of a line
+#' of the statements in both years is that line, and takes its element from it.
+#' A table that does not say whether it is in thousands or millions is in what
+#' makes its rows lines of the statements. The three older years are held
+#' against the ratios: the equity ratio printed for 2019 is the equity for 2019
+#' over the total assets for 2019, or one of the three was misread or misprinted.
+#' Over 360 public reports read in 2026, 55 had such a table, and the ones that
+#' did not hold were misprints in the report every time they were looked up.
+#'
+#' @section What verified is:
 #' `ok` is `NA` where there was nothing to ask. A report is `verified` if its
 #' income statement adds up and no check that counts says no; look at the
 #' others by hand.
@@ -332,10 +365,13 @@
 #'     or why not, as [pdf_review()] tells it.}
 #'   \item{`accounts`}{every statement and its notes, as [read_pdf_income()],
 #'     with `statement` (`"income"`, `"assets"`, `"liabilities"`, `"cash flow"`
-#'     or `"equity"`; for a note, the statement its line is in), `as_filed`:
-#'     is the amount in the filing for the same year?, and `element`: what the
-#'     line is in the Danish XBRL taxonomy, as far as its name tells. See the
-#'     section on elements.}
+#'     or `"equity"`; for a note, the statement its line is in), `under` (the
+#'     heading a line of a statement stands under, as "Kortfristede
+#'     gældsforpligtelser", until the next sum; `NA` in the notes, which have
+#'     `heading`), `basis` (`"parent"` or `"consolidated"`: by the words over the
+#'     column, else by the balance sheet its amounts end in), `as_filed`: is the amount in the filing for the same year?,
+#'     and `element`: what the line is in the Danish XBRL taxonomy, as far as
+#'     its name tells. See the section on elements.}
 #'   \item{`movements`}{the fixed asset note, as [read_pdf_movements()]}
 #'   \item{`tax`}{the tax pages, one row per line and column, with the figures
 #'     as printed. `kind` is `"computation"` (of taxable income),
@@ -355,6 +391,14 @@
 #'     of the statements or their notes: a note ends where a tax table begins,
 #'     and a note that begins with the computation of taxable income is what
 #'     comes after it, the tax at the rate and what is added to that.}
+#'   \item{`key_figures`}{the main amounts and ratios of several years, one row
+#'     per figure and year: `title`, `section` and `label` as printed, `table`
+#'     and `line` (which table on the page, which row of it), `measure`
+#'     (`"amount"`, `"ratio"` or `"number"`), `column`, `header`, `year`,
+#'     `value` (amounts in units), `unit` and `step` (the last digit printed),
+#'     `element`, `statement_line` (the line of the statements it is) and
+#'     `agrees`: with the statements, or with the amounts beside it. `NA` where
+#'     there was nothing to hold it against.}
 #'   \item{`checks`}{one row per report and check: `check`, `ok`, `detail`,
 #'     `diff` (what it is off by, where it can tell) and `share` (that over
 #'     the total assets)}
@@ -395,8 +439,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   facts <- .pdf_filed(xbrl)
   x <- .pdf_read(path, c("statements", "movements"), cores, ocr, all, text = text)
   accounts <- .pdf_income_table(x)
-  movements <- .pdf_movements_table(x)
   tax <- .pdf_tax_table(x)
+  key <- .pdf_key_rows(x)
   docs <- x$reports
   reports <- docs[docs$holds != "notes", ]
   reports <- tibble::as_tibble(reports[c("id", "cvr", "name", "period_start", "period_end",
@@ -411,12 +455,24 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
                                               value = numeric(), file = character())
   amounts$id <- docs$id[match(paste(amounts$file, amounts$report), paste(docs$file, docs$report))]
 
+  # Plain data frames until the end: a tibble takes several times as long to
+  # take rows out of, and it is done dozens of times for each report.
+  accounts <- as.data.frame(accounts)
+  tax <- as.data.frame(tax)
   accounts$as_filed <- rep(NA, nrow(accounts))
   # Across the columns: a misread figure put right, and the columns worked out
   # from others reconciled with them.
   accounts <- .pdf_columns_mend(accounts)
   accounts$element <- .pdf_elements(accounts)
-  movements <- .pdf_movements_scale(movements, accounts)
+  # Group or parent: a column over it says so, or two statements of which one
+  # has the shares in subsidiaries and the other has not.
+  basis <- .pdf_two_statements(accounts, .pdf_column_meaning(accounts$header, accounts$year, accounts$period_start,
+                                                             accounts$period_end)$basis)
+  accounts$basis <- basis
+  x$movements <- .pdf_movements_judge(x$movements, accounts, basis)
+  movements <- .pdf_movements_scale(as.data.frame(.pdf_movements_table(x)), accounts)
+  movements <- .pdf_movements_name(movements, accounts, basis)
+  key <- .pdf_key_work_out(.pdf_key_tie(key, accounts, reports), accounts)
   # Split once by report, and the filings by company: a run of 1,322 reports
   # would otherwise go through every table, and every fact filed, once for
   # each of them.
@@ -426,6 +482,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   move_of <- of(movements)
   amount_of <- of(amounts)
   tax_of <- of(tax)
+  key_of <- of(key)
   fact_of <- if (!is.null(facts)) split(seq_len(nrow(facts)), facts$cvr)
   # Last year's report: read in this run, or verified before and handed in as
   # `previous`, with ids of its own below nought.
@@ -435,7 +492,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     p <- previous$reports[c("id", "cvr", "period_end")]
     p$id <- -abs(p$id)
     pool <- rbind(pool, p)
-    before_acc <- previous$accounts
+    before_acc <- as.data.frame(previous$accounts)
     before_acc$id <- -abs(before_acc$id)
   }
   before_of <- split(seq_len(nrow(before_acc)), before_acc$id)
@@ -443,26 +500,34 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (!length(i) || is.na(i)) return(accounts[0, ])
     if (i > 0) accounts[acc_of[[as.character(i)]], ] else before_acc[before_of[[as.character(i)]], ]
   }
-  checks <- vector("list", nrow(reports))
-  pb <- .file_progress(ids, "Checking the reports")
-  for (k in seq_len(nrow(reports))) {
-    .file_tick(pb)
+  filed <- lapply(seq_len(nrow(reports)), function(k) {
     r <- reports[k, ]
-    mine <- acc_of[[k]]
-    f <- if (!is.na(r$cvr) && !is.null(fact_of[[r$cvr]])) .pdf_filing(facts[fact_of[[r$cvr]], ], r)
-    if (!is.null(f$now)) {
-      i <- mine[accounts$year[mine] %in% as.integer(format(r$period_end, "%Y"))]
-      accounts$as_filed[i] <- .pdf_in(accounts$value[i], accounts$unit[i], f$now$value)
-    }
-    checks[[k]] <- cbind(r[rep(1, length(.PDF_CHECKS)), c("id", "cvr", "name", "period_end", "report")],
-                         .pdf_checks(accounts[mine, ], movements[move_of[[k]], ],
-                                     amounts[amount_of[[k]], ], r, f,
-                                     last_year(.pdf_year_before(pool, k)),
-                                     tax[tax_of[[k]], ]),
-                         file = r$file)
+    if (!is.na(r$cvr) && !is.null(fact_of[[r$cvr]])) .pdf_filing(facts[fact_of[[r$cvr]], ], r)
+  })
+  for (k in which(!vapply(filed, function(f) is.null(f$now), NA))) {
+    i <- acc_of[[k]]
+    i <- i[accounts$year[i] %in% as.integer(format(reports$period_end[k], "%Y"))]
+    accounts$as_filed[i] <- .pdf_in(accounts$value[i], accounts$unit[i], filed[[k]]$now$value)
   }
-  .file_done(pb)
-  checks <- if (length(checks)) tibble::as_tibble(do.call(rbind, checks)) else
+  # Each report by itself, so that they can be shared between processes. It
+  # takes some seconds to start those, and a hundred reports to make up for it.
+  asked <- accounts[intersect(.PDF_CHECKED, names(accounts))]
+  checks <- .run_portions(
+    rep(1L, nrow(reports)),
+    function(k) list(a = asked[acc_of[[k]], ], move = movements[move_of[[k]], ],
+                     amounts = amounts[amount_of[[k]], ], r = reports[k, ], f = filed[[k]],
+                     before = last_year(.pdf_year_before(pool, k)), tax = tax[tax_of[[k]], ],
+                     key = key[key_of[[k]], ]),
+    .pdf_checks_of, label = "Checking the reports", cores = if (nrow(reports) >= 100) cores else 1L,
+    name = function(k) basename(reports$file[k]))
+  checks <- if (length(checks)) {
+    of_report <- rep(seq_len(nrow(reports)), each = length(.PDF_CHECKS))
+    stack <- function(col) unlist(lapply(checks, `[[`, col), use.names = FALSE)
+    tibble::tibble(reports[of_report, c("id", "cvr", "name", "period_end", "report")],
+                   check = stack("check"), ok = stack("ok"), detail = stack("detail"),
+                   diff = stack("diff"), share = stack("share"), unit_off = stack("unit_off"),
+                   file = reports$file[of_report])
+  } else
     tibble::tibble(id = integer(), cvr = character(), name = character(), period_end = as.Date(character()),
                    report = integer(), check = character(), ok = logical(),
                    detail = character(), diff = numeric(), share = numeric(), unit_off = logical(),
@@ -507,9 +572,12 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   }, 1L)
   reports$figures <- lengths(acc_of, use.names = FALSE)
   reports <- .pdf_report_money(reports, docs, accounts)
+  reports$group <- reports$id %in% accounts$id[accounts$part %in% "statement" & basis == "consolidated"]
   # Why each report that is not verified is not: see pdf_review().
   reports$why <- attr(.pdf_review(reports, accounts, movements, tax, checks), "reports")$why
-  list(reports = reports, accounts = accounts, movements = movements, tax = tax, checks = checks)
+  tbl <- function(d) structure(d, class = c("tbl_df", "tbl", "data.frame"))
+  list(reports = reports, accounts = tbl(accounts), movements = tbl(movements), tax = tbl(tax),
+       key_figures = tbl(key), checks = checks)
 }
 
 # The checks, in the order they are shown. Those in .PDF_ADVICE tell what to
@@ -528,20 +596,37 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
                  "deferred tax as in the balance sheet", "change in deferred tax agrees",
                  "purchases as in the fixed asset note", "depreciation in the cash flow agrees",
                  "inventories as in the balance sheet", "debt as in the balance sheet",
-                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward")
+                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward",
+                 "key figures as in the statements")
 .PDF_ADVICE <- c("result carried over", "gross profit is specified", "depreciation agrees", "taxable income adds up",
                  "last year as reported then", "tax at the rate", "tax depreciation agrees",
                  "depreciation in the computation agrees",
                  "deferred tax as in the balance sheet", "change in deferred tax agrees",
                  "purchases as in the fixed asset note", "depreciation in the cash flow agrees",
                  "inventories as in the balance sheet", "debt as in the balance sheet",
-                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward")
+                 "capital as in the balance sheet", "dividend as proposed", "equity carried forward",
+                 "key figures as in the statements")
 
 # This year's column of a statement: the latest year over it, or the first.
 .pdf_this_year <- function(s) {
   if (!nrow(s)) return(s)
   y <- s$year[!is.na(s$year)]
   s[if (length(y)) s$year %in% max(y) else s$column == min(s$column), ]
+}
+
+# This year's columns of each note.
+.pdf_note_this_year <- function(n) {
+  if (!nrow(n)) return(n)
+  key <- paste(n$file, n$page, n$heading, n$note, n$explains)
+  do.call(rbind, lapply(split(n, factor(key, unique(key))), .pdf_this_year))
+}
+
+# The first table of a statement: group and parent may each have one. One that
+# goes over two pages is one table, with its lines numbered on overleaf.
+.pdf_first_table <- function(s) {
+  if (!nrow(s)) return(s)
+  s <- s[s$file == s$file[1], , drop = FALSE]
+  s[cumsum(.pdf_new_table(s$line)) == 0L, , drop = FALSE]
 }
 
 # Does a statement add up this year, and what of the other columns?
@@ -551,7 +636,50 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
        detail = if (nrow(s) && now && !all(s$reconciled)) "this year adds up, an earlier column does not" else NA)
 }
 
-.pdf_checks <- function(a, move, amounts, r, f, before = NULL, tax = NULL) {
+# Cash at the end of a cash flow statement may be the cash of the balance sheet
+# less what is drawn on the bank, or with the securities. The gap between the
+# two is then one line of the balance sheet, a debt or an asset, this year and
+# the year before. Which line, or NULL.
+.pdf_cash_net <- function(cf, ast, lia) {
+  end <- cf[cf$line == max(cf$line), ]
+  k <- utils::head(sort(unique(end$column)), 2)
+  end <- end$value[match(k, end$column)]
+  # The lines of one side as a matrix, a row for each and the same columns.
+  side <- function(d) {
+    d <- d[d$role %in% "line", ]
+    cols <- utils::head(sort(unique(d$column)), length(k))
+    at <- unique(d$line)
+    list(label = d$label[match(at, d$line)],
+         v = vapply(cols, function(j) { v <- d$value[d$column == j][match(at, d$line[d$column == j])]; ifelse(is.na(v), 0, v) },
+                    numeric(length(at))))
+  }
+  a <- side(ast)
+  l <- side(lia)
+  if (NCOL(a$v) < length(k) || NCOL(l$v) < length(k) || !length(a$label) || !length(l$label)) return(NULL)
+  a$v <- matrix(a$v, ncol = length(k))
+  l$v <- matrix(l$v, ncol = length(k))
+  room <- if (any(c(cf$unit, ast$unit, lia$unit) == 1000)) 1001 else 1.01
+  is_cash <- .says("likvid|cash|kasse|bank", tolower(a$label))
+  own <- rbind(if (any(is_cash)) a$v[is_cash, , drop = FALSE], if (!any(is_cash)) rep(0, length(k)))
+  fits <- function(m) which(rowSums(abs(m) >= 100) > 0 & rowSums(abs(m - rep(gap, each = nrow(m))) <= room) == length(k))
+  for (i in seq_len(nrow(own))) {
+    gap <- end - own[i, ]
+    j <- fits(-abs(l$v))
+    if (length(j)) return(paste("the cash less", dQuote(l$label[j[1]], FALSE)))
+    j <- setdiff(fits(a$v), which(is_cash)[i])
+    if (length(j)) return(paste("the cash and", dQuote(a$label[j[1]], FALSE)))
+  }
+  NULL
+}
+
+# What the checks look at in the accounts: taking rows out of fewer columns is
+# half the work of a check.
+.PDF_CHECKED <- c("id", "statement", "part", "level", "note", "heading", "explains", "line", "label", "role",
+                  "column", "header", "year", "value", "unit", "reconciled", "page", "file", "element", "basis")
+
+.pdf_checks_of <- function(x) do.call(.pdf_checks, x)
+
+.pdf_checks <- function(a, move, amounts, r, f, before = NULL, tax = NULL, key = NULL) {
   check <- .PDF_CHECKS
   ok <- stats::setNames(rep(NA, length(check)), check)
   detail <- stats::setNames(rep(NA_character_, length(check)), check)
@@ -570,11 +698,14 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   # Two amounts are one where they differ by less than the rounding of either.
   near <- function(x, ux, y, uy) abs(x - y) <= pmax(1.01, ifelse(ux == 1000 | uy == 1000, 501, 0))
 
-  # The first table of each statement: group and parent may each have one.
-  first <- function(kind) {
-    s <- a[a$part == "statement" & a$statement == kind, ]
-    if (!nrow(s)) return(s)
-    s[s$file == s$file[1] & s$page == s$page[1], ]
+  st <- a[a$part == "statement", ]
+  # In a report with the accounts of both the group and the parent, each is
+  # held against its own.
+  if (is.null(st$basis)) st$basis <- rep("parent", nrow(st))
+  first <- function(kind, whose = NULL) {
+    s <- st[st$statement == kind, ]
+    if (any(s$basis %in% whose)) s <- s[s$basis %in% whose, ]
+    .pdf_first_table(s)
   }
   # The last line in the first column, this year's.
   total <- function(s) {
@@ -582,8 +713,9 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     s <- s[s$column == min(s$column), ]
     s[which.max(s$line), ]
   }
-  s <- a[a$part == "statement" & a$statement == "income", ]
-  s1 <- s[s$file == s$file[1] & s$page == s$page[1] & s$column == min(s$column, Inf), ]
+  s <- st[st$statement == "income", ]
+  s1 <- first("income")
+  s1 <- s1[s1$column == min(s$column, Inf), ]
   ast <- first("assets")
   lia <- first("liabilities")
   cf <- first("cash flow")
@@ -617,36 +749,53 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     ok["cash flow adds up"] <- u$ok
     detail["cash flow adds up"] <- u$detail
     x <- total(cf)
-    cash <- ast[ast$column == min(ast$column, Inf) & .says("likvid|cash|kasse|bank", tolower(ast$label)), ]
-    if (nrow(ast)) {
+    its <- first("assets", x$basis)
+    cash <- its[its$column == min(its$column, Inf) & .says("likvid|cash|kasse|bank", tolower(its$label)), ]
+    if (nrow(its)) {
       # A company with no cash may leave the line out of the balance sheet.
       ok["cash as in the balance sheet"] <- if (x$value == 0 && !nrow(cash)) TRUE else
         any(near(abs(cash$value), cash$unit, abs(x$value), x$unit))
+      net <- if (!ok["cash as in the balance sheet"]) .pdf_cash_net(cf, its, first("liabilities", x$basis))
+      if (is.null(net) && !ok["cash as in the balance sheet"] && nrow(cash)) {
+        # Or the report says under the statement what it ends in is made up of:
+        # the cash less what is deposited, or drawn on the bank.
+        own <- .pdf_note_this_year(a[a$part == "note" & a$statement == "cash flow" & a$reconciled &
+                                       vapply(strsplit(as.character(a$explains), "; ", fixed = TRUE), function(e) x$label %in% e, NA), ])
+        if (any(vapply(cash$value[cash$value != 0], function(v) any(near(own$value, own$unit, v, cash$unit[1])), NA)))
+          net <- "the cash and more, as the report sets out"
+      }
+      if (!is.null(net)) {
+        ok["cash as in the balance sheet"] <- TRUE
+        detail["cash as in the balance sheet"] <- net
+      }
       if (!ok["cash as in the balance sheet"]) off["cash as in the balance sheet"] <- gap(abs(x$value), abs(cash$value), "cash as in the balance sheet")
       if (!ok["cash as in the balance sheet"])
         detail["cash as in the balance sheet"] <- paste(kr(x$value), "at the end of the cash flow,",
                                                        if (nrow(cash)) kr(cash$value) else "no cash", "in the balance sheet")
     }
   }
-  own <- lia[lia$column == min(lia$column, Inf) &
-               .says("^\\W*(egenkapital|equity|total equity)( i ?alt)?\\W*$", tolower(lia$label)), ]
-  if (nrow(eq) && nrow(own)) {
+  for (whose in unique(st$basis[st$statement == "equity"])) {
+    what <- "equity as in the balance sheet"
+    s <- first("liabilities", whose)
+    own <- s[s$column == min(s$column, Inf) &
+               .says("^\\W*(egenkapital|equity|total equity)( i ?alt)?\\W*$", tolower(s$label)), ]
+    if (!nrow(own) || isFALSE(ok[[what]])) next
     # The last line of the statement of changes, in any of its columns: the total
     # is one of them, and which one is not always the last.
-    end <- eq[eq$line == max(eq$line), ]
+    end <- first("equity", whose)
+    end <- end[end$line == max(end$line), ]
     # With no column of totals, the columns together.
-    ok["equity as in the balance sheet"] <- any(near(end$value, end$unit, own$value[1], own$unit[1])) ||
+    ok[what] <- any(near(end$value, end$unit, own$value[1], own$unit[1])) ||
       near(sum(end$value), max(end$unit), own$value[1], own$unit[1])
-    if (!ok["equity as in the balance sheet"])
-      off["equity as in the balance sheet"] <- gap(own$value[1], c(end$value, sum(end$value)), "equity as in the balance sheet")
-    if (!ok["equity as in the balance sheet"])
-      detail["equity as in the balance sheet"] <- paste(kr(own$value[1]), "in the balance sheet,",
-                                                       kr(end$value), "at the end of the statement of changes")
+    if (ok[[what]]) next
+    off[what] <- gap(own$value[1], c(end$value, sum(end$value)), what)
+    detail[what] <- paste(kr(own$value[1]), "in the balance sheet,", kr(end$value), "at the end of the statement of changes")
   }
   if (nrow(s1) && (nrow(cf) || nrow(eq))) {
-    res <- s1[which.max(s1$line), ]
+    res <- do.call(rbind, lapply(unique(st$basis[st$statement == "income"]), function(b) total(first("income", b))))
     later <- rbind(cf, eq)
-    ok["result carried over"] <- any(near(abs(later$value), later$unit, abs(res$value), res$unit))
+    ok["result carried over"] <- any(vapply(seq_len(nrow(res)), function(i)
+      any(near(abs(later$value), later$unit, abs(res$value[i]), res$unit[i])), NA))
     if (!ok["result carried over"])
       detail["result carried over"] <- paste(kr(res$value), "in the income statement is not in",
                                             paste(c(if (nrow(cf)) "the cash flow", if (nrow(eq)) "the statement of changes in equity"), collapse = " or "))
@@ -654,30 +803,65 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 
   # Notes to every statement: those it refers to by number.
   n <- a[a$part == "note", ]
-  st <- a[a$part == "statement", ]
+  bad <- if (nrow(n)) .pdf_note_totals(n, r$period_end)
   ref <- unique(st[!is.na(st$note), c("label", "note")])
   if (nrow(ref)) {
+    # A table of the companies held, with where they live, the share of each
+    # and its own equity and result, specifies no line of this report.
+    note <- paste(n$page, n$heading, n$note)
+    over <- tolower(n$header)
+    others <- note %in% note[.says("ejerandel|stemmeandel|hjemsted|ownership|voting", over)] |
+      (note %in% note[.says("egenkapital|equity", over)] & note %in% note[.says("resultat|result|profit", over)])
+    # The lines each figure of the notes explains, and those of line k.
+    lines_of <- strsplit(as.character(n$explains), "; ", fixed = TRUE)
+    notes_to <- function(k) vapply(lines_of, function(e) ref$label[k] %in% e, NA) & !others
+    keys <- .pdf_label_key(n$label)
     # A note read as part of another may still be the one the line points to.
     tied <- ref$label %in% .pdf_explained(n$explains[n$reconciled])
-    read <- ref$label %in% .pdf_explained(n$explains)
-    # A line of nothing has nothing to tie: its note tells what there was before.
-    nil <- tapply(st$value, st$label, function(v) all(is.na(v) | v == 0))
-    none <- ref$label %in% names(nil)[nil]
+    read <- ref$label %in% .pdf_explained(n$explains[!others])
+    listed <- ref$label %in% .pdf_explained(n$explains[others]) & !read & !tied
+    # A line of nothing this year has nothing to tie: its note tells what there
+    # was before.
+    now <- do.call(rbind, lapply(split(st, st$statement), .pdf_this_year))
+    live <- unique(now$label[now$value != 0])
+    none <- !ref$label %in% live
     read <- read & !none
+    here <- n[!others, ]
+    here <- .pdf_note_this_year(here)
+    # A note with a line for each of the lines that point to it, as interest
+    # received and interest paid, ends in what they come to together; or it has
+    # the amount of the line on a line of its own, too large to be there by
+    # chance. Not as a total that is not what stands above it.
+    void <- attr(bad, "where")
+    here <- here[!paste(here$file, here$page, here$heading, here$note, here$explains, here$line) %in%
+                   paste(void$key, void$line), ]
+    held <- function(k) {
+      v <- unique(now$value[now$label == ref$label[k] & now$note %in% ref$note[k] & now$value != 0])
+      its <- here[vapply(strsplit(as.character(here$explains), "; ", fixed = TRUE), function(e) ref$label[k] %in% e, NA), ]
+      if (!length(v) || !nrow(its)) return(FALSE)
+      unit <- max(now$unit[now$label == ref$label[k]], its$unit)
+      if (any(abs(v) >= 1000 * unit & vapply(v, function(x) any(abs(abs(its$value) - abs(x)) <= unit), NA))) return(TRUE)
+      with <- now[now$note %in% ref$note[k], ]
+      with <- with[with$column == min(with$column) & !duplicated(paste(with$statement, with$label)), ]
+      nrow(with) > 1 && any(its$role == "sum" & its$value != 0 & abs(abs(its$value) - abs(sum(with$value))) <= unit * nrow(with))
+    }
+    tied <- tied | (read & !tied & vapply(seq_len(nrow(ref)), held, NA))
     # A note on staff costs under the administration costs tells what of them
-    # is staff: a line of the note under the same name, and less than it.
+    # is staff: a line of the note under the same name, and less than it. The
+    # others of it are the staff of the other lines, by name.
+    named <- .pdf_label_key(now$label)
     part <- read & !tied & vapply(seq_len(nrow(ref)), function(k) {
-      mine <- n[vapply(strsplit(as.character(n$explains), "; ", fixed = TRUE),
-                       function(e) ref$label[k] %in% e, NA), ]
+      its <- notes_to(k)
+      mine <- n[its, ]
       whole <- abs(st$value[st$label == ref$label[k]][1])
-      same <- .pdf_label_key(mine$label) == .pdf_label_key(ref$label[k]) & nzchar(.pdf_label_key(mine$label))
+      same <- keys[its] == .pdf_label_key(ref$label[k]) & nzchar(keys[its])
       # Or a share of it: what falls due after five years.
       share <- grepl("^\\W*(heraf|hvoraf|of which|andel)\\b|forfalder efter|falls due after", tolower(mine$label))
       # Or a note on a small part, as the fee to the auditor under the
       # external costs: all it has is not half of the line.
       small <- all(abs(mine$value) <= whole / 2, na.rm = TRUE)
       small || any((same | share) & abs(mine$value) < whole & mine$value != 0, na.rm = TRUE) &&
-        all(abs(mine$value) < whole, na.rm = TRUE)
+        (all(abs(mine$value) < whole, na.rm = TRUE) || any(same) && any(!same & keys[its] %in% named))
     }, NA)
     if (any(read & !part)) ok["notes add up"] <- all(tied[read & !part])
     # Off by: the line less the nearest amount of its note this year, the
@@ -686,8 +870,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (length(wrong)) {
       by <- vapply(wrong, function(k) {
         line <- st$value[st$label == ref$label[k] & !is.na(st$value)]
-        mine <- .pdf_this_year(n[vapply(strsplit(as.character(n$explains), "; ", fixed = TRUE),
-                                        function(e) ref$label[k] %in% e, NA), ])
+        mine <- .pdf_this_year(n[notes_to(k), ])
         v <- mine$value[!is.na(mine$value)]
         if (!length(line) || !length(v)) return(NA_real_)
         gap(abs(line[1]), abs(v), "notes add up")
@@ -697,19 +880,16 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     say <- function(i, what) if (any(i))
       paste0(what, paste0(ref$label[i], " (note ", ref$note[i], ")", collapse = "; "))
     d <- c(say(read & !tied & !part, "another amount: "), say(part, "a part of it: "),
-           say(!read & !none, "no figures found: "))
+           say(listed, "about the companies held: "), say(!read & !none & !listed, "no figures found: "))
     if (length(d)) detail["notes add up"] <- paste(d, collapse = ". ")
   }
   # Each note by itself: its totals are what stands above them, this year.
-  if (nrow(n)) {
-    bad <- .pdf_note_totals(n)
-    if (!is.null(bad)) {
-      ok["notes add up in themselves"] <- !length(bad)
-      earlier <- attr(bad, "earlier")
-      if (length(bad)) detail["notes add up in themselves"] <- paste(bad, collapse = "; ") else
-        if (length(earlier)) detail["notes add up in themselves"] <-
-          paste("this year adds up, an earlier column does not:", paste(earlier, collapse = "; "))
-    }
+  if (!is.null(bad)) {
+    ok["notes add up in themselves"] <- !length(bad)
+    earlier <- attr(bad, "earlier")
+    if (length(bad)) detail["notes add up in themselves"] <- paste(bad, collapse = "; ") else
+      if (length(earlier)) detail["notes add up in themselves"] <-
+        paste("this year adds up, an earlier column does not:", paste(earlier, collapse = "; "))
   }
   # Across: a column worked out from others, as the variance from the budget.
   cw <- .pdf_columns_agree(a)
@@ -728,7 +908,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     if (!ok["gross profit is specified"]) detail["gross profit is specified"] <- "the report begins with it and has no note to it"
   }
   if (nrow(move)) {
-    carry <- move[move$layer == "carrying" & move$value != 0, ]
+    carry <- move[move$layer == "carrying" & move$item == "closing" & move$value != 0, ]
     if (nrow(carry)) {
       # On another page; in another document perhaps in other units.
       is_in <- function(v, i) {
@@ -737,20 +917,42 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
           any(abs(amounts$value[!here] * 1000 - abs(v)) <= 501) ||
           any(abs(amounts$value[!here] - abs(v) * 1000) <= 501)
       }
-      seen <- vapply(seq_len(nrow(carry)), function(i) is_in(carry$value[i] / carry$unit[i], i), NA)
-      # Ships and equipment may be one line in the balance sheet.
-      if (sum(!seen) > 1 && is_in(sum(carry$value[!seen] / carry$unit[!seen]), 1L)) seen[] <- TRUE
+      amount <- carry$value / carry$unit
+      seen <- vapply(seq_len(nrow(carry)), function(i) is_in(amount[i], i), NA)
+      if (is.null(carry$basis)) carry$basis <- rep("parent", nrow(carry))
+      # The intangible assets may be one line in the balance sheet, whatever of
+      # them stands by itself somewhere else.
+      for (g in split(seq_along(amount), paste(carry$basis, carry$category)))
+        if (!all(seen[g]) && length(g) > 1 && is_in(sum(amount[g]), g[1])) seen[g] <- TRUE
+      # So may ships and equipment, and a class with one of a few thousand,
+      # whose small figure is on some page.
+      for (g in split(seq_along(amount), carry$basis)) {
+        out <- g[!seen[g]]
+        rest <- sum(amount[out])
+        if (length(out) > 1 && is_in(rest, g[1])) seen[g] <- TRUE
+        small <- g[seen[g] & abs(amount[g]) < 100]
+        if (!all(seen[g]) && abs(rest) >= 10 && any(vapply(small, function(i) is_in(rest + amount[i], g[1]), NA)))
+          seen[g] <- TRUE
+      }
       ok["assets in the balance sheet"] <- all(seen)
       if (!all(seen)) detail["assets in the balance sheet"] <- paste(unique(carry$heading[!seen]), collapse = "; ")
     }
-    charge <- sum(abs(move$value[move$layer == "depreciation" & move$item == "charge"]))
+    # Of the parent, or of the group, not of both together.
+    charge <- move$item == "charge"
+    charge <- tapply(abs(move$value[charge]), move$basis[charge], sum)
+    charge <- charge[order(names(charge) != "parent")]
     d <- a[a$statement %in% c("income", "cash flow") &
              grepl("afskriv|nedskriv|depreciation|amorti", tolower(a$label)) & a$value != 0, ]
-    if (nrow(d) && charge > 0) {
+    charge <- charge[charge > 0]
+    if (nrow(d) && length(charge)) {
       room <- max(d$unit, move$unit) * 1.5 + 1
-      ok["depreciation agrees"] <- any(abs(abs(d$value) - charge) <= room)
-      if (!ok["depreciation agrees"]) off["depreciation agrees"] <- gap(charge, abs(d$value), "depreciation agrees")
-      if (!ok["depreciation agrees"]) detail["depreciation agrees"] <- paste(kr(charge), "in the note,", kr(abs(d$value[1])), "in the statement")
+      apart <- abs(outer(abs(d$value), as.vector(charge), "-"))
+      ok["depreciation agrees"] <- any(apart <= room)
+      if (!ok["depreciation agrees"]) {
+        charge <- charge[[which.min(apply(apart, 2, min))]]
+        off["depreciation agrees"] <- gap(charge, abs(d$value), "depreciation agrees")
+        detail["depreciation agrees"] <- paste(kr(charge), "in the note,", kr(abs(d$value[1])), "in the statement")
+      }
     }
   }
   if (!is.null(f$now)) {
@@ -774,7 +976,7 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   if (!is.null(before) && nrow(before)) {
     y <- as.integer(format(r$period_end, "%Y")) - 1L
     then <- .pdf_this_year(before[before$part == "statement", ])
-    here <- a[a$part == "statement" & a$year %in% y, ]
+    here <- st[st$year %in% y, ]
     kt <- paste(then$statement, .pdf_label_key(then$label))
     kh <- paste(here$statement, .pdf_label_key(here$label))
     # A name twice in a statement says nothing of which is which.
@@ -799,15 +1001,15 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
         d <- eh$value[keep][!ends] - et$value[keep][!ends]
         d[which.max(abs(d))]
       }
-      what <- paste0(x$label, ": ", vapply(x$value, kr, ""), ", then ", vapply(z$value, kr, ""))
+      moved <- utils::head(which(!same), 5)
+      what <- sprintf("%s: %s, then %s", x$label[moved], vapply(x$value[moved], kr, ""), vapply(z$value[moved], kr, ""))
       if (!all(ends)) {
         detail["last year as reported then"] <- paste(utils::head(c(
           paste0(eh$label[keep][!ends], ": ", vapply(eh$value[keep][!ends], kr, ""), ", then ",
                  vapply(et$value[keep][!ends], kr, "")),
-          what[!same]), 5), collapse = "; ")
+          what), 5), collapse = "; ")
       } else if (!all(same)) {
-        detail["last year as reported then"] <- paste0("put on other lines: ",
-          paste(utils::head(what[!same], 5), collapse = "; "))
+        detail["last year as reported then"] <- paste0("put on other lines: ", paste(what, collapse = "; "))
       }
     }
   }
@@ -817,6 +1019,10 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
   detail[names(tie$detail)] <- tie$detail
   off[names(tie$diff)] <- tie$diff
   kilo[names(tie$thousand)] <- tie$thousand
+  # And the figures of five years, against the statements and each other.
+  kc <- .pdf_key_check(key)
+  ok["key figures as in the statements"] <- kc$ok
+  detail["key figures as in the statements"] <- kc$detail
   # How much it matters: what a check is off by, over the total assets. A
   # krone off and half the balance sheet off are both a no. The total is the
   # largest amount of the assets this year, which it is wherever they add up;
@@ -895,10 +1101,11 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
 # Only this year's column counts, as in the statements: the latest year over
 # the note, or the first column. Totals that do not add up in an earlier
 # column alone are in attr(, "earlier"); where those of this year stand, by
-# note, line and column, in attr(, "where"). Over the 149 public reports,
+# note, line and column, in attr(, "where"). `end` is the last day of the
+# accounting year. Over the 149 public reports,
 # holding a note to this year's column moved three notes and one report; over
 # 68 internal reports (2026) it moved none.
-.pdf_note_totals <- function(n) {
+.pdf_note_totals <- function(n, end = NA) {
   n <- as.data.frame(n)
   key <- paste(n$file, n$page, n$heading, n$note, n$explains)
   keep <- !duplicated(cbind(key, n$line, n$column))
@@ -920,8 +1127,8 @@ read_pdf_accounts <- function(path, xbrl = NULL, cores = 1, ocr = TRUE, all = FA
     prose <- grepl("indg.r med|udg.r|svarende til|\\bp.$", low) | nchar(lab) > 70
     worth <- grepl("regnskabsm|bogf.rt|carrying", low)
     # A movement in the year is no total, though it names the end of it.
-    move <- grepl("^\\W*(ændring|årets|effekt|regulering|tilgang|afgang|overfør)", low)
-    total <- (grepl("\\bi ?alt\\b|total|ultimo|31\\.? ?(12|dec)|saldo", low) | !nzchar(trimws(lab)) | worth) &
+    move <- grepl("^\\W*(\u00e6ndring|\u00e5rets|effekt|regulering|tilgang|afgang|overf\u00f8r)", low)
+    total <- (grepl("\\bi ?alt\\b|total|ultimo|saldo", low) | .pdf_at_year_end(low, end) | !nzchar(trimws(lab)) | worth) &
       !prose & !move
     total[1] <- FALSE
     if (!any(total)) return(NULL)
@@ -1065,12 +1272,6 @@ print.cvrr_pdf_accounts <- function(x, ...) {
     cli::cli_warn(c(
       "{sum(millions)} report{?s} {?is/are} in millions: {.file {basename(reports$file[millions])}}.",
       "i" = "Their figures are as printed, in millions, and not in units: see {.field unit} in {.field reports}."))
-  # The group: a column over it says so, or two statements of which one has
-  # the shares in subsidiaries and the other has not (.pdf_two_statements()).
-  basis <- .pdf_column_meaning(accounts$header, accounts$year, accounts$period_start, accounts$period_end)$basis
-  basis <- .pdf_two_statements(as.data.frame(accounts), basis)
-  group <- accounts$part %in% "statement" & basis == "consolidated"
-  reports$group <- reports$id %in% accounts$id[group]
   reports
 }
 
@@ -1091,7 +1292,8 @@ print.cvrr_pdf_accounts <- function(x, ...) {
                  drop = FALSE]
   for (i in unique(movements$id[movements$unit %in% 1])) {
     m <- which(movements$id == i)
-    c <- abs(movements$value[m][movements$layer[m] %in% "carrying" & movements$value[m] != 0])
+    c <- abs(movements$value[m][movements$layer[m] %in% "carrying" & movements$item[m] %in% "closing" &
+                                  movements$value[m] != 0])
     v <- abs(.pdf_this_year(bs[bs$id %in% i, , drop = FALSE])$value)
     if (!length(c) || !length(v)) next
     c <- c(c, if (length(c) > 1) sum(c))

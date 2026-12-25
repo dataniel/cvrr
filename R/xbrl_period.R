@@ -43,25 +43,30 @@
 #' @importFrom tibble tibble
 #' @export
 xbrl_period <- function(x) {
+  x <- .facts(x)
   if (!all(c("elementid", "fact") %in% names(x)))
     cli::cli_abort("{.arg x} must be a tibble from {.fn read_xbrl}.")
 
-  # The same reading as the context dates: the first ten characters, one
-  # format, NA if they are not a date. as.Date() with no format tried two
-  # formats per call, and on a string it could not read it threw -- which
-  # read_xbrl() caught by dropping the whole filing.
+  tibble::as_tibble(.declared_dates(x$elementid, x$fact, rep(1L, nrow(x)), 1L))
+}
+
+# The dates each of `n` filings declares for itself; `filing` says which one a
+# fact belongs to.
+#
+# The same reading as the context dates: the first ten characters, one format,
+# NA if they are not a date. as.Date() with no format tried two formats per
+# call, and on a string it could not read it threw -- which read_xbrl() caught
+# by dropping the whole filing.
+.declared_dates <- function(elementid, fact, filing, n) {
   one <- function(els) {
-    v <- x$fact[x$elementid %in% els]
-    v <- v[!is.na(v)]
-    if (length(v) == 0) return(as.Date(NA))
-    .as_date(v[1])
+    i <- which(elementid %in% els & !is.na(fact))
+    .as_date(fact[i[match(seq_len(n), filing[i])]])
   }
-  tibble::tibble(
+  list(
     start      = one("ReportingPeriodStartDate"),
     end        = one("ReportingPeriodEndDate"),
     prev_start = one(c("PrecedingReportingPeriodStartDate",
                        "PredingReportingPeriodStartDate")),
     prev_end   = one(c("PredingReportingPeriodEndDate",
-                       "PrecedingReportingPeriodEndDate"))
-  )
+                       "PrecedingReportingPeriodEndDate")))
 }

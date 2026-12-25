@@ -40,8 +40,9 @@ A list of tibbles of class \code{cvrr_reports}:
 the checks.
 \item \code{company}, \code{location}, \code{audit}, \code{checks}, \code{income_statement},
 \code{balance}, \code{cash_flow}, \code{movements}, \code{prose}: as in \code{\link[=xbrl_accounts]{xbrl_accounts()}}.
-\item \code{subtotals}: the subtotals in the balance sheet that are not the sum of
-the lines below them, with the \code{residual}. \code{"over-specified"} is more
+\item \code{subtotals}: the sums that are not what is below them, in the balance
+sheet, the notes and the distribution of the result, with the
+\code{residual}. In the balance sheet \code{"over-specified"} is more
 below than the subtotal holds, \code{"conflicting duplicates"} a line stated
 with two amounts, and \code{"unspecified remainder"} a detail the filing left
 out, which is no error.
@@ -99,37 +100,38 @@ the rest of the report does not matter. \code{\link[=xbrl_accounts]{xbrl_account
 check. The auditor's opinion is not one of them; it is in \code{findings}.
 
 Whether the statements agree with each other is a separate question, and
-not part of \code{all_passed}: \code{equity_explained}, \code{depreciation_matches_note}
-and \code{subtotals_add_up} in the panel, each with the amount it is off by.
+not part of \code{all_passed}: \code{equity_explained}, \code{depreciation_matches_note},
+\code{subtotals_add_up}, \code{notes_add_up} and \code{distribution_adds_up} in the panel,
+each with the amount it is off by.
 
 To add up an income statement, sum \code{contribution} and not \code{value}: there
 costs are negative and subtotals 0.
 
 What is not in the data is in \code{left_out}, with the reason: a file that
-could not be read, a report replaced by a later one, and, where the folder
-was filled by \code{\link[=fetch_reports]{fetch_reports()}}, a report that was found but exists only as
-PDF or XHTML, or was not downloaded.
+could not be read, a report replaced by a later one, a year missing between
+two of a company's reports, and, where the folder was filled by
+\code{\link[=fetch_reports]{fetch_reports()}}, a report that was found but exists only as PDF or XHTML,
+or was not downloaded.
 }
 
 \section{Save the result}{
 
-A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
-the object with \code{saveRDS(d, "reports.rds")} and read it back with
-\code{\link[=readRDS]{readRDS()}} instead of checking the same folder again.
+A hundred filings take a couple of seconds, and 4,304 of them took a
+minute. Keep the object with \code{saveRDS(d, "reports.rds")} and read it back
+with \code{\link[=readRDS]{readRDS()}} instead of checking the same folder again.
 }
 
 \section{Many reports}{
 
 \code{cores = 1} runs everything in your own session and needs nothing installed.
 With more, the reports are shared out between that many R processes, which
-needs the package mirai. The result is the same. The 4,304 filings took
-six and a half minutes with one and under two minutes with eight. Reading the files is
-quick; it is the checks that gain.
+needs the package mirai. The result is the same. It takes a second or two
+to start them, so it pays from about 500 reports: 1,500 took 21 seconds with
+one process and 10 with eight, and 4,304 took 62 and 24.
 
 Each process holds its own share of the figures, so leave a core or two for
 everything else, and use fewer where memory is short. On a computer where
-new processes are blocked, stay with \code{cores = 1}. Below a few hundred reports
-there is little to gain.
+new processes are blocked, stay with \code{cores = 1}.
 }
 
 \examples{
@@ -161,6 +163,8 @@ xbrl_report(d, "12345678.html", cvr = "12345678")
 page to read.
 
 Other reports:
-\code{\link[=fetch_reports]{fetch_reports()}}
+\code{\link[=fetch_reports]{fetch_reports()}},
+\code{\link[=find_reports]{find_reports()}},
+\code{\link[=read_hits]{read_hits()}}
 }
 \concept{reports}

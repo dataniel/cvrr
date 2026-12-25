@@ -1,50 +1,5 @@
-# Strictly offline: cvr_search() is replaced by a canned response and the
-# transfer by one that writes a file. Neither may reach the live service.
+# The fake service is in helper-service.R. Nothing here reaches the live one.
 
-doc <- function(url, mime, type = "AARSRAPPORT")
-  list(dokumentUrl = paste0("http://example.invalid/", url),
-       dokumentMimeType = mime, dokumentType = type)
-hit <- function(cvr, end, published, ...)
-  list(`_source` = list(
-    cvrNummer = cvr, offentliggoerelsesTidspunkt = published,
-    regnskab = list(regnskabsperiode = list(
-      startDato = sub("12-31", "01-01", end), slutDato = end)),
-    dokumenter = list(...)))
-XML <- "application/xml"; PDF <- "application/pdf"; XHTML <- "application/xhtml+xml"
-
-# The corrected report comes first, as the service may well return it.
-fr_hits <- list(
-  hit(11111111L, "2024-12-31", "2025-07-06T13:00:00.000Z",
-      doc("a2.pdf", PDF), doc("a2.xml", XML),
-      doc("why.pdf", PDF, "REDEGOERELSE_FOR_OMGOERELSE")),
-  hit(11111111L, "2024-12-31", "2025-05-02T11:00:00.000Z",
-      doc("a1.pdf", PDF), doc("a1.xml", XML)),
-  hit(22222222L, "2023-12-31", "2024-05-01T11:00:00.000Z",
-      doc("b.xml", XML), doc("b.pdf", PDF)),
-  hit(22222222L, "2022-12-31", "2023-05-01T11:00:00.000Z", doc("c.pdf", PDF)))
-
-# Fakes for the test that calls it. `log$queries` and `log$urls` are what
-# would have been sent.
-fake_service <- function(hits = fr_hits, fail = character(), env = parent.frame()) {
-  log <- new.env()
-  log$queries <- list(); log$urls <- character()
-  testthat::local_mocked_bindings(
-    cvr_search = function(query, contact, scroll = FALSE, ...) {
-      stopifnot(isTRUE(scroll), is.character(contact))
-      log$queries <- c(log$queries, list(query))
-      # Only the first batch finds anything.
-      list(hits = list(hits = if (length(log$queries) == 1) hits else list()))
-    },
-    .download_documents = function(hits, path, filenames, sleep, overwrite) {
-      stopifnot(identical(overwrite, "skip"))
-      todo <- !file.exists(file.path(path, filenames))
-      u <- basename(hits$dokumenturl)
-      log$urls <- c(log$urls, u[todo])
-      for (i in which(todo & !u %in% fail))
-        writeLines(u[i], file.path(path, filenames[i]))
-    }, .env = env)
-  log
-}
 fetch <- function(...) suppressMessages(fetch_reports(..., contact = "x@example.com"))
 
 test_that("fetch_reports() downloads the annual reports as XML and returns every hit", {
@@ -95,9 +50,30 @@ test_that("hits straight from cvr_hits() are taken too", {
 
 test_that("several formats can be asked for, and only annual reports come", {
   log <- fake_service()
-  fetch("11111111", 2022:2024, withr::local_tempdir(), type = c("xml", "pdf"))
+  fetch("11111111", 2022:2024, withr::local_tempdir(), type = c("xbrl", "pdf"))
   expect_false("why.pdf" %in% log$urls)
   expect_true(all(c("a1.xml", "a1.pdf", "c.pdf") %in% log$urls))
+})
+
+test_that("a format goes by the names people give it, and all is all of them", {
+  expect_equal(.report_types("xml"), "xbrl")
+  expect_equal(.report_types(c("XBRL", "xml", "Pdf")), c("xbrl", "pdf"))
+  expect_equal(.report_types("all"), c("xbrl", "pdf", "xhtml"))
+  expect_error(.report_types(c("pdf", "docx")), "Not a format: .*docx")
+  expect_error(.report_types(character()), "one or more")
+})
+
+test_that("with fallback each report comes in the first format it has", {
+  log <- fake_service()
+  fetch("11111111", 2022:2024, withr::local_tempdir(),
+        type = c("xbrl", "pdf"), fallback = TRUE)
+  # Both filings of the corrected report; the PDF only where there is no XBRL.
+  expect_setequal(log$urls, c("a1.xml", "a2.xml", "b.xml", "c.pdf"))
+
+  log <- fake_service()
+  fetch("11111111", 2022:2024, withr::local_tempdir(),
+        type = c("pdf", "xbrl"), fallback = TRUE)
+  expect_setequal(log$urls, c("a1.pdf", "a2.pdf", "b.pdf", "c.pdf"))
 })
 
 test_that("running again fetches only what is missing", {
@@ -152,13 +128,13 @@ test_that("a report that lacks the format is counted out loud", {
   expect_message(
     fetch_reports("22222222", 2022:2024, withr::local_tempdir(),
                   contact = "x@example.com"),
-    "1 report is not there as .*xml.*only as .*pdf")
+    "1 report is not there as XBRL, only as PDF.*type = \"pdf\"")
 })
 
 test_that("a missing mime type is read off the address", {
   h <- tibble::tibble(dokumenturl = c("a.XML", "b.pdf?x=1", "c.zip"),
                       dokumentmimetype = c(NA, NA, "application/zip"))
-  expect_equal(.document_format(h), c("xml", "pdf", NA))
+  expect_equal(.document_format(h), c("xbrl", "pdf", NA))
 })
 
 test_that("nothing found is a warning and an empty table, not an error", {
@@ -180,15 +156,43 @@ test_that("a wrong call is refused before anything is sent", {
   expect_error(fetch("11111111", 2024, c("a", "b")), "one folder")
   h <- fetch("11111111", 2022:2024)
   expect_error(fetch_reports(h), "where to download")
-  expect_error(fetch_reports(h, 2024, "x"), "slutdato")
+  expect_error(fetch_reports(h, 1999, "x"), "None of the hits are for 1999")
   expect_error(fetch_reports(h[0, ], path = "x"), "empty")
+  expect_error(fetch_reports(h, path = "x", fallback = NA), "fallback")
+  expect_false(dir.exists("x"))
   expect_error(fetch_reports(data.frame(cvr = "11111111"), path = "x"), "dokumenturl")
   expect_length(log$queries, 1)
 })
 
-test_that("a search needs a contact", {
-  # The real cvr_search(), which refuses before it sends anything.
-  expect_error(suppressMessages(fetch_reports("11111111", 2024)), "contact")
+test_that("a search needs a contact, said in the call or once and for all", {
+  log <- fake_service()
+  expect_error(suppressMessages(fetch_reports("11111111", 2024)), "CVR_CONTACT")
+  expect_length(log$queries, 0)
+
+  withr::local_envvar(CVR_CONTACT = "env@example.com")
+  expect_equal(.contact(), "env@example.com")
+  withr::local_options(cvrr.contact = "option@example.com")
+  expect_equal(.contact(), "option@example.com")
+  suppressMessages(fetch_reports("11111111", 2024, contact = "call@example.com"))
+  expect_equal(log$contact, "call@example.com")
+  expect_error(.contact(" "), "email")
+})
+
+test_that("hits that were kept in a folder know where they go, and years choose", {
+  log <- fake_service()
+  dir <- withr::local_tempdir()
+  suppressMessages(find_reports("11111111", 2022:2024, dir, contact = "x@example.com"))
+  expect_length(log$urls, 0)
+
+  hits <- read_hits(dir)
+  got <- suppressMessages(fetch_reports(hits, 2023, type = "pdf"))
+  expect_equal(log$urls, "b.pdf")
+  expect_true(all(format(got$period_end, "%Y") == "2023"))
+  suppressMessages(fetch_reports(hits[hits$cvr == "11111111", ]))
+  expect_setequal(log$urls, c("b.pdf", "a1.xml", "a2.xml"))
+  # One search in all.
+  expect_length(log$queries, 1)
+  expect_equal(sum(read_hits(dir)$downloaded), 3)
 })
 
 test_that("a hits.rds that is something else is not overwritten", {

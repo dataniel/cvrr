@@ -7,7 +7,8 @@
 xbrl_screen(
   x,
   basis = c("parent", "consolidated"),
-  what = c("auditor", "balance", "income", "cashflow", "continuity"),
+  what = c("auditor", "balance", "income", "cashflow", "continuity", "statements",
+    "notes", "plausibility"),
   materiality = 0.01,
   standardise = TRUE
 )
@@ -22,7 +23,9 @@ run again.}
 group's cash flow statement is usually only consolidated.}
 
 \item{what}{Which checks to run: any of \code{"auditor"}, \code{"balance"},
-\code{"income"}, \code{"cashflow"} and \code{"continuity"}. All of them by default.}
+\code{"income"}, \code{"cashflow"}, \code{"continuity"} (between filings),
+\code{"statements"} (between statements), \code{"notes"} and \code{"plausibility"}. All
+of them by default.}
 
 \item{materiality}{Share of total assets under which a finding moves down a
 level. Default \code{0.01}.}
@@ -60,8 +63,9 @@ none at all, or drew attention to a material uncertainty about the
 company continuing as a going concern (\code{\link[=xbrl_company]{xbrl_company()}}). The first three
 are an auditor saying the accounts are wrong or cannot be judged, and
 rank with the arithmetic; the last is a risk, not an error.
-\item \code{"balance sheet"} -- the debit side does not equal the credit side, or
-one line is stated twice with two amounts (\code{\link[=check_statement]{check_statement()}}).
+\item \code{"balance sheet"} -- the debit side does not equal the credit side, one
+line is stated twice with two amounts, or a subtotal is less than the
+lines below it (\code{\link[=check_statement]{check_statement()}}).
 \item \code{"income statement"} -- a step of the cascade that no assignment of
 signs explains (\code{\link[=check_cascade]{check_cascade()}}).
 \item \code{"cash flow"} -- the statement does not add up, does not roll the cash
@@ -69,9 +73,45 @@ forward, or closes on a cash figure the balance sheet does not carry; or
 it reports borrowing the balance sheet does not owe, the pattern of a
 grant booked as a loan (\code{\link[=check_cashflow]{check_cashflow()}}).
 \item \code{"between filings"} -- a balance that reopened on a different amount in
-the next filing (\code{\link[=check_continuity]{check_continuity()}}). Income statement comparatives are
+the next filing (\code{\link[=check_continuity]{check_continuity()}}), or a report in another currency
+than the year before. Income statement comparatives are
 left out, because they are reclassified routinely. With
 \code{standardise = FALSE}, also a figure written in the other unit.
+\item \code{"between statements"} -- equity that moved by more than the result and
+the movements the filing states, depreciation that is not the fixed asset
+note's, or a group whose equity is not its parent's. \code{\link[=xbrl_accounts]{xbrl_accounts()}}
+says how each is worked out.
+\item \code{"notes"} -- a note on staff costs, finance items or tax whose parts do
+not come to its total, or a distribution that does not come to the
+result.
+\item \code{"plausibility"} -- something that adds up and still cannot be right, or
+hardly can. See the section below.
+}
+}
+
+\section{Hardly can be right}{
+
+Held against a date, the law or last year's report instead of a sum. In
+parentheses, how many of 4,304 filings each found:
+\itemize{
+\item the report is signed or approved before the year ended (13), or more than
+a year after its end (2);
+\item the share capital is below the least the law has allowed for the legal
+form (35). Often the whole equity has been tagged as share capital, or the
+currency is not the kroner it says;
+\item the proposed dividend is more than the free reserves (3);
+\item revenue, or a line of the balance sheet outside equity, is below zero (5);
+\item there are staff costs of more than 200,000 and no employees (26);
+\item the result and total assets are last year's to the krone (1);
+\item the equity ratio the filing states is not the one its figures give (3 of
+135 that state one);
+\item the filing says accounting class B and has been over two of the three size
+limits two years running (5);
+\item the key figures of several years are dated to other years (32), as 2002,
+2001 and 2000 in a report for 2023, or are 0 for the assets, the equity and
+the result of an earlier year (46). The printed report was at hand for 10
+and 13 of them, and had the right years and amounts every time: it is the
+tagging that is wrong. See \code{\link[=xbrl_extract]{xbrl_extract()}}, which puts the years in order.
 }
 }
 
@@ -102,8 +142,12 @@ statement. Unstandardised, also a figure off by a factor of a thousand.
 \item \code{"medium"} -- a going concern uncertainty, or something is unexplained
 but the statements still close:
 borrowing without debt to match, an income statement step no signs
-explain, a line stated with two amounts.
-\item \code{"low"} -- a lead: a figure restated between filings.
+explain, a line stated with two amounts, a subtotal less than its lines, a
+dividend beyond the reserves, an amount below zero that cannot be, last
+year's figures handed in again; or equity moved, unexplained, by more than
+a quarter of total assets.
+\item \code{"low"} -- a lead: a figure restated between filings, two places that do
+not agree, a date or a capital that looks wrong.
 }
 
 A finding under \code{materiality} of total assets moves down one level, so a

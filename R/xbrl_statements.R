@@ -14,10 +14,12 @@
 
 # Every name the Danish balance sheet is presented under. The corpus uses the
 # first for 4,279 filings of 4,304 and the second for 25; the third is in the
-# taxonomy and unused here, and costs nothing to accept.
+# taxonomy and unused here, and costs nothing to accept. The two t's in it are
+# the taxonomy's own, in all four versions that have it; the fourth name is
+# what it would be if they put that right.
 .BALANCE_STATEMENTS <- c("BalanceSheetAccountForm",
                          "BalanceSheetAccountByCurrentAndLongtermForm",
-                         "BalanceSheetReportForm")
+                         "BalanceSheetReporttForm", "BalanceSheetReportForm")
 
 # Every income statement the taxonomy defines, read from the packaged tables
 # rather than listed here.
@@ -30,17 +32,58 @@
 # The `...Disclosures` points are excluded: they are the notes to a statement,
 # not the statement, and they have no cascade of their own.
 .INCOME_STATEMENTS <- function() {
-  s <- unique(cvrr::cvrr_line$statement)
+  s <- .known_statements()
   s <- s[!is.na(s) & startsWith(s, "IncomeStatement")]
   s[!endsWith(s, "Disclosures")]
 }
 
-# The aliases, and the taxonomy statement names behind each. Anything that is
-# not an alias is taken to be a statement name already, so a sector the aliases
-# do not cover is reachable without the package enumerating every one of them.
-.statement_names <- function(statement) {
-  if (!is.character(statement) || length(statement) == 0)
-    cli::cli_abort("{.arg statement} must be a character vector.")
+# The aliases, and the taxonomy statement names behind each. A statement of
+# the taxonomy is taken by its own name as well, so a sector the aliases do not
+# cover is reachable without the package enumerating every one of them.
+#
+# Any other name is an error. It used to be passed on as if the taxonomy had
+# it, and "income_statement" -- which is what read_reports() calls the table --
+# came back as a table with no rows, as if no company had filed one.
+.STATEMENTS <- c("balance", "income", "cashflow", "equity")
+
+# Every statement of the packaged tables, looked up once: the table is long,
+# and the names are asked for by every statement of every portion.
+.known_statements <- function() {
+  if (is.null(.KNOWN$statements))
+    .KNOWN$statements <- unique(c(.STATEMENTS, .BALANCE_STATEMENTS, cvrr::cvrr_line$statement))
+  .KNOWN$statements
+}
+.KNOWN <- new.env(parent = emptyenv())
+
+# "income_statement", "cash flow" and the like as the name used here, and
+# anything else as it is.
+#
+# `also` is the statements in the facts at hand: from a taxonomy the package
+# does not carry, they can have names it does not know, and a statement goes
+# by its own name before any other. It is a column as long as the facts, and
+# looked at only when a name is not known here.
+.statement_alias <- function(statement, also = NULL) {
+  own <- statement %in% .known_statements()
+  if (!all(own)) own <- own | statement %in% also
+  i <- match(.same_name(.plain_name(statement)), .STATEMENTS)
+  ifelse(own | is.na(i), statement, .STATEMENTS[i])
+}
+
+.statement_names <- function(statement, also = NULL, call = parent.frame()) {
+  bad <- !is.character(statement) || length(statement) == 0 || anyNA(statement)
+  wrong <- character()
+  if (!bad) {
+    statement <- .statement_alias(statement, also)
+    wrong <- setdiff(statement, .known_statements())
+    if (length(wrong)) wrong <- setdiff(wrong, also)
+  }
+  if (bad || length(wrong)) {
+    known <- .STATEMENTS
+    cli::cli_abort(c("{.arg statement} must be {.or {.val {known}}}.",
+                     "x" = if (length(wrong)) "Not one of them: {.val {wrong}}.",
+                     "i" = "Statements of the taxonomy are taken by name too: {.code unique(cvrr_line$statement)} lists them."),
+                   call = call)
+  }
 
   unlist(lapply(statement, function(s) switch(s,
     balance  = .BALANCE_STATEMENTS,

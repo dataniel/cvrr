@@ -314,8 +314,8 @@ test_that("the statements can be written to a workbook to read", {
   f <- file.path(withr::local_tempdir(), "regnskaber.xlsx")
   expect_identical(pdf_write(a, f), f)
   expect_setequal(openxlsx2::wb_get_sheet_names(openxlsx2::wb_load(f)),
-                  c("Overview", "Checks", "Income statement", "Balance sheet", "Cash flow",
-                    "Equity", "Notes", "Fixed assets", "Panel", "Data", "All figures"))
+                  c("Overview", "Checks", "Panel", "Side by side", "Income statement", "Balance sheet", "Cash flow",
+                    "Equity", "Notes", "Fixed assets", "Fixed asset data", "Details", "Data", "All figures"))
   o <- openxlsx2::read_xlsx(f, "Overview")
   expect_equal(o$`Balance sheet`, "adds up")
   b <- openxlsx2::read_xlsx(f, "Balance sheet", col_names = FALSE)

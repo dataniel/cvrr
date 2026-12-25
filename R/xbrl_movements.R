@@ -220,8 +220,9 @@
 #' @export
 xbrl_movements <- function(x, category = c("tangible", "intangible"),
                            basis = c("parent", "consolidated"), fill = TRUE) {
-  category <- match.arg(category, several.ok = TRUE)
-  basis <- match.arg(basis)
+  x <- .facts(x)
+  category <- .one_of(category, c("tangible", "intangible"), several = TRUE, arg = "category")
+  basis <- .one_of(basis, c("parent", "consolidated"), arg = "basis")
   need <- c("file", "cvr", "elementid", "value", "period_end", "instant",
             "enddate")
   gone <- setdiff(need, names(x))
@@ -231,11 +232,9 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
       "i" = "{.arg x} must be a tibble from {.fn read_xbrl}."))
 
   map <- .MOVEMENT_MAP[.MOVEMENT_MAP$category %in% category, , drop = FALSE]
-
-  keep <- c("file", "cvr", "period_start", "period_end", "prev_end",
-            "elementid", "value", "instant", "enddate", "dimensions",
-            "explicit_member", "unit", "basis", "decimals", "is_line")
-  d <- x[intersect(keep, names(x))]
+  d <- .plain(x, c("file", "cvr", "period_start", "period_end", "prev_end",
+                   "elementid", "value", "instant", "enddate", "dimensions",
+                   "explicit_member", "basis", "decimals", "is_line"))
   d <- d[!is.na(d$value) & d$elementid %in%
            c(map$elementid, .RARE_MOVEMENTS$elementid,
              unlist(lapply(category, .asset_lines)),
@@ -250,33 +249,48 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
     d <- d[d$basis %in% basis, , drop = FALSE]
   if (nrow(d) == 0) return(.empty_movements())
 
-  cur <- vapply(split(x$unit, x$file),
-                function(u) .filing_currency(list(unit = u)), character(1))
-  nm <- .filing_names(x)
-
+  # The filings by number, in the order of their names, with what each says of
+  # itself. Every step below works on all of them at once: a filing at a time,
+  # each step had its own small table to cut and put together again, and that
+  # was nine tenths of the work.
+  of <- factor(d$file)
+  o <- order(of)
+  d <- d[o, , drop = FALSE]
+  d$filing <- as.integer(of)[o]
+  d$class <- .movement_class(d)
+  files <- levels(of)
+  at <- match(seq_along(files), d$filing)
   # Which filings are a company's first. Computed over the whole fact table,
   # not the note: an instant earlier than the year end anywhere in the filing
   # is a comparative, and a comparative means the company existed.
-  no_prev  <- tapply(is.na(x$prev_end), x$file, all)
-  earlier  <- tapply(x$instant < x$period_end, x$file,
-                     function(v) any(v, na.rm = TRUE))
-  first_yr <- no_prev & !earlier
+  has_prev <- unique(x$file[which(!is.na(x$prev_end) | x$instant < x$period_end)])
+  filing <- data.frame(
+    file = files, cvr = d$cvr[at], name = unname(.filing_names(x)[files]),
+    currency = unname(.filing_currencies(x$unit, x$file)[files]),
+    end = as.numeric(d$period_end[at]), prev = .as_days(d$prev_end[at], length(at)),
+    start = .as_days(d$period_start[at], length(at)),
+    first_year = !files %in% has_prev, stringsAsFactors = FALSE)
 
-  grp <- split(d, d$file)
-  pb  <- .file_progress(grp, "  rolling notes forward")
-  out <- lapply(grp, function(g) {
-    .file_tick(pb)
-    .movements_one(g, map, currency = unname(cur[g$file[1]]), fill = fill,
-                   name = unname(nm[g$file[1]]),
-                   first_year = isTRUE(unname(first_yr[g$file[1]])))
-  })
-  .file_done(pb)
-  out <- data.table::rbindlist(out, fill = TRUE)
+  out <- .schedule_rows(d, map, filing)
   if (nrow(out) == 0) return(.empty_movements())
+  out <- .rescue_blocks(out, d, filing)
+  if (fill) {
+    out <- .first_year_opening(out, filing)
+    out <- .fill_layers(out)
+    out <- .correct_closing(out, d, filing)
+  }
+  out <- .reconcile_layers(out)
+  if (fill) out <- .add_missing_classes(out, d, filing)
+  out <- .note_coverage(out, d, filing)
 
   # Across years, which is why it cannot happen inside a filing.
-  out <- .carry_forward(as.data.frame(out))
-  out$prev_end <- NULL
+  out$file <- filing$file[out$filing]
+  out$cvr <- filing$cvr[out$filing]
+  out$name <- filing$name[out$filing]
+  out$currency <- filing$currency[out$filing]
+  out$period_start <- d$period_start[at][out$filing]
+  out$period_end <- d$period_end[at][out$filing]
+  out <- .carry_forward(out, filing)
 
   # The sign, applied. `value` is the figure that rolls forward -- a disposal
   # is negative in it whatever the filer wrote -- and `tagged` is that filer's
@@ -291,6 +305,9 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 
   tibble::as_tibble(out[intersect(.MOVEMENT_COLUMNS, names(out))])
 }
+
+# Dates as days, for a column that may not be there.
+.as_days <- function(v, n) if (is.null(v)) rep(NA_real_, n) else as.numeric(v)
 
 
 # The order the columns come back in: what the row is, then what it says, then
@@ -440,74 +457,72 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   unname(.MOVEMENT_LABELS[paste(layer, item, sep = "/")])
 
 
-# One filing's schedule, in note order.
-.movements_one <- function(d, map, currency, fill, name, first_year) {
-  end   <- d$period_end[1]
-  opens <- c(d$prev_end[1], d$period_start[1])
-  opens <- opens[!is.na(opens)]
-
-  d$class <- .movement_class(d)
-
-  # Over the map's *groups*, not its rows. Several elements can carry one row
-  # of the note -- a filing writes disposals as `DisposalsOf...` or, having
-  # sold a division, `DisposalsOf...ByDivisionAndSaleOfOtherCompany` -- and
-  # they are alternatives, not additions. A filing that tags two of them was
-  # coming back with two rows for one line, which double-counted the block and
-  # turned a pivot into list columns.
+# Every filing's schedule as it is tagged, in note order: one row per line of
+# the note and asset class.
+#
+# Over the map's *groups*, not its rows. Several elements can carry one row of
+# the note -- a filing writes disposals as `DisposalsOf...` or, having sold a
+# division, `DisposalsOf...ByDivisionAndSaleOfOtherCompany` -- and a filing
+# that tags two of them was coming back with two rows for one line, which
+# double-counted the block and turned a pivot into list columns.
+.schedule_rows <- function(d, map, filing) {
   grp <- unique(map[c("category", "layer", "item", "periodtype")])
-  rows <- lapply(seq_len(nrow(grp)), function(i) {
-    m <- grp[i, ]
-    els <- map$elementid[map$category == m$category & map$layer == m$layer &
-                           map$item == m$item]
-    h <- d[d$elementid %in% els, , drop = FALSE]
-    if (nrow(h) == 0) return(NULL)
+  g <- match(.row_key(map[names(grp)]), .row_key(grp))
 
-    # The date first. An instant element carries both balances, so narrowing by
-    # class before narrowing by date would throw one of them away.
-    if (m$periodtype == "instant") {
-      when <- if (m$item == "closing") end else opens
-      h <- h[h$instant %in% when, , drop = FALSE]
-    } else {
-      h <- h[h$enddate %in% end, , drop = FALSE]
-    }
-    if (nrow(h) == 0) return(NULL)
+  # An opening and a closing balance are one element, so the map has it twice.
+  twice <- which(duplicated(map$elementid))
+  one <- match(d$elementid, map$elementid)
+  two <- twice[match(d$elementid, map$elementid[twice])]
+  i <- c(which(!is.na(one)), which(!is.na(two)))
+  k <- g[c(one[!is.na(one)], two[!is.na(two)])]
+  f <- d$filing[i]
 
-    # Then one row per class, summed over the elements that contribute to it.
-    #
-    # Several can. An ordinary purchase and an addition through a merger are
-    # both additions, and a filing reporting both means both -- taking the
-    # first would drop a real movement and leave the block unable to close.
-    # Checked against the corpus: of the eight filings using the merger
-    # element, one uses the ordinary one beside it, and two of the eight using
-    # the division-disposal element use the ordinary disposal too. The pair
-    # that never co-occurs is the two spellings of the disposed depreciation,
-    # where summing and taking the first are the same thing anyway.
-    #
-    # The first dedupe is the taxonomy join, not the filing: a fact comes back
-    # once per statement that presents it.
-    h <- h[!duplicated(paste(h$elementid, h$class, h$value)), , drop = FALSE]
-    h <- .sum_by_class(h)
-    data.frame(file = h$file, cvr = h$cvr, name = name,
-               period_start = h$period_start[1], period_end = end,
-               prev_end = h$prev_end[1],
-               category = m$category, class = h$class, layer = m$layer,
-               item = m$item, label = .movement_label(m$layer, m$item),
-               elementid = h$elementid, value = h$value,
-               decimals = if (is.null(h$decimals)) NA_character_ else h$decimals,
-               currency = currency, stringsAsFactors = FALSE)
-  })
-  rows <- rows[!vapply(rows, is.null, logical(1))]
-  if (length(rows) == 0) return(NULL)
+  # The date. An instant element carries both balances, and which one a fact is
+  # depends on when. The opening balance is dated the last day of the year
+  # before or the first day of this one.
+  instant <- as.numeric(d$instant)[i]
+  is_start <- instant == filing$prev[f] | instant == filing$start[f]
+  is_end <- filing$end[f] ==
+    ifelse(grp$periodtype[k] == "duration", as.numeric(d$enddate)[i], instant)
+  o <- which(ifelse(grp$item[k] == "opening", is_start, is_end))
+  o <- o[order(f[o], k[o], i[o])]
+  i <- i[o]
+  k <- k[o]
+  f <- f[o]
 
-  out <- do.call(rbind, rows)
-  out$source <- "reported"
-  out <- .rescue_blocks(out, d, end)
-  if (fill && first_year) out <- .first_year_opening(out)
-  if (fill) out <- .fill_layers(out)
-  if (fill) out <- .correct_closing(out, d, end)
-  out <- .reconcile_layers(out)
-  if (fill) out <- .add_missing_classes(out, d, end, opens)
-  .note_coverage(out, d, end)
+  # A fact comes back once per statement that presents it.
+  again <- duplicated(paste(f, k, d$elementid[i], d$class[i], d$value[i], sep = "\r"))
+  i <- i[!again]
+  k <- k[!again]
+  f <- f[!again]
+
+  # Then one row per class, summed over the elements that contribute to it.
+  #
+  # Several can. An ordinary purchase and an addition through a merger are
+  # both additions, and a filing reporting both means both -- taking the
+  # first would drop a real movement and leave the block unable to close.
+  # Checked against the corpus: of the eight filings using the merger
+  # element, one uses the ordinary one beside it, and two of the eight using
+  # the division-disposal element use the ordinary disposal too. The pair
+  # that never co-occurs is the two spellings of the disposed depreciation,
+  # where summing and taking the first are the same thing anyway.
+  #
+  # `elementid` keeps the element's name where one contributed and is NA where
+  # several did: naming one of two would say the line came from somewhere it
+  # only half came from.
+  key <- paste(f, k, d$class[i], sep = "\r")
+  row <- match(key, unique(key))
+  first <- which(!duplicated(row))
+  parts <- tabulate(row, length(first))
+  i1 <- i[first]
+  data.frame(
+    filing = f[first], category = grp$category[k[first]], class = d$class[i1],
+    layer = grp$layer[k[first]], item = grp$item[k[first]],
+    label = .movement_label(grp$layer[k[first]], grp$item[k[first]]),
+    elementid = ifelse(parts > 1, NA_character_, d$elementid[i1]),
+    value = .sum_by(d$value[i], row, length(first)),
+    decimals = if (is.null(d$decimals)) rep(NA_character_, length(i1)) else d$decimals[i1],
+    source = rep("reported", length(i1)), stringsAsFactors = FALSE)
 }
 
 
@@ -523,22 +538,59 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 }
 
 
-# One row per asset class, the value summed over the elements that carry it.
-#
-# `elementid` keeps the element's name where one contributed and is NA where
-# several did: naming one of two would say the line came from somewhere it only
-# half came from.
-.sum_by_class <- function(h) {
-  if (nrow(h) <= 1) return(h)
-  key <- ifelse(is.na(h$class), "\r", h$class)
-  if (anyDuplicated(key) == 0) return(h)
+# The blocks of the note by number, in the order they come: one layer of one
+# class in one filing.
+.block_of <- function(rows) {
+  key <- paste(rows$filing, rows$category, rows$class, rows$layer, sep = "\r")
+  match(key, unique(key))
+}
 
-  keep <- !duplicated(key)
-  out <- h[keep, , drop = FALSE]
-  out$value <- as.vector(tapply(h$value, key, sum)[key[keep]])
-  n <- as.vector(table(key)[key[keep]])
-  out$elementid[n > 1] <- NA_character_
-  out
+# Where each block has its opening and closing balance, NA where it has none or
+# more than one.
+.block_ends <- function(rows, block, n) {
+  one <- function(item) {
+    i <- which(rows$item == item)
+    at <- rep(NA_integer_, n)
+    at[block[i]] <- i
+    at[tabulate(block[i], n) != 1] <- NA
+    at
+  }
+  list(open = one("opening"), close = one("closing"))
+}
+
+# Every +1/-1 assignment over a block's movements `v` that hits its `target`,
+# counted, and the signs themselves where there is exactly one.
+#
+# The movements are reported without a usable sign -- a filer writes a disposal
+# positive about as often as negative -- so the question is whether *some*
+# assignment of plus and minus makes the block close. There are at most a
+# handful of movements in a block, so the assignments are enumerated outright
+# rather than solved: for all the blocks with two movements at once, then all
+# with three. More than twelve is 4,096 combinations and counts as no answer.
+.block_signs <- function(v, block, target, tol) {
+  n <- length(target)
+  size <- tabulate(block, n)
+  sign <- rep(NA_real_, length(v))
+  # Nothing to assign: the block closes if it stood still.
+  fits <- as.integer(size == 0 & (abs(target) <= tol) %in% TRUE)
+  by_block <- order(block)
+  for (m in setdiff(unique(size), 0L)) {
+    b <- which(size == m & !is.na(target))
+    if (m > 12 || !length(b)) next
+    i <- matrix(by_block[size[block[by_block]] == m & !is.na(target[block[by_block]])],
+                nrow = m)
+    grid <- as.matrix(expand.grid(rep(list(c(1, -1)), m)))
+    ways <- nrow(grid)
+    off <- abs(grid %*% matrix(v[i], nrow = m) - rep(target[b], each = ways))
+    hit <- off <= rep(tol[b], each = ways)
+    fits[b] <- as.integer(colSums(hit))
+    one <- which(fits[b] == 1L)
+    if (length(one)) {
+      way <- which(hit[, one, drop = FALSE], arr.ind = TRUE)[, 1]
+      sign[i[, one]] <- t(grid[way, , drop = FALSE])
+    }
+  }
+  list(fits = fits, sign = sign)
 }
 
 
@@ -553,33 +605,33 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # must also carry no instant earlier than its year end, so a comparative that
 # was merely left untagged is not read as a beginning. That is the same guard
 # the fixed asset figure used before this table replaced it.
-.first_year_opening <- function(d, tol = 1) {
-  key <- paste(d$category, d$class, d$layer, sep = "\r")
-  add <- lapply(unique(key), function(k) {
-    g <- d[key == k, , drop = FALSE]
-    if (any(g$item == "opening") || !any(g$item == "closing")) return(NULL)
-    if (!any(!g$item %in% c("opening", "closing"))) return(NULL)
+.first_year_opening <- function(rows, filing) {
+  block <- .block_of(rows)
+  n <- max(block)
+  has <- function(what) tabulate(block[what], n) > 0
+  first <- which(!duplicated(block))
+  add <- which(filing$first_year[rows$filing[first]] & !has(rows$item == "opening") &
+                 has(rows$item == "closing") &
+                 has(!rows$item %in% c("opening", "closing")))
+  if (!length(add)) return(rows)
 
-    r <- g[1, , drop = FALSE]
-    r$item <- "opening"
-    r$label <- .movement_label(r$layer, "opening")
-    r$elementid <- NA_character_
-    r$value <- 0
-    r$source <- "derived: first year"
-    r
-  })
-  add <- add[!vapply(add, is.null, logical(1))]
-  if (length(add) == 0) return(d)
+  r <- rows[first[add], , drop = FALSE]
+  r$item <- "opening"
+  r$label <- .movement_label(r$layer, "opening")
+  r$elementid <- NA_character_
+  r$value <- 0
+  r$source <- "derived: first year"
 
   # In note order: an opening balance belongs at the top of its block.
-  out <- rbind(d, do.call(rbind, add))
-  ord <- order(match(paste(out$category, out$layer),
-                     unique(paste(d$category, d$layer))),
-               match(out$item, c("opening", "additions", "disposals",
-                                 "transfers", "charge", "reversals",
-                                 "revaluations", "adjustments",
-                                 "net additions", "closing")))
-  out[ord, , drop = FALSE]
+  part <- paste(rows$filing, rows$category, rows$layer, sep = "\r")
+  out <- rbind(rows, r)
+  touched <- out$filing %in% r$filing
+  part <- match(paste(out$filing, out$category, out$layer, sep = "\r"), unique(part))
+  item <- match(out$item, c("opening", "additions", "disposals", "transfers",
+                            "charge", "reversals", "revaluations", "adjustments",
+                            "net additions", "closing"))
+  out[order(out$filing, ifelse(touched, part, 0), ifelse(touched, item, 0)), ,
+      drop = FALSE]
 }
 
 
@@ -596,52 +648,47 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # asset that was never revalued has no revaluation, so absence is nought here.
 # That is the one assumption in this function, and it is why a derived figure
 # says so in `source`.
-.fill_layers <- function(d, tol = 1) {
-  key <- paste(d$category, d$class, d$item, sep = "\r")
-  add <- lapply(unique(key[d$item %in% c("opening", "closing")]), function(k) {
-    g <- d[key == k, , drop = FALSE]
-    v <- function(l) {
-      z <- g$value[g$layer == l]
-      if (length(z) == 1) z else NA_real_
-    }
-    cost <- v("cost"); dep <- v("depreciation"); carry <- v("carrying")
-    rev  <- v("revaluation"); rev0 <- if (is.na(rev)) 0 else rev
+.fill_layers <- function(rows) {
+  ends <- which(rows$item %in% c("opening", "closing"))
+  if (!length(ends)) return(rows)
+  key <- paste(rows$filing, rows$category, rows$class, rows$item, sep = "\r")[ends]
+  k <- match(key, unique(key))
+  n <- max(k)
+  v <- function(layer) {
+    i <- which(rows$layer[ends] == layer)
+    out <- rep(NA_real_, n)
+    out[k[i]] <- rows$value[ends[i]]
+    out[tabulate(k[i], n) != 1] <- NA
+    out
+  }
+  cost <- v("cost")
+  dep <- v("depreciation")
+  carry <- v("carrying")
+  rev <- v("revaluation")
+  rev[is.na(rev)] <- 0
+  layer <- ifelse(is.na(cost), "cost", ifelse(is.na(dep), "depreciation", "carrying"))
+  # More left than the asset cost is a write-up the note does not tag, and no
+  # depreciation below zero.
+  add <- which(is.na(cost) + is.na(dep) + is.na(carry) == 1 &
+                 !(layer == "depreciation" & cost + rev - carry < -1))
+  if (!length(add)) return(rows)
 
-    miss <- c(cost = is.na(cost), depreciation = is.na(dep),
-              carrying = is.na(carry))
-    if (sum(miss) != 1) return(NULL)
-
-    layer <- names(miss)[miss]
-    value <- switch(layer,
-      cost         = carry + dep - rev0,
-      depreciation = cost - carry + rev0,
-      carrying     = cost - dep + rev0)
-    if (is.na(value)) return(NULL)
-
-    r <- g[1, , drop = FALSE]
-    r$layer <- layer
-    r$label <- .movement_label(layer, r$item)
-    r$elementid <- NA_character_
-    r$value <- value
-    r$source <- "derived: layers"
-    r$flip <- 1
-    r
-  })
-  add <- add[!vapply(add, is.null, logical(1))]
-  if (length(add) == 0) return(d)
-  rbind(d, do.call(rbind, add))
+  r <- rows[ends[match(add, k)], , drop = FALSE]
+  r$layer <- layer[add]
+  r$label <- .movement_label(r$layer, r$item)
+  r$elementid <- NA_character_
+  r$value <- ifelse(layer == "cost", carry + dep - rev,
+             ifelse(layer == "depreciation", cost - carry + rev, cost - dep + rev))[add]
+  r$source <- "derived: layers"
+  r$flip <- 1
+  out <- rbind(rows, r)
+  out[order(out$filing), , drop = FALSE]
 }
 
 
 # Does each block of the note close, and with which signs?
 #
 # A layer is a roll-forward: opening plus the year's movements equals closing.
-# The movements are reported without a usable sign -- a filer writes a disposal
-# positive about as often as negative -- so the question is whether *some*
-# assignment of plus and minus makes the block close. There are at most a
-# handful of movements in a block, so the assignments are enumerated outright
-# rather than solved.
-#
 # Every row ends with a sign, and `sign_source` says where it came from,
 # because the three answers are not equally strong:
 #
@@ -654,58 +701,52 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # * `"solved"` -- the block closes for exactly this assignment.
 # * `"convention"` -- nothing could be solved, so the direction is taken from
 #   what the row is. See .conventional_sign().
-.reconcile_layers <- function(d, tol = 1) {
-  d$reconciled <- NA
-  d$sign <- NA_real_
-  d$sign_source <- NA_character_
+.reconcile_layers <- function(rows, tol = 1) {
+  block <- .block_of(rows)
+  n <- max(block)
+  ends <- .block_ends(rows, block, n)
+  move <- !rows$item %in% c("opening", "closing")
+  # A block with no opening, no closing, or nothing between them states no
+  # arithmetic, so there is nothing to be right or wrong about.
+  judged <- !is.na(ends$open) & !is.na(ends$close) & tabulate(block[move], n) > 0
 
-  bal <- d$item %in% c("opening", "closing")
-  d$sign[bal] <- 1
-  d$sign_source[bal] <- "balance"
-
-  key <- paste(d$category, d$class, d$layer, sep = "\r")
-  for (k in unique(key)) {
-    i <- which(key == k)
-    g <- d[i, ]
-    open  <- g$value[g$item == "opening"]
-    close <- g$value[g$item == "closing"]
-    mv    <- which(!g$item %in% c("opening", "closing"))
-
-    # A block with no opening, no closing, or nothing between them states no
-    # arithmetic, so there is nothing to be right or wrong about.
-    if (length(open) != 1 || length(close) != 1 || length(mv) == 0) next
-
-    # A movement reported as nought says nothing about its own sign, and both
-    # readings of it close the block. Leaving it in the search makes every such
-    # block ambiguous and throws away the signs of the movements that are not
-    # nil -- which is most of the corpus, because a filer who tags a nil
-    # disposal tags a real addition beside it.
-    nil <- mv[abs(g$value[mv]) <= tol]
-    real <- setdiff(mv, nil)
-
-    target <- close - open
-    fits <- .sign_fits(g$value[real], target, tol)
-    # Then within the rounding the filing states. Only then: an exact reading
-    # is the better one, and with more room more than one may fit.
-    if (!length(fits))
-      fits <- .sign_fits(g$value[real], target,
-                         max(tol, .room("decimals", g$decimals, g$value)))
-
-    d$reconciled[i] <- length(fits) > 0
-    d$sign[i[nil]] <- 1
-    d$sign_source[i[nil]] <- "solved"
-    if (length(fits) == 1) {
-      d$sign[i[real]] <- fits[[1]]
-      d$sign_source[i[real]] <- "solved"
-    }
+  # A movement reported as nought says nothing about its own sign, and both
+  # readings of it close the block. Leaving it in the search makes every such
+  # block ambiguous and throws away the signs of the movements that are not
+  # nil -- which is most of the corpus, because a filer who tags a nil
+  # disposal tags a real addition beside it.
+  move <- move & judged[block]
+  nil <- move & abs(rows$value) <= tol
+  real <- which(move & !nil)
+  target <- ifelse(judged, rows$value[ends$close] - rows$value[ends$open], NA)
+  got <- .block_signs(rows$value[real], block[real], target, rep(tol, n))
+  # Then within the rounding the filing states. Only then: an exact reading
+  # is the better one, and with more room more than one may fit.
+  again <- which(judged & got$fits == 0)
+  if (length(again)) {
+    room <- pmax(tol, .sum_by(.half_unit(rows$decimals, rows$value), block, n))
+    looser <- .block_signs(rows$value[real], block[real],
+                           ifelse(seq_len(n) %in% again, target, NA), room)
+    got$fits[again] <- looser$fits[again]
+    i <- block[real] %in% again
+    got$sign[i] <- looser$sign[i]
   }
 
-  todo <- is.na(d$sign)
-  if (any(todo)) {
-    d$sign[todo] <- .conventional_sign(d$item[todo], d$value[todo])
-    d$sign_source[todo] <- "convention"
-  }
-  d
+  rows$reconciled <- ifelse(judged, got$fits > 0, NA)[block]
+  rows$sign <- NA_real_
+  rows$sign_source <- NA_character_
+  bal <- rows$item %in% c("opening", "closing")
+  rows$sign[bal | nil] <- 1
+  rows$sign_source[bal] <- "balance"
+  rows$sign_source[nil] <- "solved"
+  solved <- !is.na(got$sign)
+  rows$sign[real[solved]] <- got$sign[solved]
+  rows$sign_source[real[solved]] <- "solved"
+
+  todo <- is.na(rows$sign)
+  rows$sign[todo] <- .conventional_sign(rows$item[todo], rows$value[todo])
+  rows$sign_source[todo] <- "convention"
+  rows
 }
 
 
@@ -754,44 +795,38 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # note's closing carrying amount against the balance sheet line at the same
 # date -- the total row where the filer tagged one, and the classes summed
 # where it did not.
-.note_coverage <- function(d, facts, end, tol = 1) {
-  line <- list(tangible = "PropertyPlantAndEquipment",
-               intangible = "IntangibleAssets")
-  d$covers_balance <- NA
-
-  # unique(): a fact comes back once per statement that presents it, and the
-  # balance sheet total appears in three or four of them.
-  bs_of <- function(el) {
-    v <- unique(facts$value[facts$elementid %in% el & facts$instant %in% end &
-                              is.na(facts$dimensions)])
-    if (length(v) == 1 && !is.na(v)) v else NA_real_
-  }
-
-  # Every class was rounded on its own, so a sum of them may miss the line.
-  room <- function(cats) {
-    i <- which(d$category %in% cats & d$layer %in% "carrying" &
-                 d$item %in% "closing" & !is.na(d$class))
-    j <- match(unlist(line[cats]), facts$elementid)
-    max(tol, .room("decimals", c(d$decimals[i], facts$decimals[j]),
-                   c(d$value[i], facts$value[j])))
-  }
+#
+# One row per filing and one column per category in what follows.
+.note_coverage <- function(rows, d, filing, tol = 1) {
+  cats <- names(.ASSET_TOTAL)
+  n <- nrow(filing)
+  by_cat <- function(f) vapply(cats, f, numeric(n), USE.NAMES = FALSE) |>
+    matrix(nrow = n)
+  closing <- rows$layer %in% "carrying" & rows$item %in% "closing"
 
   # The note's own total: the class rows summed. Only a class-broken note says
   # anything here -- where the filer tagged one undimensioned figure, that
   # figure *is* the balance sheet line, and comparing them would be a tautology
   # reported as a check.
-  note_of <- function(cat) {
-    g <- d[d$category %in% cat & d$layer %in% "carrying" &
-             d$item %in% "closing", , drop = FALSE]
-    if (!any(!is.na(g$class))) NA_real_ else sum(g$value[!is.na(g$class)])
-  }
+  note <- by_cat(function(cat) {
+    i <- which(closing & rows$category == cat & !is.na(rows$class))
+    s <- .sum_by(rows$value[i], rows$filing[i], n)
+    ifelse(tabulate(rows$filing[i], n) > 0, s, NA_real_)
+  })
+  balance <- .balance_lines(d, filing$end)
+  total <- balance[, .ASSET_TOTAL, drop = FALSE]
 
-  for (cat in unique(d$category)) {
-    bs <- bs_of(line[[cat]])
-    nt <- note_of(cat)
-    if (is.na(bs) || is.na(nt)) next
-    d$covers_balance[d$category == cat] <- abs(nt - bs) <= room(cat)
-  }
+  # Every class was rounded on its own, so a sum of them may miss the line.
+  half <- if (is.null(d$decimals)) numeric(nrow(rows)) else
+    .half_unit(rows$decimals, rows$value)
+  room <- by_cat(function(cat) {
+    i <- which(closing & rows$category == cat & !is.na(rows$class))
+    j <- match(paste(seq_len(n), .ASSET_TOTAL[[cat]]), paste(d$filing, d$elementid))
+    .sum_by(half[i], rows$filing[i], n) +
+      if (is.null(d$decimals)) 0 else .half_unit(d$decimals[j], d$value[j])
+  })
+  covers <- abs(note - total) <= pmax(tol, room)
+  rows$covers_balance <- covers[cbind(rows$filing, match(rows$category, cats))]
 
   # And the two notes together against the whole of fixed assets. A note can
   # account for its own line and still leave the company's fixed assets
@@ -799,34 +834,36 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
   # says nothing about its intangibles passes the check above twice over and
   # this one not at all. Financial assets are deliberately outside both: buying
   # shares in a subsidiary is not capital formation.
-  d$covers_fixed_assets <- NA
+  #
   # Where the total is not stated, the lines it would be the sum of are.
-  of_lines <- function(cat) {
-    v <- vapply(.asset_lines(cat), bs_of, numeric(1))
-    if (all(is.na(v))) NA_real_ else sum(v, na.rm = TRUE)
-  }
-  bs <- c(bs_of("IntangibleAssets"), bs_of("PropertyPlantAndEquipment"))
-  if (is.na(bs[1])) bs[1] <- of_lines("intangible")
-  if (is.na(bs[2])) bs[2] <- of_lines("tangible")
+  of_lines <- by_cat(function(cat) {
+    b <- balance[, .asset_lines(cat), drop = FALSE]
+    ifelse(rowSums(!is.na(b)) > 0, rowSums(b, na.rm = TRUE), NA_real_)
+  })
+  total <- ifelse(is.na(total), of_lines, total)
   # A category scheduled undivided, beside one that is broken down, is
   # accounted for in full.
-  nt <- vapply(c("intangible", "tangible"), function(cat) {
-    g <- d[d$category %in% cat, , drop = FALSE]
-    whole <- g$value[g$layer == "carrying" & g$item == "closing" & is.na(g$class)]
-    if (nrow(g) && all(is.na(g$class)) && any(g$layer != "carrying") &&
-        length(whole) == 1 && any(!is.na(d$class))) whole else note_of(cat)
-  }, numeric(1))
+  some_class <- tabulate(rows$filing[!is.na(rows$class)], n) > 0
+  note <- ifelse(is.na(note), by_cat(function(cat) {
+    here <- rows$category == cat
+    i <- which(here & closing & is.na(rows$class))
+    whole <- .sum_by(rows$value[i], rows$filing[i], n)
+    undivided <- tabulate(rows$filing[here & !is.na(rows$class)], n) == 0 &
+      tabulate(rows$filing[here & rows$layer != "carrying"], n) > 0 &
+      tabulate(rows$filing[i], n) == 1
+    ifelse(undivided & some_class, whole, NA_real_)
+  }), note)
 
   # A line the balance sheet does not state is nought, not unknown: a company
   # with no intangible assets has no intangible assets. But a note that is
   # missing where the balance sheet does carry the line is exactly the gap this
   # is looking for, so that case counts as nought on the note's side and the
   # check fails, which is the point.
-  if (any(!is.na(bs)) && any(!is.na(nt))) {
-    z <- function(v) sum(ifelse(is.na(v), 0, v))
-    d$covers_fixed_assets <- abs(z(nt) - z(bs)) <= room(names(line))
-  }
-  d
+  known <- rowSums(!is.na(total)) > 0 & rowSums(!is.na(note)) > 0
+  off <- abs(rowSums(note, na.rm = TRUE) - rowSums(total, na.rm = TRUE))
+  rows$covers_fixed_assets <-
+    ifelse(known, off <= pmax(tol, rowSums(room)), NA)[rows$filing]
+  rows
 }
 
 
@@ -842,34 +879,30 @@ xbrl_movements <- function(x, category = c("tangible", "intangible"),
 # comparative belongs to, so the opening balance is matched to the closing
 # balance of the filing that ended on that date -- a company with a gap in its
 # filings gets no match rather than a wrong one.
-.carry_forward <- function(d, tol = 1) {
+.carry_forward <- function(d, filing, tol = 1) {
   d$continuous <- NA
-  close <- d[d$item %in% "closing", , drop = FALSE]
-  if (nrow(close) == 0) return(d)
+  close <- which(d$item %in% "closing")
+  if (!length(close)) return(d)
 
-  k <- function(z, when)
-    paste(z$cvr, z$category, z$class, z$layer, when, sep = "\r")
-
+  key <- function(i, when)
+    paste(d$cvr[i], d$category[i], d$class[i], d$layer[i], when, sep = "\r")
   open <- which(d$item %in% "opening")
-  hit <- match(k(d[open, , drop = FALSE], d$prev_end[open]),
-               k(close, close$period_end))
+  hit <- close[match(key(open, filing$prev[d$filing[open]]),
+                     key(close, filing$end[d$filing[close]]))]
   # The comparative is often in thousands beside a year given to the krone.
-  room <- vapply(seq_along(open), function(i) {
-    if (is.na(hit[i])) return(tol)
-    max(tol, .room("decimals", c(d$decimals[open[i]], close$decimals[hit[i]]),
-                   c(d$value[open[i]], close$value[hit[i]])))
-  }, numeric(1))
-  d$continuous[open] <- ifelse(is.na(hit), NA,
-                               abs(d$value[open] - close$value[hit]) <= room)
+  half <- .half_unit(d$decimals, d$value)
+  d$continuous[open] <- abs(d$value[open] - d$value[hit]) <=
+    pmax(tol, half[open] + half[hit])
 
   # The verdict belongs to the block, not to the one row the comparison was
   # made on. `reconciled` and the two coverage columns are already set on every
   # row of their block, and a column that is NA on three rows in four reads as
   # "nobody checked" rather than "this is asked of the opening balance".
-  blk <- paste(d$file, d$category, d$class, d$layer, sep = "\r")
-  v <- tapply(d$continuous, blk,
-              function(z) if (all(is.na(z))) NA else all(z, na.rm = TRUE))
-  d$continuous <- as.vector(v[blk])
+  block <- .block_of(d)
+  n <- max(block)
+  known <- tabulate(block[!is.na(d$continuous)], n) > 0
+  broken <- tabulate(block[d$continuous %in% FALSE], n) > 0
+  d$continuous <- ifelse(known, !broken, NA)[block]
   d
 }
 

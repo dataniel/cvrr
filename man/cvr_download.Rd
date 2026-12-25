@@ -13,8 +13,9 @@ from \code{\link[=cvr_hits]{cvr_hits()}}.}
 \item{path}{Directory to download into. Created automatically if it does
 not exist.}
 
-\item{sleep}{Seconds to wait between downloads. Must be at least 1; the
-default of 3 matches the API's expectations for bulk retrieval.}
+\item{sleep}{Seconds from the start of one download to the start of the
+next. Must be at least 1; the default of 3 matches the API's expectations
+for bulk retrieval.}
 
 \item{overwrite}{What to do about files that already exist. \code{FALSE}
 (default) aborts before downloading anything; \code{"skip"} leaves them alone
@@ -57,8 +58,7 @@ files[!files$downloaded, ]
 \seealso{
 \code{\link[=fetch_reports]{fetch_reports()}}, which searches and downloads in one call;
 \code{\link[=cvr_query]{cvr_query()}}, \code{\link[=cvr_search]{cvr_search()}}, \code{\link[=cvr_hits]{cvr_hits()}}, and \code{\link[=read_xbrl]{read_xbrl()}}
-for the machine-readable filings. A PDF filing has no parser here; it
-goes through \code{taxmill}.
+for the machine-readable filings and \code{\link[=pdf_text]{pdf_text()}} for the printed ones.
 
 Other cvr:
 \code{\link[=clean_cvr]{clean_cvr()}},

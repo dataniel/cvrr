@@ -41,11 +41,13 @@
 #'   auditor's report. They are the whole of what [xbrl_company()] reads, so
 #'   dropping them would mean reading every filing twice. They come back with
 #'   `statement` `NA`.
-#' * **Facts whose taxonomy version is unknown**, because the filing declares
-#'   an entry point newer than the packaged tables. Every taxonomy column is
-#'   `NA` and one warning names the version, so a filing from a taxonomy this
-#'   release has not caught up with degrades to its raw facts instead of
-#'   disappearing. [read_taxonomy()] on the published package fixes it.
+#' * **Facts whose taxonomy is unknown**, because the filing declares an entry
+#'   point no version has. Every taxonomy column is `NA` and one warning names
+#'   it, so the filing degrades to its raw facts instead of disappearing.
+#'
+#' A filing that is merely newer than the packaged tables is placed by the
+#' newest version they hold, and a message says so -- see
+#' [cvrr_taxonomy_tables] for how close that comes.
 #'
 #' @section One row per statement:
 #' An element belongs to every statement that presents it, and many do:
@@ -55,10 +57,11 @@
 #' statement, and never sum across them.
 #'
 #' @param x A tibble from [read_xbrl()].
-#' @param taxonomy A `cvrr_taxonomy` from [read_taxonomy()], or a list of them.
-#'   `NULL`, the default, uses the taxonomies packaged with cvrr -- see
-#'   [cvrr_taxonomy_tables] -- which covers 20121001 to 20251001 and needs
-#'   nothing on disk. Pass a package only for a taxonomy those do not hold.
+#' @param taxonomy A `cvrr_taxonomy` from [read_taxonomy()], or a list of them,
+#'   for taxonomies newer than those packaged with cvrr. They are used for the
+#'   filings that declare them, and the packaged ones for the rest. `NULL`, the
+#'   default, uses the packaged ones alone -- see [cvrr_taxonomy_tables] --
+#'   which cover 20121001 to 20251001 and need nothing on disk.
 #' @param dimensions If `TRUE` (default), each dimension present in the data
 #'   gets its own column holding the member that applies, named `dim_` plus
 #'   the dimension's local name -- `dim_ClassesOfPropertyPlantAndEquipment`,
@@ -85,7 +88,7 @@
 #' @family taxonomy
 #'
 #' @importFrom cli cli_abort cli_warn cli_alert_success cli_progress_bar
-#' @importFrom cli cli_progress_update cli_progress_done cli_progress_message
+#' @importFrom cli cli_progress_done cli_progress_message
 #' @importFrom data.table rbindlist
 #' @importFrom tibble as_tibble
 #' @export
@@ -99,80 +102,51 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
       "{.arg x} has no {.field schemaref} column.",
       "i" = "Read the filings with {.fn read_xbrl}; it records the taxonomy each declares."
     ))
+  # Twice would give every fact one row for each pair of statements.
+  if ("statement" %in% names(x))
+    cli::cli_abort(c(
+      "{.arg x} has its taxonomy already.",
+      "i" = "{.fn read_xbrl} joins it on. Read with {.code taxonomy = FALSE} to join another."))
 
   refs <- unique(x$schemaref)
   refs <- refs[!is.na(refs)]
   # A filing that names no taxonomy is not an error: it is a filing nothing can
   # be said about beyond its own facts, and that is what comes back.
-  if (length(refs) == 0) {
+  if (length(refs) == 0)
     cli::cli_warn(c(
       "No filing in {.arg x} declares a taxonomy.",
       "i" = "A filing names one in {.field link:schemaRef}; these do not.",
       "i" = "The facts come back with every taxonomy column {.field NA}."))
-    return(.blank_structure(x))
-  }
 
-  # One entry point at a time, and said out loud: on a corpus this is a merge
-  # over a million rows per version and it is where read_xbrl() spends the
-  # minute after its progress bar has finished.
-  # The id is captured and passed: cli ties a bar to the frame that made it,
-  # and the update here happens inside lapply's closure, which is a different
-  # one.
-  pb <- if (length(refs) > 1L)
-    cli::cli_progress_bar("Resolving the taxonomy", total = length(refs))
+  # Said out loud: on a corpus this comes after read_xbrl()'s progress bar has
+  # finished, and silence there reads as a hang.
+  many <- length(refs) > 1L
+  if (many) cli::cli_progress_message("Placing the facts in the statements")
 
-  unknown <- character()
-  out <- lapply(refs, function(ref) {
-    if (!is.null(pb)) cli::cli_progress_update(id = pb)
-    d  <- x[x$schemaref %in% ref, ]
-    st <- .structure_for(ref, taxonomy)
-    if (is.null(st)) {
-      unknown <<- c(unknown, basename(ref))
-      # The columns still appear, empty. Code downstream asks whether a fact is
-      # a statement line, not whether the column exists, and a corpus that
-      # spans a taxonomy release must not change shape halfway through.
-      return(.blank_structure(d))
-    }
-    # all.x keeps the facts the taxonomy places in no statement. They are what
-    # xbrl_company() reads, and re-reading every filing to get them back would
-    # cost more than the rows do.
-    #
-    # Back in the filing's own order afterwards. merge() leaves the order of
-    # rows with the same key open, and where a filing states one line with two
-    # amounts the checks take the first: which one that was then depended on
-    # which other filings were read with it.
-    d$.row <- seq_len(nrow(d))
-    m <- merge(d, st, by = c("namespace", "elementid"), all.x = TRUE)
-    m <- m[order(m$.row, m$statement, m$code), , drop = FALSE]
-    m$.row <- NULL
-    m
-  })
+  tables <- lapply(refs, .structure_for, taxonomy = taxonomy)
+  own <- vapply(refs, function(r) !is.null(.taxonomy_for(r, taxonomy)), NA)
+  .say_standins(refs[!own])
+  unknown <- unique(basename(refs[vapply(tables, is.null, NA)]))
   if (length(unknown))
     cli::cli_warn(c(
-      "No packaged taxonomy holds {.val {unique(unknown)}}.",
+      "No packaged taxonomy holds {.val {unknown}}.",
       "i" = "Those facts keep their values; every taxonomy column is {.field NA}.",
       "i" = "Read the published package with {.fn read_taxonomy} and pass it in."))
 
-  if (!is.null(pb)) cli::cli_progress_done(id = pb)
-  out <- tibble::as_tibble(data.table::rbindlist(out, fill = TRUE))
-  if (nrow(out) == 0) return(out)
+  at <- .place_facts(x, refs, tables)
+  by <- c("namespace", "elementid")
+  period <- x$instant
+  period[is.na(period)] <- x$enddate[is.na(period)]
+  said <- append(.read_dimensions(x, refs, taxonomy, dimensions),
+                 list(period = period), after = 3)
+  out <- tibble::as_tibble(c(
+    lapply(as.list(x)[c(by, setdiff(names(x), by))], `[`, at$row),
+    lapply(at$lines, `[`, at$line),
+    lapply(said, `[`, at$row)))
+  out <- .own_lines(out)
+  attr(out, "failed") <- attr(x, "failed")
 
-  # The tail is not free either -- spreading the dimensions into columns
-  # touches every dimensioned fact -- so the summary comes after it, not
-  # before. A line that says "done" while a second of work remains is the
-  # whole complaint.
-  if (!is.null(pb)) cli::cli_progress_message("Placing the facts in the statements")
-
-  out <- .add_basis(out, .defaults_for(refs[1], taxonomy))
-  out$is_line <- .is_statement_line(out$dimensions)
-
-  # Not ifelse(): it drops the Date class and hands back a bare number.
-  out$period <- out$instant
-  out$period[is.na(out$period)] <- out$enddate[is.na(out$period)]
-
-  if (dimensions) out <- .spread_dimensions(out)
-
-  if (!is.null(pb)) {
+  if (many) {
     cli::cli_progress_done()
     placed <- sum(!is.na(out$statement))
     cli::cli_alert_success(
@@ -181,18 +155,64 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
   out
 }
 
-# The taxonomy's columns, present and empty, for facts no taxonomy explains.
-.blank_structure <- function(d) {
-  d$statement  <- NA_character_
-  d$code       <- NA_character_
-  d$depth      <- NA_integer_
-  d$label      <- NA_character_
-  d$balance    <- NA_character_
-  d$periodtype <- NA_character_
-  d$is_total   <- NA
-  d$is_leaf    <- NA
-  d$abstract   <- NA
-  d
+# The versions the packaged tables do not hold, and the one read in their
+# place. Not a warning: nothing is missing, and there is nothing that must be
+# done about it.
+.say_standins <- function(refs) {
+  use <- vapply(refs, .standin_ref, "", USE.NAMES = FALSE)
+  if (all(use == refs)) return(invisible(NULL))
+  was <- .taxonomy_version(refs[use != refs])
+  now <- .taxonomy_version(use[use != refs])
+  said <- unique(sprintf("Taxonomy %s is not packaged with cvrr; read with %s.", was, now))
+  cli::cli_inform(c(
+    stats::setNames(said, rep("i", length(said))),
+    " " = "{.fn read_taxonomy} on the published package gives the filings their own."))
+}
+
+# What the taxonomy says of a fact. The columns are there for every filing,
+# empty where no taxonomy explains it: code downstream asks whether a fact is a
+# statement line, not whether the column exists, and a corpus that spans a
+# taxonomy release must not change shape halfway through.
+.STRUCTURE_COLS <- c("statement", "code", "depth", "label", "balance",
+                     "periodtype", "is_total", "is_leaf", "abstract")
+
+# Each fact on the lines that present its element: `row` of `x` and `line` of
+# `lines`, once for every statement it is in. A fact in no statement keeps one
+# row, without a line -- they are what xbrl_company() reads -- and so does one
+# whose filing names no taxonomy, or one that is not held.
+#
+# The facts stay in the order of the filing. Where a filing states one line
+# with two amounts the checks take the first, and which one that is must not
+# depend on which other filings were read with it.
+.place_facts <- function(x, refs, tables) {
+  key <- paste(x$namespace, x$elementid)
+  rows <- split(seq_len(nrow(x)), factor(match(x$schemaref, refs), seq_along(refs)))
+  times <- rep(1L, nrow(x))
+  first <- rep(NA_integer_, nrow(x))
+  above <- 0L
+  for (k in seq_along(refs)) {
+    st <- tables[[k]]
+    if (is.null(st)) next
+    # The lines of an element together, so that its first one and their number
+    # say where they all are.
+    of <- paste(st$namespace, st$elementid)
+    o <- order(of, st$statement, st$code, method = "radix")
+    of <- of[o]
+    tables[[k]] <- st[o, .STRUCTURE_COLS]
+    i <- rows[[k]]
+    j <- match(key[i], of)
+    hit <- !is.na(j)
+    first[i[hit]] <- above + j[hit]
+    times[i[hit]] <- tabulate(match(of, of), length(of))[j[hit]]
+    above <- above + length(of)
+  }
+  lines <- as.list(data.table::rbindlist(tables))
+  if (!length(lines))
+    lines <- list(statement = NA_character_, code = NA_character_, depth = NA_integer_,
+                  label = NA_character_, balance = NA_character_,
+                  periodtype = NA_character_, is_total = NA, is_leaf = NA, abstract = NA)
+  row <- rep(seq_len(nrow(x)), times)
+  list(row = row, line = first[row] + sequence(times) - 1L, lines = lines)
 }
 
 # Which of the supplied packages can resolve this schemaRef, by catalog rule.
@@ -350,19 +370,77 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
   )
 }
 
-# Consolidated or parent, from the tag if there is one and from the taxonomy's
-# declared default if there is not.
-.add_basis <- function(x, defaults) {
-  dflt <- defaults$default_member[grepl("ConsolidatedSolo", defaults$dimension)]
-  dflt <- if (length(dflt)) dflt[1] else NA_character_
+# -- the lines a filer has named itself ----------------------------------------
 
-  tagged <- .dimension_member(x$dimensions, x$explicit_member, "ConsolidatedSolo")
-  member <- ifelse(is.na(tagged), dflt, tagged)
-  x$basis <- ifelse(is.na(member), NA_character_,
-                    ifelse(grepl("ConsolidatedMember$", member),
-                           "consolidated", "parent"))
-  x$basis_source <- ifelse(is.na(tagged), "default", "tagged")
+# A cash flow that fits no element of the taxonomy is tagged as a component of
+# its activity. All of them have the same element, and are told apart by a
+# number of the filer's own, with the name in a fact beside it. Each is a line
+# of the statement, so it gets the name it has in print and a code of its own
+# below the element's.
+.COMPONENTS <- paste0("AmountOfComponentOfCashFlowsFromUsedIn",
+                      c("Operating", "Investing", "Financing"), "Activities")
+
+.own_lines <- function(x) {
+  i <- which(x$elementid %in% .COMPONENTS)
+  if (!length(i)) return(x)
+  own <- "IdentificationOfComponentOfCashFlows"
+  number <- function(k) .dimension_member(x$dimensions[k], x$explicit_member[k], own)
+  id <- number(i)
+  i <- i[!is.na(id)]
+  id <- id[!is.na(id)]
+  rest <- gsub("^;|;$", "", gsub(paste0("(^|;)[^;]*", own, "[^;]*"), "", x$dimensions[i]))
+  x$is_line[i] <- .is_statement_line(ifelse(nzchar(rest), rest, NA_character_))
+
+  j <- which(x$elementid %in% sub("^Amount", "Name", .COMPONENTS) & nzchar(x$fact))
+  key <- function(k, id) paste(x$file[k], sub("^(Amount|Name)", "", x$elementid[k]), id, sep = "\r")
+  name <- x$fact[j][match(key(i, id), key(j, number(j)))]
+  x$label[i] <- ifelse(is.na(name), x$label[i], name)
+  # The filer's number, or for one that is not a number its place among them.
+  n <- suppressWarnings(as.integer(id))
+  n[is.na(n)] <- 900L + match(id[is.na(n)], unique(id[is.na(n)]))
+  x$code[i] <- ifelse(is.na(x$code[i]), NA_character_, sprintf("%s.%03d", x$code[i], n))
+  x$depth[i] <- x$depth[i] + 1L
   x
+}
+
+# What tells one line of a statement from another: its element, and for one the
+# filer has named itself the code too, because those share theirs.
+.line_id <- function(elementid, code)
+  ifelse(elementid %in% .COMPONENTS, paste(elementid, code), elementid)
+
+# What the dimensions of each fact say: consolidated or parent, whether it is
+# the statement line itself, and with `spread` a column for every dimension.
+#
+# Worked out once for every combination there is. A corpus has a few thousand
+# of them in more than a million facts.
+.read_dimensions <- function(x, refs, taxonomy, spread) {
+  code <- function(v) match(v, unique(v))
+  d <- code(x$dimensions)
+  m <- code(x$explicit_member)
+  r <- match(x$schemaref, refs, nomatch = 0L)
+  key <- d + max(d, 0) * (m + max(m, 0) * r)
+  one <- which(!duplicated(key))
+  back <- match(key, key[one])
+  dims <- x$dimensions[one]
+  members <- x$explicit_member[one]
+
+  # From the tag if there is one, and from the default the filing's own
+  # taxonomy declares if there is not. Its own: with the default taken from the
+  # first filing for all of them, one with an unknown taxonomy at the head of a
+  # folder left every figure in it neither the parent's nor the group's.
+  dflt <- vapply(refs, function(ref) {
+    of <- .defaults_for(ref, taxonomy)
+    of$default_member[grepl("ConsolidatedSolo", of$dimension)][1] %||% NA_character_
+  }, "")
+  tagged <- .dimension_member(dims, members, "ConsolidatedSolo")
+  member <- ifelse(is.na(tagged), c(NA, dflt)[r[one] + 1L], tagged)
+  out <- list(
+    basis = ifelse(is.na(member), NA_character_,
+                   ifelse(grepl("ConsolidatedMember$", member), "consolidated", "parent")),
+    basis_source = ifelse(is.na(tagged), "default", "tagged"),
+    is_line = .is_statement_line(dims))
+  if (spread) out <- c(out, .spread_dimensions(dims, members))
+  lapply(out, `[`, back)
 }
 
 # A figure carrying no dimension beyond consolidated/solo is the statement line
@@ -377,15 +455,13 @@ add_taxonomy <- function(x, taxonomy = NULL, dimensions = TRUE) {
 # them by excluding the known column names instead means any character column
 # a caller adds -- a taxonomy version, a source file -- is mistaken for a
 # dimension and silently checked as one.
-.spread_dimensions <- function(x) {
-  long <- .dimension_pairs(x$dimensions, x$explicit_member)
-  for (d in unique(long$dimension)) {
-    nm <- paste0("dim_", sub("Dimension$", "", sub("^[^:]+:", "", d)))
-    if (nm %in% names(x)) next
-    x[[nm]] <- sub("Member$", "", sub("^[^:]+:", "",
-                    .member_of(long, length(x$dimensions), d)))
-  }
-  x
+.spread_dimensions <- function(dims, members) {
+  long <- .dimension_pairs(dims, members)
+  each <- unique(long$dimension)
+  if (!length(each)) return(list())
+  names(each) <- paste0("dim_", sub("Dimension$", "", sub("^[^:]+:", "", each)))
+  lapply(each[!duplicated(names(each))], function(d)
+    sub("Member$", "", sub("^[^:]+:", "", .member_of(long, length(dims), d))))
 }
 
 # Every (fact, dimension, member) triple, split once. The dimensions and their

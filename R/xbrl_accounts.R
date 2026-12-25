@@ -48,10 +48,9 @@
 #'     liabilities.}
 #' }
 #'
-#' `what` builds only the tables named, and skips the work they do not need:
-#' the checks are the expensive part, and `what = "company"` still runs them
-#' because that row reports their verdicts, while `what = "location"` runs
-#' none of them.
+#' `what` builds only the tables named, and skips the work they do not need.
+#' The checks are the expensive part, and they are run for `checks` and for
+#' the statements: `what = "company"` runs none of them.
 #'
 #' @section Whether it adds up:
 #' `income_statement`, `balance` and `cash_flow` carry `reconciled` on every
@@ -138,6 +137,15 @@
 #' * `subtotals_add_up` -- no subtotal in the balance sheet is less than the
 #'   lines below it, and no line is stated with two amounts. `subtotal_gap` is
 #'   the largest difference. [read_reports()] lists them in `subtotals`.
+#' * `notes_add_up` -- the notes that itemise a line of the income statement,
+#'   such as staff costs, finance items and tax, come to that line. `notes_gap`
+#'   is the largest difference. A part may have either sign, because filers
+#'   write a refund or a deduction both ways. In 4,304 filings 1,892 have such
+#'   a note, and 18 of them do not add up.
+#' * `distribution_adds_up` -- the dividends, the reserves and what is carried
+#'   forward come to the result for the year. `distribution_gap` is what is
+#'   missing: often an extraordinary dividend that only the text mentions. Of
+#'   1,856 distributions 8 do not add up.
 #'
 #' @section The income statement as a sum:
 #' `value` in `income_statement` is the figure as the filer wrote it, and
@@ -201,10 +209,11 @@
 xbrl_accounts <- function(x, what = NULL,
                           basis = c("parent", "consolidated"),
                           persons = FALSE, taxonomy = NULL) {
-  basis <- match.arg(basis)
+  x <- .facts(x)
+  basis <- .one_of(basis, c("parent", "consolidated"), arg = "basis")
   all_of <- c("company", "location", "audit", "checks",
               "income_statement", "balance", "cash_flow", "movements", "prose")
-  what <- if (is.null(what)) all_of else match.arg(what, all_of, several.ok = TRUE)
+  what <- .one_of(what, all_of, several = TRUE)
 
   if (!"file" %in% names(x))
     cli::cli_abort(c(
@@ -236,7 +245,7 @@ xbrl_accounts <- function(x, what = NULL,
   }
 
   # The checks are the expensive part, so they run only for a table that asks
-  # for them. `company` asks for all of them, because it reports every verdict.
+  # for them.
   #
   # Facts from xbrl_validate() carry the checks already run, and they are read
   # rather than run again -- as xbrl_lines() below reads the lines. That also
@@ -264,8 +273,8 @@ xbrl_accounts <- function(x, what = NULL,
     .cashflow_verdicts(x, basis, w$cashflow) else
       list(reconciled = none, debt = none)
 
-  # The tables first and the company row last: it reports the others' verdicts,
-  # and `out[what]` puts them back in the order asked for.
+  # The tables first and the checks last, which gather the others' verdicts.
+  # `out[what]` puts them back in the order asked for.
   out <- list()
   if ("income_statement" %in% what)
     out$income_statement <- step("Income statement", .with_verdict(
@@ -284,11 +293,11 @@ xbrl_accounts <- function(x, what = NULL,
       ok_cash$reconciled))
 
   mv <- if (any(c("checks", "movements") %in% what))
-    step("Fixed asset note", xbrl_movements(x, basis = basis)) else NULL
+    step("Fixed asset note", w$movements[[basis]] %||% xbrl_movements(x, basis = basis))
   if ("movements" %in% what) out$movements <- mv
 
   if (any(c("company", "location", "audit", "prose", "checks") %in% what)) {
-    d <- step("Company", xbrl_company(x, persons = persons))
+    d <- step("Company", (if (!persons) w$company) %||% xbrl_company(x, persons = persons))
     d$income_reconciled  <- unname(ok_income[d$file])
     d$balance_reconciled <- unname(ok_balance[d$file])
     d$cashflow_reconciled  <- unname(ok_cash$reconciled[d$file])
@@ -308,8 +317,9 @@ xbrl_accounts <- function(x, what = NULL,
     d$has_cash_flow <- d$file %in% .cash_flow_files(mine)
     d <- .with_overall(d)
     if ("checks" %in% what) {
-      cc <- .cross_checks(x, basis, d$file, statement, mv)
-      for (v in names(cc)) d[[v]] <- cc[[v]]
+      cc <- w$cross[[basis]] %||% .cross_checks(x, basis, d$file, statement, mv)
+      cc <- cc[match(d$file, cc$file), , drop = FALSE]
+      for (v in .CROSS_CHECKS) d[[v]] <- cc[[v]]
     }
 
     grouped <- unlist(.COMPANY_GROUPS, use.names = FALSE)

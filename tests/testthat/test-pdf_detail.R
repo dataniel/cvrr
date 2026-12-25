@@ -150,7 +150,8 @@ test_that("a report without an income statement is told of, and nothing is nothi
   expect_equal(nrow(d$status), 0)
   expect_true("adds_up" %in% names(d$status))
   expect_named(d$lines, c("cvr", "name", "period_start", "period_end", "basis", "scenario",
-                          "statement", "kind", "depth", "statement_line", "detail_1", "detail_2", "label", "element",
+                          "statement", "kind", "level_1", "level_2", "level_3", "placed",
+                          "depth", "statement_line", "detail_1", "detail_2", "label", "element",
                           "line_element", "value", "residual", "verified", "confirmed", "note", "page", "file"))
 })
 
@@ -221,6 +222,87 @@ test_that("the group and the parent are told apart where nothing says which", {
   expect_true(all(d$status$adds_up))
   for (b in c("consolidated", "parent"))
     expect_equal(sum(d$lines$value[d$lines$kind == "detail" & d$lines$basis == b]), 1560000)
+})
+
+test_that("the one cash flow of a report with both is the group's, unless it says the parent's", {
+  # Section 86(4) of the act: the parent may leave its own out.
+  group <- list(
+    c("Koncernens resultatopg\u00f8relse for 2023"), c("Note", "2023", "2022"),
+    c("Nettooms\u00e6tning", "9.000.000", "8.000.000"), c("Vareforbrug", "-4.000.000", "-3.600.000"),
+    c("Personaleomkostninger", "-3.000.000", "-2.800.000"), c("Resultat f\u00f8r skat", "2.000.000", "1.600.000"),
+    c("Skat af \u00e5rets resultat", "-440.000", "-350.000"), c("\u00c5rets resultat", "1.560.000", "1.250.000"))
+  parent <- list(
+    c("Modervirksomhedens resultatopg\u00f8relse for 2023"), c("Note", "2023", "2022"),
+    c("Nettooms\u00e6tning", "5.000.000", "4.500.000"), c("Vareforbrug", "-2.100.000", "-1.900.000"),
+    c("Personaleomkostninger", "-1.400.000", "-1.300.000"),
+    c("Indt\u00e6gter af kapitalandele i dattervirksomheder", "600.000", "500.000"),
+    c("Resultat f\u00f8r skat", "2.100.000", "1.800.000"), c("Skat af \u00e5rets resultat", "-540.000", "-550.000"),
+    c("\u00c5rets resultat", "1.560.000", "1.250.000"))
+  cash <- function(title) list(
+    c(title), c("", "2023", "2022"),
+    c("\u00c5rets resultat", "1.560.000", "1.250.000"), c("Reguleringer", "300.000", "250.000"),
+    c("Pengestr\u00f8mme fra driftsaktivitet", "1.860.000", "1.500.000"),
+    c("K\u00f8b af materielle anl\u00e6gsaktiver", "-900.000", "-700.000"),
+    c("Pengestr\u00f8mme fra investeringsaktivitet", "-900.000", "-700.000"),
+    c("Afdrag p\u00e5 l\u00e5n", "-400.000", "-400.000"),
+    c("Pengestr\u00f8mme fra finansieringsaktivitet", "-400.000", "-400.000"),
+    c("\u00c6ndring i likvider", "560.000", "400.000"),
+    c("Likvider 1. januar", "500.000", "100.000"), c("Likvider 31. december", "1.060.000", "500.000"))
+  whose <- function(...) {
+    a <- suppressWarnings(read_pdf_accounts(detail_report(front, ...)))
+    l <- pdf_lines(a)
+    unique(l$basis[l$statement == "cash flow"])
+  }
+  expect_equal(whose(group, parent, cash("Pengestr\u00f8msopg\u00f8relse")), "consolidated")
+  expect_equal(whose(parent, cash("Pengestr\u00f8msopg\u00f8relse")), "parent")
+
+})
+
+test_that("what a statement or a note ends in tells whose it is, the group's or the parent's", {
+  # The balance sheet of both in one table, and under it what has no word over it.
+  figures <- function(statement, label, header, value, part = "statement", explains = NA, page = 1L, line = 1L) data.frame(
+    id = 1L, file = "a.pdf", page = page, part = part, statement = statement, note = NA_character_, heading = NA_character_,
+    explains = explains, line = line, label = label, element = NA_character_, column = seq_along(value), header = header,
+    year = as.integer(sub("^\\D*", "", header)), value = value, unit = 1000, stringsAsFactors = FALSE)
+  four <- c("Moder 2023", "Moder 2022", "Koncern 2023", "Koncern 2022")
+  sheet <- rbind(figures("assets", "Likvide beholdninger", four, c(400, 100, 87000, 38000) * 1000),
+                 figures("assets", "Varebeholdninger", four, c(5000, 4000, 9000, 8000) * 1000, line = 2L),
+                 figures("liabilities", "Egenkapital", four, c(1178000, 1481000, 1446000, 1750000) * 1000))
+  whose <- function(x) {
+    a <- rbind(sheet, x)
+    b <- .pdf_whose(a, ifelse(grepl("Koncern", a$header), "consolidated", "parent"))
+    expect_equal(b[seq_len(nrow(sheet))], rep(c("parent", "parent", "consolidated", "consolidated"), 3))
+    unique(b[-seq_len(nrow(sheet))])
+  }
+  flow <- function(end, header = c("2023", "2022")) figures("cash flow", "Likvider ultimo", header, end * 1000, page = 2L)
+  expect_equal(whose(flow(c(87000, 38000))), "consolidated")
+  expect_equal(whose(flow(c(400, 100))), "parent")
+  # In neither: the parent may leave its own out (section 86(4) of the act).
+  expect_equal(whose(flow(c(12000, 900))), "consolidated")
+  # A word over the columns is asked first.
+  expect_equal(whose(flow(c(12000, 900), c("Moderselskab 2023", "Moderselskab 2022"))), "parent")
+  expect_equal(whose(flow(c(87000, 400), c("Koncern 2023", "Moderselskab 2023"))), c("consolidated", "parent"))
+
+  equity <- function(end) rbind(
+    figures("equity", "Egenkapital 1. januar", rep("Aktiekapital", length(end)), 0 * end, page = 3L),
+    figures("equity", "Egenkapital 31. december", rep("Aktiekapital", length(end)), end * 1000, page = 3L, line = 2L))
+  # What the group's owners have is the parent's equity, on the way to the total.
+  expect_equal(whose(equity(c(850000, 328000, 1178000, 268000, 1446000))), "consolidated")
+  expect_equal(whose(equity(c(850000, 328000, 1178000))), "parent")
+  # Two that end in nothing known follow the two balance sheets.
+  expect_equal(whose(rbind(equity(c(1, 2)), equity(c(3, 4)))), c("parent", "consolidated"))
+
+  # A note to a line is of the balance sheet whose amount it comes to, and
+  # one to the cash flow goes with the cash flow.
+  note <- function(value, to = "Varebeholdninger", statement = "assets")
+    figures(statement, "I alt", c("2023", "2022"), value * 1000, part = "note", explains = to, page = 4L)
+  expect_equal(whose(note(c(9000, 8000))), "consolidated")
+  expect_equal(whose(note(c(5000, 4000))), "parent")
+  expect_equal(whose(note(c(77, 78))), "parent")
+  expect_equal(whose(rbind(flow(c(87000, 38000)), note(c(1, 2), "Reguleringer", "cash flow"))), "consolidated")
+  # A report with one set of accounts is not looked into.
+  one <- sheet[1:2, ]
+  expect_equal(.pdf_whose(one, c("parent", "parent")), c("parent", "parent"))
 })
 
 test_that("the length of the period over a column is no part of the whole", {
@@ -395,6 +477,42 @@ test_that("only what proved itself is taken, unless asked", {
   expect_true(any(all_of_it$period_end == as.Date("2023-12-31")))
 })
 
+test_that("the panel is one row per company and year, from what holds", {
+  a <- suppressWarnings(pdf_verify(detail_report(front, statement, notes, assets, liabilities,
+                                                 balance_notes)))
+  p <- pdf_extract(a, "panel")
+  expect_s3_class(p, "cvrr_panel")
+  y <- p[p$period_end == as.Date("2023-12-31"), ]
+  expect_equal(nrow(y), 1)
+  expect_equal(y$profit, 500000)
+  expect_equal(y$assets, 2500000)
+  expect_equal(y$source, "pdf")
+  # The year before is read as last year's figures only, and is not a row
+  # unless asked for.
+  expect_false(any(p$comparative))
+  expect_gt(nrow(pdf_extract(a, "panel", comparative = TRUE)), nrow(p))
+  # The ratios are worked out on it as on the filings' own.
+  r <- xbrl_ratios(p, group = "basis")
+  expect_equal(r$equity_ratio[r$period_end == as.Date("2023-12-31")], y$equity / y$assets)
+
+  # A statement that does not add up gives no figures, and the others theirs.
+  wrong <- statement
+  wrong[[3]][2] <- "5.100.000"
+  b <- suppressWarnings(pdf_verify(detail_report(front, wrong, notes, assets, liabilities,
+                                                 balance_notes)))
+  q <- pdf_extract(b, "panel")
+  expect_false(q$income_reconciled)
+  expect_true(is.na(q$profit))
+  expect_equal(q$assets, 2500000)
+  expect_equal(pdf_extract(b, "panel", verified = FALSE)$profit, 500000)
+})
+
+test_that("the last step runs the ones before it", {
+  text <- pdf_text(detail_report(front, statement, notes))
+  a <- suppressWarnings(pdf_verify(text))
+  expect_equal(suppressWarnings(pdf_extract(text, "income")), pdf_extract(a, "income"))
+})
+
 test_that("the steps say what is wrong with what they are given", {
   expect_error(pdf_verify(list(a = 1)), "pdf_text")
   expect_error(pdf_extract(list(a = 1)), "pdf_verify")
@@ -406,7 +524,7 @@ test_that("it says what is wrong with its arguments", {
   expect_error(pdf_detail(list(a = 1)), "pdf_verify")
   a <- list(reports = data.frame(), accounts = data.frame(), checks = data.frame())
   expect_error(pdf_detail(a, comparative = NA), "TRUE")
-  expect_error(pdf_detail(a, scenario = "forecast"), "should be one of")
+  expect_error(pdf_detail(a, scenario = "forecast"), "`scenario` must be one of")
 })
 
 # The same company filed: the lines of the statements, and of what the PDF
@@ -470,6 +588,21 @@ test_that("the printed and the filed are held against each other", {
   expect_equal(w$status[w$element %in% "TaxExpense" & w$period_end == as.Date("2023-12-31")], "differ")
 })
 
+test_that("the panel takes the filing's figure first and the print's where it has none", {
+  a <- suppressWarnings(pdf_verify(detail_report(front, statement, notes, assets, liabilities,
+                                                 balance_notes)))
+  filed <- fiskehuset_filed()
+  alone <- pdf_extract(a, "panel")
+  p <- pdf_extract(a, "panel", xbrl = filed)
+  y <- p[p$period_end == as.Date("2023-12-31") & p$basis == "parent", ]
+  expect_equal(nrow(y), 1)
+  expect_equal(y$profit, alone$profit)
+  expect_true(y$source %in% c("both", "xbrl"))
+  # What only the print has is still there.
+  only <- names(alone)[vapply(alone, is.numeric, NA)]
+  expect_false(any(is.na(y[only]) & !is.na(alone[only])))
+})
+
 test_that("the printed and the filed are put together", {
   a <- suppressWarnings(pdf_verify(detail_report(front, statement, notes, assets, liabilities,
                                                   balance_notes)))
@@ -504,8 +637,9 @@ test_that("the start of a class is the balance sheet a year before, read as a mo
     class = class, heading = class, layer = layer, item = item, label = paste(layer, item), value = value,
     unit = 1, reconciled = TRUE, page = 6L, file = "f.pdf")
   r <- data.frame(id = 1L, name = "Fiskehuset A/S", period_start = as.Date("2023-01-01"))
-  bal <- function(el, before, now) data.frame(cvr = "12345674", period_end = as.Date(c("2022-12-31", "2023-12-31")),
-                                             element = el, value = c(before, now))
+  bal <- function(el, before, now, basis = "parent")
+    data.frame(cvr = "12345674", period_end = as.Date(c("2022-12-31", "2023-12-31")),
+               element = el, value = c(before, now), basis = basis)
   # The write-ups at the start, read as made in the year.
   ip <- mv("InvestmentProperty", c("cost", "cost", "cost", "revaluation", "revaluation", "revaluation", "carrying"),
            c("opening", "additions", "closing", "revaluations", "revaluations", "closing", "closing"),
@@ -529,6 +663,17 @@ test_that("the start of a class is the balance sheet a year before, read as a mo
   expect_equal(start$value, 1000)
   expect_true(is.na(start$label))
   expect_true(all(out$verified))
+  # The group's balance sheet says nothing of the parent's note.
+  out <- .pdf_roll_fixed(lb, r, bal("LandAndBuildings", 700, 750, basis = "consolidated"))
+  expect_true(all(is.na(out$in_balance)))
+  expect_false("opening" %in% out$item[out$layer == "cost"])
+  # A note of the carrying amount alone, from start to end.
+  sal <- mv("PlantAndMachinery", rep("carrying", 4), c("opening", "additions", "charge", "closing"), c(500, 100, -150, 450))
+  out <- .pdf_roll_fixed(sal, r, bal("PlantAndMachinery", 500, 450))
+  expect_equal(out$value, c(500, 100, -150, 450))
+  expect_true(all(out$adds_up) && all(out$verified) && all(out$in_balance[c(1, 4)]))
+  out <- .pdf_roll_fixed(sal, r, bal("PlantAndMachinery", 700, 450))
+  expect_false(out$verified[1])
 })
 
 test_that("a fixed asset note with no end to cost or depreciation is worked out to the balance sheet", {
@@ -553,7 +698,9 @@ test_that("a fixed asset note with no end to cost or depreciation is worked out 
   expect_equal(f$value[f$layer == "cost" & f$item == "closing"], 2700000)
   expect_true(is.na(f$label[f$layer == "cost" & f$item == "closing"]))
   expect_equal(f$value[f$layer == "depreciation" & f$item == "closing"], 700000)
-  expect_equal(f$value[f$layer == "carrying"], 2000000)
+  expect_equal(f$value[f$layer == "carrying" & f$item == "closing"], 2000000)
+  # What was left at the start is not printed, and follows from the rest.
+  expect_equal(f$value[f$layer == "carrying" & f$item == "opening"], 1900000)
   expect_true(all(f$verified))
 })
 

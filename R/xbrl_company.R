@@ -148,6 +148,7 @@
 #' @importFrom tibble as_tibble
 #' @export
 xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
+  x <- .facts(x)
   need <- c("file", "elementid", "fact", "period_start", "period_end")
   gone <- setdiff(need, names(x))
   if (length(gone) > 0)
@@ -155,81 +156,90 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
       "{cli::qty(length(gone))}Column{?s} not found in {.arg x}: {.val {gone}}.",
       "i" = "{.arg x} must be a tibble from {.fn read_xbrl}."))
 
-  # Narrow before splitting: add_taxonomy() returns a fact once per statement
-  # it appears in, and none of those columns are read here.
-  keep <- c("file", "cvr", "period_start", "period_end", "elementid", "fact",
-            "decimals", "enddate", "instant", "unit", "basis", "value")
-  d <- x[intersect(keep, names(x))]
-  # Trimmed here, once: every one of the fields below used to do it again.
-  d$fact <- trimws(d$fact)
-  d <- d[!is.na(d$fact) & d$fact != "", , drop = FALSE]
-  # Once each. add_taxonomy() repeats a fact for every statement it is placed
-  # in, and with only these columns kept the copies are identical rows; every
-  # field below scanned all of them.
-  d <- d[!duplicated(data.table::as.data.table(d)), , drop = FALSE]
+  # Every filing at once. One filing at a time, each of some fifty fields was
+  # a search in a small table, and 4,304 filings are 200,000 of those; here a
+  # field is one search for all of them.
+  #
+  # A fact is here once for every statement add_taxonomy() placed it in, which
+  # changes no field: each takes the first there is, or the different ones.
+  said <- !is.na(x$fact) & grepl("[^ \t\r\n]", x$fact)
+  if (!any(said)) return(tibble::as_tibble(data.frame()))
+  col <- function(v) if (v %in% names(x)) x[[v]][said]
+  fact <- col("fact")
+  elementid <- col("elementid")
+  f <- factor(col("file"))
+  files <- levels(f)
+  at <- as.integer(f)
+  first <- match(seq_along(files), at)
+  end <- col("period_end")[first]
 
-  # A plain data.frame for the split, and one row per filing built the same
-  # way: 4,304 of them are 4,304 constructions, and tibble() checks and
-  # rebuilds every column each time where data.frame() does not. The tibble is
-  # made once, at the end, out of the bound result.
-  g  <- split(as.data.frame(d), d$file)
-  pb <- .file_progress(g, "  reading companies")
-  out <- lapply(g, function(z) {
-    .file_tick(pb)
-    .company_one(z, persons = persons, prose = prose)
-  })
-  .file_done(pb)
-  tibble::as_tibble(data.table::rbindlist(out, fill = TRUE))
-}
+  # Company data is usually stated once, against the year's own context, but a
+  # filing that restates a comparative can carry it twice. The declared year
+  # is preferred, which keeps the answer the year's, and a filing that dated
+  # the fact differently does not come back empty.
+  dated <- function(v) if (is.null(v)) rep(FALSE, length(at)) else (v == end[at]) %in% TRUE
+  own <- dated(col("enddate")) | dated(col("instant"))
 
-# One filing's row.
-.company_one <- function(x, persons, prose) {
-  end <- x$period_end[1]
-
-  idx <- split(seq_len(nrow(x)), x$elementid)
-  one <- function(...) .company_fact(x, c(...), end, idx = idx)
-  all_of <- function(...) .company_fact(x, c(...), end, collapse = "; ", idx = idx)
+  idx <- split(seq_along(at), elementid)
+  rows_of <- function(els) {
+    i <- as.integer(unlist(idx[intersect(els, names(idx))], use.names = FALSE))
+    if (length(els) > 1L) i <- sort(i)
+    c(i[own[i]], i[!own[i]])
+  }
+  # The row each filing answers a field with, and the answer.
+  row <- function(...) {
+    i <- rows_of(c(...))
+    i[match(seq_along(files), at[i])]
+  }
+  one <- function(...) trimws(fact[row(...)])
+  # For the fields that are genuinely several -- a board has more than one
+  # member -- all of them, joined rather than silently cut to the first.
+  all_of <- function(...) {
+    i <- rows_of(c(...))
+    i <- i[own[i] | !at[i] %in% at[i][own[i]]]
+    v <- split(trimws(fact[i]), factor(at[i], levels = seq_along(files)))
+    vapply(v, function(z) if (length(z)) paste(unique(z), collapse = "; ") else
+      NA_character_, "", USE.NAMES = FALSE)
+  }
 
   # A street address is two elements, and either can be absent.
-  street <- paste(stats::na.omit(
-    c(one("AddressOfReportingEntityStreetName"),
-      one("AddressOfReportingEntityStreetBuildingIdentifier"))),
-    collapse = " ")
-  if (!nzchar(street)) street <- NA_character_
-
-  emp <- .company_employees(x, end)
+  street <- one("AddressOfReportingEntityStreetName")
+  number <- one("AddressOfReportingEntityStreetBuildingIdentifier")
+  street <- ifelse(is.na(street), number,
+                   ifelse(is.na(number), street, paste(street, number)))
 
   # The accounting class is written in the filing's own language, and 13 of
   # 4,304 write it in English -- enough to split a grouping in two without
   # anyone noticing. The letter is the same in both.
   cls <- one("ClassOfReportingEntity")
-  letter <- if (is.na(cls)) NA_character_
-            else sub("^.*?([A-D])\\b.*$", "\\1", cls)
-  if (!is.na(letter) && !letter %in% c("A", "B", "C", "D"))
-    letter <- NA_character_
+  letter <- sub("^.*?([A-D])\\b.*$", "\\1", cls)
+  letter[!letter %in% c("A", "B", "C", "D")] <- NA_character_
+
+  name <- one("NameOfReportingEntity")
+  head <- row("AverageNumberOfEmployees")
 
   out <- data.frame(
     stringsAsFactors  = FALSE,
-    cvr               = x$cvr[1],
-    name              = one("NameOfReportingEntity"),
-    form              = .company_form(one("NameOfReportingEntity")),
+    cvr               = if ("cvr" %in% names(x)) col("cvr")[first] else NA_character_,
+    name              = name,
+    form              = .company_form(name),
     street            = street,
     postcode          = one("AddressOfReportingEntityPostCodeIdentifier"),
     city              = one("AddressOfReportingEntityDistrictName"),
     country           = one("AddressOfReportingEntityCountry"),
     registered_office = one("RegisteredOfficeOfReportingEntity"),
     founded           = .as_date(one("DateOfFoundationOfReportingEntity")),
-    period_start      = x$period_start[1],
+    period_start      = col("period_start")[first],
     period_end        = end,
     general_meeting   = .as_date(one("DateOfGeneralMeeting")),
     report_type       = one("InformationOnTypeOfSubmittedReport"),
     reporting_class   = cls,
     class             = letter,
     auditor_assistance = one("TypeOfAuditorAssistance"),
-    employees         = emp,
+    employees         = .headcount(trimws(fact[head]), col("decimals")[head]),
     audit_firm        = one("NameOfAuditFirm"),
     audit_firm_cvr    = one("IdentificationNumberCvrOfAuditFirm"),
-    currency          = .filing_currency(x),
+    currency          = unname(.filing_currencies(col("unit"), as.character(f))[files]),
     # Who filed it. Almost always an accounting firm -- Gronlands Revision,
     # BDO, Deloitte -- and knowing which one explains a good deal of the
     # systematic variation in how a filing is tagged.
@@ -270,37 +280,32 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
   # What kind of filing this is, in the terms a comparison needs: the same
   # finding means different things for a micro company with no auditor and a
   # group under audit.
-  out$micro <- !is.na(cls) & grepl("mikro|micro", cls, ignore.case = TRUE)
+  out$micro <- grepl("mikro|micro", cls, ignore.case = TRUE)
   out$assurance <- .assurance(out$auditor_assistance)
   out$opinion_kind <- .opinion_kind(out$opinion)
   # Group accounts are what consolidated figures are; a filing with none of
   # them is a single company's, whatever its group.
-  out$group_accounts <- "basis" %in% names(x) && any(x$basis %in% "consolidated")
+  any_of <- function(k) seq_along(files) %in% at[k]
+  out$group_accounts <- any_of(which(col("basis") %in% "consolidated"))
   # Part of a group: balances with group enterprises, shares in them, a
   # subsidiary's exemption under section 78a, or a note on the group accounts
   # the company is in or leaves out. Any one is enough.
-  grp <- x$elementid %in% .GROUP_ELEMENTS
-  if ("value" %in% names(x))
-    grp <- grp & (is.na(x$value) | x$value != 0)
-  out$in_group <- out$group_accounts || any(grp)
+  grp <- elementid %in% .GROUP_ELEMENTS
+  value <- col("value")
+  if (!is.null(value)) grp <- grp & (is.na(value) | value != 0)
+  out$in_group <- out$group_accounts | any_of(which(grp))
 
   if (isTRUE(prose)) {
     act <- one("DescriptionOfPrimaryActivitiesOfEntity")
-    act_src <- if (!is.na(act)) "primary activities" else NA_character_
-    if (is.na(act)) {
-      act <- one("DisclosureOfMainActivitiesAndAccountingAndFinancialMatters")
-      if (!is.na(act)) act_src <- "main activities disclosure"
-    }
+    wide <- one("DisclosureOfMainActivitiesAndAccountingAndFinancialMatters")
     dev <- one("DescriptionOfDevelopmentInActivitiesAndFinancialAffairs")
-    dev_src <- if (!is.na(dev)) "development described" else NA_character_
-    if (is.na(dev)) {
-      dev <- one("ManagementsReview")
-      if (!is.na(dev)) dev_src <- "management's review"
-    }
-    out$activity <- act
-    out$activity_source <- act_src
-    out$development <- dev
-    out$development_source <- dev_src
+    review <- one("ManagementsReview")
+    out$activity <- ifelse(is.na(act), wide, act)
+    out$activity_source <- ifelse(!is.na(act), "primary activities",
+      ifelse(!is.na(wide), "main activities disclosure", NA_character_))
+    out$development <- ifelse(is.na(dev), review, dev)
+    out$development_source <- ifelse(!is.na(dev), "development described",
+      ifelse(!is.na(review), "management's review", NA_character_))
     out$events_after <- one(paste0("DescriptionOfSignificantEventsOccurring",
                                    "AfterEndOfReportingPeriod"))
     out$expected_development <- one("DescriptionOfExpectedDevelopment")
@@ -318,16 +323,15 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
   }
 
   # Last, not first: the path is where the row came from, not what it is.
-  out$file <- x$file[1]
-  out
+  out$file <- files
+  tibble::as_tibble(out)
 }
 
 # A taxonomy flag, as filers actually write it: "true"/"false", and "1" often
 # enough that ignoring it would drop the field for those filings.
 .company_flag <- function(v) {
-  if (is.na(v)) return(NA)
   z <- tolower(trimws(v))
-  if (z %in% c("true", "1")) TRUE else if (z %in% c("false", "0")) FALSE else NA
+  ifelse(z %in% c("true", "1"), TRUE, ifelse(z %in% c("false", "0"), FALSE, NA))
 }
 
 # The average number of employees, with the one tagging fault that matters.
@@ -346,47 +350,10 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
 #
 # This is a correction, not a reading of the standard, and it is confined to a
 # pattern that cannot occur innocently: `decimals` of -3 on a headcount.
-.company_employees <- function(x, end) {
-  h <- x[x$elementid %in% "AverageNumberOfEmployees" & !is.na(x$fact) &
-           trimws(x$fact) != "", , drop = FALSE]
-  if (nrow(h) == 0) return(NA_real_)
-  if (!is.na(end)) {
-    cur <- h[h$enddate %in% end | h$instant %in% end, , drop = FALSE]
-    if (nrow(cur) > 0) h <- cur
-  }
-  v <- suppressWarnings(as.numeric(trimws(h$fact[1])))
-  dec <- if ("decimals" %in% names(h)) h$decimals[1] else NA_character_
-  if (!is.na(v) && !is.na(dec) && dec == "-3") v <- v / 1000
-  v
-}
-
-# One text fact for a set of elements, taken from the reporting period where
-# the filing distinguishes periods.
-#
-# Company data is usually stated once, against the year's own context, but a
-# filing that restates a comparative can carry it twice. Preferring the
-# declared year keeps the answer the year's, and falling back to whatever is
-# there keeps a filing that dated the fact differently from coming back empty.
-#
-# `collapse` is for the fields that are genuinely several -- a board has more
-# than one member -- and joins them rather than silently taking the first.
-# The text is trimmed and never blank: xbrl_company() sees to both.
-.company_fact <- function(x, els, end, collapse = NULL, idx = NULL) {
-  # Rows by index, and the columns as vectors. Subsetting the filing as a data
-  # frame for each of some fifty fields was half of what reading a company
-  # cost. Sorted, so that the first answer is the first row, as it was.
-  i <- if (is.null(idx)) which(x$elementid %in% els)
-       else sort(unlist(idx[intersect(els, names(idx))], use.names = FALSE))
-  if (length(i) == 0) return(NA_character_)
-
-  if (!is.na(end)) {
-    cur <- i[x$enddate[i] %in% end | x$instant[i] %in% end]
-    if (length(cur) > 0) i <- cur
-  }
-  v <- x$fact[i]
-  # The same fact tagged against several contexts is one answer, not several.
-  v <- unique(v)
-  if (is.null(collapse)) v[1] else paste(v, collapse = collapse)
+.headcount <- function(fact, decimals) {
+  v <- suppressWarnings(as.numeric(fact))
+  if (is.null(decimals)) return(v)
+  ifelse(decimals %in% "-3", v / 1000, v)
 }
 
 
@@ -416,23 +383,21 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
            "I/S" = "INTERESSENTSKAB", "K/S" = "KOMMANDITSELSKAB"))
 
 .company_form <- function(name) {
-  if (is.na(name)) return(NA_character_)
   s <- toupper(name)
+  out <- rep(NA_character_, length(s))
+  take <- function(form, hit) out[is.na(out) & !is.na(name) & hit] <<- form
 
   # The abbreviations first, and only where they stand alone. A character
   # class of the Danish alphabet rather than `\\b`, because the slash in
   # "A/S" is itself a word boundary and every name containing an "s" would
   # match. The letters are escaped so the source stays ASCII.
   ae_oe_aa <- "\u00c6\u00d8\u00c5"
-  for (f in .LEGAL_FORMS$word) {
-    pat <- paste0("(^|[^A-Z", ae_oe_aa, "])", toupper(f),
-                  "($|[^A-Z", ae_oe_aa, "])")
-    if (grepl(pat, s)) return(f)
-  }
-
-  hit <- names(.LEGAL_FORMS$part)[
-    vapply(.LEGAL_FORMS$part, grepl, logical(1), x = s, fixed = TRUE)]
-  if (length(hit)) hit[1] else NA_character_
+  for (f in .LEGAL_FORMS$word)
+    take(f, grepl(paste0("(^|[^A-Z", ae_oe_aa, "])", toupper(f),
+                         "($|[^A-Z", ae_oe_aa, "])"), s))
+  for (f in names(.LEGAL_FORMS$part))
+    take(f, grepl(.LEGAL_FORMS$part[[f]], s, fixed = TRUE))
+  out
 }
 
 
@@ -493,11 +458,10 @@ xbrl_company <- function(x, persons = FALSE, prose = TRUE) {
 # or the filing types its going concern disclosure as one; FALSE where it
 # types it as not material; NA where nothing is said.
 .going_concern <- function(paragraph, typed) {
-  if (!is.na(paragraph) && nzchar(trimws(paragraph))) return(TRUE)
-  if (is.na(typed)) return(NA)
-  if (grepl("^ikke", trimws(typed), ignore.case = TRUE) ||
-      grepl("^no ", trimws(typed), ignore.case = TRUE)) return(FALSE)
-  grepl("usikkerhed|uncertainty", typed, ignore.case = TRUE)
+  ifelse(!is.na(paragraph) & nzchar(trimws(paragraph)), TRUE,
+  ifelse(is.na(typed), NA,
+         !grepl("^(ikke|no )", trimws(typed), ignore.case = TRUE) &
+           grepl("usikkerhed|uncertainty", typed, ignore.case = TRUE)))
 }
 
 # The auditor's conclusion, read off the Danish or the English wording, as

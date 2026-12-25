@@ -85,10 +85,15 @@
 #'   that host answers 404 for every version, the current ones included -- so
 #'   the packages come from Erhvervsstyrelsen's *Taksonomier* pages.
 #'
-#'   These tables are a convenience, not the only route. A version published
-#'   after this release is read from the package itself with [read_taxonomy()]
-#'   and passed to [add_taxonomy()], and a filing declaring one the tables do
-#'   not hold keeps its facts either way -- see [add_taxonomy()].
+#' @section A version these do not hold:
+#' A new taxonomy comes out every October, and a filing that declares one
+#' published after this release is read with the newest version there is before
+#' it: the same entry point, a year older. That is close enough to be worth
+#' more than no answer. Of 4,304 filings read with the version before their
+#' own, all 88,388 figures in the panel came out the same, and 2 of the
+#' verdicts did not. It is said when it happens, and [read_taxonomy()] on the
+#' published package, passed to [read_xbrl()] or [add_taxonomy()], gives the
+#' filing its own.
 #'
 #' @seealso [add_taxonomy()], which joins a filing to these, and [read_taxonomy()]
 #'   for a package these do not yet hold.
@@ -105,6 +110,7 @@ NULL
 # every other entry point of the same version.
 .packaged_structure <- function(ref) {
   if (is.na(ref)) return(NULL)
+  ref <- .standin_ref(ref)
   # Built once per entry point and session. The packaged tables do not
   # change, and building the structure for every filing that declares the same
   # entry point was a fifth of what reading a balance sheet cost.
@@ -117,10 +123,35 @@ NULL
 
 .STRUCTURE_CACHE <- new.env(parent = emptyenv())
 
+# The entry point a filing declares, or for a version the tables do not hold
+# the same one in the newest version before it. Where there is no such entry
+# point either, the ref comes back as it is and nothing is found under it.
+.standin_ref <- function(ref) {
+  hit <- .KNOWN$refs[[ref]]
+  if (!is.null(hit)) return(hit)
+  version <- .taxonomy_version(ref)
+  entries <- cvrr::cvrr_entry
+  have <- sort(unique(entries$version))
+  out <- ref
+  if (!is.na(version) && !version %in% have) {
+    use <- c(rev(have[have < version]), have)[1]
+    other <- gsub(version, use, ref, fixed = TRUE)
+    if (basename(other) %in% entries$entry[entries$version == use]) out <- other
+  }
+  .KNOWN$refs[[ref]] <- out
+  out
+}
+
+# The version is the path segment after `taxonomy/`; NA where there is none.
+.taxonomy_version <- function(ref) {
+  v <- sub("^.*/taxonomy/([^/]+)/.*$", "\\1", ref)
+  ifelse(v == ref, NA_character_, v)
+}
+
 .packaged_structure_build <- function(ref) {
-  version <- sub("^.*/taxonomy/([^/]+)/.*$", "\\1", ref)
+  version <- .taxonomy_version(ref)
   entry <- basename(ref)
-  if (identical(version, ref)) return(NULL)
+  if (is.na(version)) return(NULL)
 
   # With `cvrr::`: package data is on the search path only once the package is
   # attached, and `cvrr::read_reports()` or another process never attaches it.
@@ -142,14 +173,14 @@ NULL
     stringsAsFactors = FALSE)
 }
 
-# The statement table for a ref, from a taxonomy package where one is given and
-# from the packaged tables otherwise. Every caller that needs a filing's
-# structure goes through here, so the two sources cannot drift apart.
+# The statement table for a ref, from a taxonomy package where one is given
+# that holds it and from the packaged tables otherwise: a folder with one
+# report from the new version has many from the old ones. Every caller that
+# needs a filing's structure goes through here, so the two sources cannot drift
+# apart.
 .structure_for <- function(ref, taxonomy = NULL) {
-  if (is.null(taxonomy)) return(.packaged_structure(ref))
   tax <- .taxonomy_for(ref, taxonomy)
-  if (is.null(tax)) return(NULL)
-  .entry_structure(tax, ref)
+  if (is.null(tax)) .packaged_structure(ref) else .entry_structure(tax, ref)
 }
 
 # The dimension defaults for a ref, from a package or from the packaged tables.
@@ -161,12 +192,10 @@ NULL
 # column filters on a value that is never there, which is what happened the
 # first time these tables were run over the corpus.
 .defaults_for <- function(ref, taxonomy = NULL) {
-  if (!is.null(taxonomy)) {
-    tax <- .taxonomy_for(ref, taxonomy)
-    return(if (is.null(tax)) NULL else tax$defaults)
-  }
+  tax <- .taxonomy_for(ref, taxonomy)
+  if (!is.null(tax)) return(tax$defaults)
   if (is.na(ref)) return(NULL)
-  version <- sub("^.*/taxonomy/([^/]+)/.*$", "\\1", ref)
+  version <- .taxonomy_version(.standin_ref(ref))
   d <- cvrr::cvrr_default
   d <- d[d$version == version, , drop = FALSE]
   if (nrow(d) == 0) NULL else d

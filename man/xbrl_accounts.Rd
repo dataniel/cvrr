@@ -84,10 +84,9 @@ development, events after the reporting period, mortgages and contingent
 liabilities.}
 }
 
-\code{what} builds only the tables named, and skips the work they do not need:
-the checks are the expensive part, and \code{what = "company"} still runs them
-because that row reports their verdicts, while \code{what = "location"} runs
-none of them.
+\code{what} builds only the tables named, and skips the work they do not need.
+The checks are the expensive part, and they are run for \code{checks} and for
+the statements: \code{what = "company"} runs none of them.
 }
 
 \section{Whether it adds up}{
@@ -180,6 +179,15 @@ has: the rest may be there, and the two cannot be compared.
 \item \code{subtotals_add_up} -- no subtotal in the balance sheet is less than the
 lines below it, and no line is stated with two amounts. \code{subtotal_gap} is
 the largest difference. \code{\link[=read_reports]{read_reports()}} lists them in \code{subtotals}.
+\item \code{notes_add_up} -- the notes that itemise a line of the income statement,
+such as staff costs, finance items and tax, come to that line. \code{notes_gap}
+is the largest difference. A part may have either sign, because filers
+write a refund or a deduction both ways. In 4,304 filings 1,892 have such
+a note, and 18 of them do not add up.
+\item \code{distribution_adds_up} -- the dividends, the reserves and what is carried
+forward come to the result for the year. \code{distribution_gap} is what is
+missing: often an extraordinary dividend that only the text mentions. Of
+1,856 distributions 8 do not add up.
 }
 }
 

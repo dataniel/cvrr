@@ -2,10 +2,10 @@
 #
 # Each statement can add up and still not belong with the others. These hold
 # the income statement against the balance sheet and against the fixed asset
-# note. Unlike a subtotal, neither identity is certain: equity also moves for
-# reasons a small filing states only in words, and a note may leave a class
-# out. So each is its own column with the amount it is off by, and none of them
-# counts in `all_passed`.
+# note, and the notes against themselves (check_notes.R). Unlike a subtotal,
+# none of these is certain: equity also moves for reasons a small filing states
+# only in words, and a note may leave a class out. So each is its own column
+# with the amount it is off by, and none of them counts in `all_passed`.
 
 # What moves equity besides the result for the year, and which way. An amount
 # under "down" is subtracted and one under "up" added whatever sign the filer
@@ -53,62 +53,112 @@
 # 100,000 or of 14 per cent went unnoticed twice in 1,800.
 
 # The columns per filing, for the files given and in that order.
-.cross_checks <- function(x, basis, files, statement = NULL, movements = NULL) {
+.cross_checks <- function(x, basis, files, statement = NULL, movements = NULL,
+                          notes = NULL) {
   d <- x[x$basis %in% basis & !is.na(x$value) & !is.na(x$period_end), , drop = FALSE]
   eq <- .equity_bridge(d)
   dep <- .depreciation_tie(d, movements)
   sub <- .subtotal_verdicts(statement, basis)
+  note <- .note_verdicts(notes %||% .check_notes(d), basis, files)
   e <- match(files, eq$file)
   p <- match(files, dep$file)
   s <- match(files, sub$file)
   tibble::tibble(
+    file = files,
     equity_explained = eq$ok[e], equity_explained_by = eq$by[e],
     equity_gap = eq$gap[e],
     depreciation_matches_note = dep$ok[p], depreciation_gap = dep$gap[p],
-    subtotals_add_up = sub$ok[s], subtotal_gap = sub$gap[s])
+    subtotals_add_up = sub$ok[s], subtotal_gap = sub$gap[s],
+    notes_add_up = note$notes_add_up, notes_gap = note$notes_gap,
+    distribution_adds_up = note$distribution_adds_up,
+    distribution_gap = note$distribution_gap)
 }
 
 .CROSS_CHECKS <- c("equity_explained", "equity_explained_by", "equity_gap",
                    "depreciation_matches_note", "depreciation_gap",
-                   "subtotals_add_up", "subtotal_gap")
+                   "subtotals_add_up", "subtotal_gap", "notes_add_up", "notes_gap",
+                   "distribution_adds_up", "distribution_gap")
 
 # -- opening equity, the result, and what else moved it -----------------------
 
 .equity_bridge <- function(d) {
   none <- data.frame(file = character(), ok = logical(), by = character(),
                      gap = numeric())
-  keep <- d$elementid %in% c("Equity", "ProfitLoss", unlist(.EQUITY_MOVES),
-                             .PAID_IN, .OWN_RESERVES,
-                             "ProposedDividendRecognisedInEquity",
-                             "ProposedExtraordinaryDividendRecognisedInEquity")
-  d <- as.data.frame(d[keep, , drop = FALSE])
-  if (!nrow(d)) return(none)
-
+  d <- .plain(d, c("file", "elementid", "value", "instant", "enddate", "period_start",
+                   "period_end", "prev_end", "decimals", "dimensions",
+                   "explicit_member", "is_line"))
+  d <- d[d$elementid %in% c("Equity", "ProfitLoss", unlist(.EQUITY_MOVES),
+                            .PAID_IN, .OWN_RESERVES,
+                            "ProposedDividendRecognisedInEquity",
+                            "ProposedExtraordinaryDividendRecognisedInEquity"), ,
+         drop = FALSE]
   # A statement of changes in equity is tagged per class of equity, often with
   # no total. `class` is that class where it is the only breakdown.
-  dims <- .without_basis(d$dimensions)
-  d$class <- ifelse(d$is_line %in% TRUE, "",
-             ifelse(grepl("^[^;]*ClassesOfEquityDimension$", dims),
-                    sub("^.*:", "", .equity_class(d$explicit_member, d$dimensions)), NA))
+  d$class <- rep("", nrow(d))
+  parts <- which(!d$is_line %in% TRUE)
+  d$class[parts] <- .equity_class(d$explicit_member[parts], d$dimensions[parts])
   d <- d[!is.na(d$class) & !d$class %in% "AllClassesOfEquityMember", , drop = FALSE]
+  if (!nrow(d)) return(none)
 
-  out <- lapply(split(d, d$file), .equity_one)
-  out <- do.call(rbind, out)
-  if (is.null(out)) none else out
+  # Of 3,973 filings in the corpus that could be judged, 3,123 close with the
+  # result for the year alone. Those are settled for all of them at once, and
+  # .equity_one() takes the rest.
+  files <- factor(d$file)
+  f <- as.integer(files)
+  n <- nlevels(files)
+  at <- match(seq_len(n), f)
+  day <- as.numeric(d$instant)
+  end <- as.numeric(d$period_end)[at]
+  start <- as.numeric(d$period_start)[at]
+  first_at <- function(el, on) {
+    i <- which(d$elementid == el & d$class == "" & on)
+    d$value[i[match(seq_len(n), f[i])]]
+  }
+  one_at <- function(el, on) {
+    v <- first_at(el, on)
+    v[f[which(d$elementid == el & d$class == "" & on & d$value != v[f])]] <- NA
+    v
+  }
+  closing <- one_at("Equity", day == end[f])
+  profit <- one_at("ProfitLoss", is.na(day) & as.numeric(d$enddate) == end[f])
+  # The opening balance is the comparative; some filers date it on the first
+  # day of the year instead of the last day of the one before.
+  opening <- rep(NA_real_, n)
+  for (when in list(.as_days(d$prev_end, nrow(d))[at], start - 1, start))
+    opening <- ifelse(is.na(opening), first_at("Equity", day == when[f]), opening)
+  half <- pmax(0.5, .half_unit(d[["decimals"]], d$value))
+  stated <- paste(f, d$elementid, d$value, d$class == "")
+  precision <- function(el, v) half[match(paste(seq_len(n), el, v, TRUE), stated)]
+  # Equity is itself a sum of lines rounded one by one, so it counts twice.
+  room <- 2 * precision("Equity", closing) + 2 * precision("Equity", opening) +
+    precision("ProfitLoss", profit)
+  off <- abs(closing - opening - profit)
+  settled <- which(off <= room)
+  open <- which(off > room)
+
+  rows <- split(seq_along(f), factor(f, levels = open))
+  out <- rbind(
+    data.frame(file = levels(files)[settled], ok = rep(TRUE, length(settled)),
+               by = rep("profit", length(settled)), gap = numeric(length(settled))),
+    do.call(rbind, lapply(rows, function(i) .equity_one(d[i, , drop = FALSE]))))
+  rownames(out) <- NULL
+  out
 }
 
-# The dimensions of each fact with the one that says parent or group taken out.
-.without_basis <- function(dims) {
-  vapply(strsplit(as.character(dims), ";", fixed = TRUE), function(z)
-    paste(z[!is.na(z) & !grepl("ConsolidatedSoloDimension$", z)], collapse = ";"), "")
-}
-
+# The class of equity of each fact, NA where it is broken down by anything else
+# as well. Whether it is the parent's or the group's is not a breakdown. Worked
+# out once per combination: a filing repeats the same few.
 .equity_class <- function(members, dims) {
-  mapply(function(m, z) {
+  key <- paste(members, dims, sep = "\r")
+  one <- !duplicated(key)
+  class <- mapply(function(m, z) {
+    keep <- !is.na(z) & !grepl("ConsolidatedSoloDimension$", z)
     k <- which(grepl("ClassesOfEquityDimension$", z))
-    if (length(k)) m[k[1]] else NA_character_
-  }, strsplit(as.character(members), ";", fixed = TRUE),
-  strsplit(as.character(dims), ";", fixed = TRUE), USE.NAMES = FALSE)
+    if (sum(keep) != 1 || !keep[k[1]] %in% TRUE) NA_character_ else
+      sub("^.*:", "", m[k[1]])
+  }, strsplit(as.character(members[one]), ";", fixed = TRUE),
+  strsplit(as.character(dims[one]), ";", fixed = TRUE), USE.NAMES = FALSE)
+  as.character(class)[match(key, key[one])]
 }
 
 .equity_one <- function(g) {
@@ -224,57 +274,65 @@
 .depreciation_tie <- function(d, movements) {
   none <- data.frame(file = character(), ok = logical(), gap = numeric())
   if (is.null(movements) || !nrow(movements)) return(none)
-  ch <- movements[movements$layer %in% "depreciation" & movements$item %in% "charge" &
-                    !is.na(movements$value), , drop = FALSE]
+  d <- .plain(d, c("file", "elementid", "value", "instant", "enddate", "period_end",
+                   "decimals", "explicit_member", "is_line"))
+  ch <- movements$layer %in% "depreciation" & movements$item %in% "charge" &
+    !is.na(movements$value)
   # What was worked out from the income statement cannot be held against it.
-  if ("source" %in% names(ch))
-    ch <- ch[!ch$source %in% "derived: income statement", , drop = FALSE]
-  inc <- d[d$elementid %in% .PANEL_VARS$depreciation$el & d$is_line %in% TRUE &
-             is.na(d$instant) & d$enddate == d$period_end, , drop = FALSE]
+  if ("source" %in% names(movements))
+    ch <- ch & !movements$source %in% "derived: income statement"
+  ch <- .plain(movements, c("file", "category", "class", "value"))[ch, , drop = FALSE]
+  year <- is.na(d$instant) & d$enddate == d$period_end
+  inc <- d[which(d$elementid %in% .PANEL_VARS$depreciation$el & d$is_line %in% TRUE & year), ,
+           drop = FALSE]
   files <- intersect(ch$file, inc$file)
   if (!length(files)) return(none)
+  n <- length(files)
+  ch <- ch[ch$file %in% files, , drop = FALSE]
+  inc <- inc[inc$file %in% files & !duplicated(inc[c("file", "value")]), , drop = FALSE]
 
-  line <- c(tangible = "PropertyPlantAndEquipment", intangible = "IntangibleAssets")
-  held <- unique(d[d$elementid %in% line & d$is_line %in% TRUE & d$value != 0 &
-                     !is.na(d$instant), c("file", "elementid")])
+  # What the note has in all: the classes summed, or the one undivided figure
+  # of a category, never both.
+  cats <- names(.ASSET_TOTAL)
+  f <- match(ch$file, files)
+  part <- match(ch$category, cats) * n + f
+  whole <- is.na(ch$class)
+  use <- ifelse(whole, !part %in% part[!whole] & !duplicated(part), TRUE)
+  noted <- .sum_by(abs(ch$value[use]), f[use], n)
+
   # An impairment may stand beside the year's depreciation in the note and
   # inside it in the income statement.
-  imp <- d[d$elementid %in% c("ImpairmentLossesOfPropertyPlantAndEquipment",
-                              "ImpairmentLossesOfIntangibleAssets") &
-             is.na(d$instant) & d$enddate == d$period_end & d$value != 0, , drop = FALSE]
+  imp <- d[which(d$elementid %in% c("ImpairmentLossesOfPropertyPlantAndEquipment",
+                                    "ImpairmentLossesOfIntangibleAssets") &
+                   year & d$value != 0 & d$file %in% files), , drop = FALSE]
   imp <- imp[!duplicated(imp[c("file", "elementid", "explicit_member", "value")]), , drop = FALSE]
-  imp <- vapply(split(imp$value, imp$file), function(v) sum(abs(v)), numeric(1))
-  part_only <- unique(c(
+  imp <- .sum_by(abs(imp$value), match(imp$file, files), n)
+
+  # The income statement may give more than one amount. The nearest is meant.
+  r <- match(inc$file, files)
+  diff <- noted[r] - abs(inc$value)
+  diff <- ifelse(abs(diff + imp[r]) < abs(diff), diff + imp[r], diff)
+  o <- order(r, abs(diff))
+  o <- o[!duplicated(r[o])]
+  diff <- diff[o]
+  dec <- inc[["decimals"]][o]
+  room <- pmax(1, .half_unit(dec, inc$value[o]) +
+                 .sum_by(.half_unit(dec[f], ch$value), f, n))
+  ok <- abs(diff) <= room
+
+  # Short, and the note says nothing of assets the balance sheet has: there
+  # the rest may be, so this is not a disagreement. Nor is it where the note
+  # leaves out a class, such as the ships.
+  held <- which(d$elementid %in% .ASSET_TOTAL & d$is_line %in% TRUE & d$value != 0 &
+                  !is.na(d$instant) & d$file %in% files)
+  held <- match(d$elementid[held], .ASSET_TOTAL) * n + match(d$file[held], files)
+  unseen <- seq_len(n) %in% ((setdiff(held, part) - 1) %% n + 1)
+  part_only <- files %in% c(
     movements$file[which(movements[["covers_fixed_assets"]] %in% FALSE)],
     movements$file[which(movements[["covers_balance"]] %in% FALSE)],
-    movements$file[which(movements[["source"]] %in% "balance sheet")]))
-  ch <- split(as.data.frame(ch), ch$file)
-  inc <- split(as.data.frame(inc), inc$file)
-  do.call(rbind, lapply(files, function(f) {
-    n <- ch[[f]]
-    # The classes summed, or the one undivided figure: never both.
-    parts <- vapply(split(n, n$category), function(z)
-      if (any(!is.na(z$class))) sum(abs(z$value[!is.na(z$class)]))
-      else abs(z$value[1]), numeric(1))
-    r <- inc[[f]]
-    r <- r[!duplicated(r$value), , drop = FALSE]
-    diff <- sum(parts) - abs(r$value)
-    if (f %in% names(imp)) {
-      with <- diff + imp[[f]]
-      better <- abs(with) < abs(diff)
-      diff[better] <- with[better]
-    }
-    i <- which.min(abs(diff))
-    room <- .room("decimals", rep(r$decimals[i], nrow(n) + 1L), c(r$value[i], n$value))
-    ok <- abs(diff[i]) <= room
-    # Short, and the note says nothing of assets the balance sheet has: there
-    # the rest may be, so this is not a disagreement. Nor is it where the note
-    # leaves out a class, such as the ships.
-    unseen <- setdiff(names(line)[line %in% held$elementid[held$file == f]],
-                      names(parts))
-    if (!ok && diff[i] < 0 && (length(unseen) || f %in% part_only)) return(NULL)
-    data.frame(file = f, ok = ok, gap = if (ok) 0 else diff[i])
-  })) %||% none
+    movements$file[which(movements[["source"]] %in% "balance sheet")])
+  keep <- ok | diff >= 0 | !(unseen | part_only)
+  data.frame(file = files, ok = ok, gap = ifelse(ok, 0, diff))[keep, , drop = FALSE]
 }
 
 # -- the balance sheet's subtotals --------------------------------------------
@@ -291,30 +349,45 @@
   s <- statement[statement$basis %in% basis &
                    !statement$verdict %in% c("sides agree", "sides differ"), , drop = FALSE]
   if (!nrow(s)) return(none)
-  do.call(rbind, lapply(split(as.data.frame(s), s$file), function(g) {
-    bad <- g$verdict %in% .SUBTOTAL_WRONG
-    r <- g$residual[bad]
-    data.frame(file = g$file[1], ok = !any(bad),
-               gap = if (any(bad)) r[which.max(abs(r))] else 0)
-  }))
+  files <- sort(unique(s$file))
+  # The largest of each filing's.
+  bad <- which(s$verdict %in% .SUBTOTAL_WRONG)
+  bad <- bad[order(-abs(s$residual[bad]))]
+  worst <- bad[match(files, s$file[bad])]
+  data.frame(file = files, ok = is.na(worst),
+             gap = ifelse(is.na(worst), 0, s$residual[worst]))
 }
 
-# The subtotals that are not the sum of what is below them, one row each.
-.open_subtotals <- function(statement, basis, key) {
-  cols <- c("elementid", "label", "total", "specified", "residual", "verdict", "file")
-  s <- if (is.null(statement) || !nrow(statement)) NULL else
-    statement[statement$basis %in% basis &
-                statement$verdict %in% c(.SUBTOTAL_WRONG, "unspecified remainder"), ]
-  if (is.null(s) || !nrow(s)) {
-    s <- tibble::tibble(elementid = character(), label = character(),
-                        total = numeric(), specified = numeric(),
-                        residual = numeric(), verdict = character(),
-                        file = character())
+# The subtotals that are not the sum of what is below them, one row each: in
+# the balance sheet, in the notes and in the distribution of the result.
+.open_subtotals <- function(statement, notes, basis, key) {
+  cols <- c("statement", "elementid", "label", "total", "specified", "residual",
+            "verdict", "file")
+  pick <- function(d, on, where, verdict) {
+    d <- as.data.frame(d)[which(d$basis %in% basis & on), , drop = FALSE]
+    d$statement <- rep_len(where, nrow(d))
+    if (!is.null(verdict)) d$verdict <- rep_len(verdict, nrow(d))
+    d[cols]
   }
-  s <- tibble::as_tibble(s)[cols]
+  s <- list(data.frame(
+    statement = character(), elementid = character(), label = character(),
+    total = numeric(), specified = numeric(), residual = numeric(),
+    verdict = character(), file = character()))
+  if (NROW(statement))
+    s$balance <- pick(statement, statement$verdict %in%
+                        c(.SUBTOTAL_WRONG, "unspecified remainder"),
+                      "balance sheet", NULL)
+  if (NROW(notes)) {
+    dist <- notes$statement == "ProposedDistributionOfResults"
+    s$notes <- pick(notes, !notes$adds_up & !dist, "notes", "does not add up")
+    s$dist <- pick(notes, !notes$adds_up & dist, "distribution of the result",
+                   "does not add up")
+  }
+  s <- tibble::as_tibble(do.call(rbind, unname(s)))
   i <- match(s$file, key$file)
   for (k in .KEYS) s[[k]] <- key[[k]][i]
-  s <- s[order(!s$verdict %in% .SUBTOTAL_WRONG, -abs(s$residual)), ]
+  s <- s[order(s$verdict == "unspecified remainder", -abs(s$residual), s$cvr,
+               s$period_end, method = "radix"), ]
   .key_first(s)
 }
 

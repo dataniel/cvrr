@@ -93,6 +93,6 @@ test_that("cvr_register_roles() and _owners() explain what they need", {
   expect_error(cvr_register_owners(no_people, 2021), "no .*owners.* table")
   expect_error(cvr_register_roles(pp_reg$roles, 2021), "register from")
   expect_error(cvr_register_roles(pp_reg, "last year"), "must be years")
-  expect_error(cvr_register_roles(pp_reg, 2021, when = "midway"), "should be one of")
+  expect_error(cvr_register_roles(pp_reg, 2021, when = "midway"), "`when` must be one of")
   expect_error(cvr_register_roles(pp_reg, 2021, body = 1), "names of bodies")
 })

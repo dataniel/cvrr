@@ -73,8 +73,15 @@
 #' @importFrom tibble tibble
 #' @export
 xbrl_robustness <- function(p, group = "class") {
+  p <- .panel_of(p)
   if (!"equity_ratio" %in% names(p)) p <- xbrl_ratios(p, group = group)
   cls <- class(p)
+  there <- names(p)
+  reads <- c("contributed_capital", "finance_expenses", "gross_profit", "cash",
+             "staff_costs")
+  p <- .with_columns(p, reads)
+  p <- .with_columns(p, "founded", as.Date(NA))
+  p <- .with_columns(p, "going_concern", NA)
   prev <- .previous_row(p)
   lgl <- function(cond, ok) ifelse(ok, cond, NA)
 
@@ -110,6 +117,8 @@ xbrl_robustness <- function(p, group = "class") {
   p$cash_months <- ifelse(!is.na(p$cash) & !is.na(p$staff_costs) & p$staff_costs > 0,
                           12 * p$cash / p$staff_costs, NA_real_)
 
+  # What was put in only to be read here is no column of the panel's.
+  p[setdiff(c(reads, "founded", "going_concern"), there)] <- NULL
   attr(p, "validation") <- .validate_factors(p, fac)
   class(p) <- cls
   .key_first(p)
@@ -124,8 +133,8 @@ xbrl_robustness <- function(p, group = "class") {
 # with two later years in the data count, so a company is not called gone
 # because the data ends.
 .validate_factors <- function(p, fac) {
-  last_year <- max(as.numeric(format(p$period_end, "%Y")), na.rm = TRUE)
   yr <- as.numeric(format(p$period_end, "%Y"))
+  last_year <- if (any(!is.na(yr))) max(yr, na.rm = TRUE) else NA_real_
   seen <- split(yr, p$cvr)
   later <- vapply(seq_len(nrow(p)), function(i) {
     y <- seen[[p$cvr[i]]]

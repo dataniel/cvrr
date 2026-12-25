@@ -99,7 +99,8 @@ cvr_register_roles <- function(register, year,
       ))
     r <- r[tolower(r$body_name) %in% tolower(body), ]
   }
-  .spells_in_years(r, .years_arg(year), match.arg(when))
+  .spells_in_years(r, .years_arg(year),
+                   .one_of(when, c("end", "start", "during"), arg = "when"))
 }
 
 #' @rdname cvr_register_roles
@@ -107,7 +108,8 @@ cvr_register_roles <- function(register, year,
 cvr_register_owners <- function(register, year,
                                 when = c("end", "start", "during")) {
   o <- .people_table(register, "owners")
-  .spells_in_years(o, .years_arg(year), match.arg(when))
+  .spells_in_years(o, .years_arg(year),
+                   .one_of(when, c("end", "start", "during"), arg = "when"))
 }
 
 # The roles or owners table of a register, or a message saying how to get it.

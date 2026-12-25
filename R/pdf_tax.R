@@ -114,14 +114,17 @@
 # none), its rows of figures `i` with the matrix `V` and the reduction `r`, the
 # row it comes to (`e`, of `i`), the tax at the rate after that (`tax`), and the
 # rows of the page it takes up: `all`, and `core` without the tax at the rate.
-.pdf_tax_blocks <- function(L) {
+.pdf_tax_blocks <- function(L) .pdf_once(L, "tax", .pdf_find_tax_blocks(L))
+
+.pdf_find_tax_blocks <- function(L) {
   if (is.null(L) || !length(L$line)) return(list())
   n <- length(L$line)
-  low <- tolower(L$words)
-  lab <- tolower(L$label)
-  title <- which(!L$has & nchar(L$words) < 80 & .says(.PDF_TAX_TITLE, low))
-  ends <- which(L$has & .says(.PDF_TAX_END, lab))
+  title <- which(!L$has & nchar(L$words) < 80)
+  title <- title[.says(.PDF_TAX_TITLE, tolower(L$words[title]))]
+  ends <- which(L$has)
+  ends <- ends[.says(.PDF_TAX_END, tolower(L$label[ends]))]
   if (!length(title) && !length(ends)) return(list())
+  lab <- tolower(L$label)
   # Another note begins with its number, another table with its heading.
   stops <- sort(unique(c(which(!L$has & !is.na(L$number)), title)))
   starts <- if (length(ends)) which(L$has & .says(.PDF_TAX_START, lab)) else integer()
@@ -360,7 +363,8 @@
   if (is.null(tax)) tax <- .pdf_tax_table(list())
   st <- a[a$part == "statement", , drop = FALSE]
   s <- st[st$statement == "income", , drop = FALSE]
-  s1 <- s[s$file == s$file[1] & s$page == s$page[1] & s$column == min(s$column, Inf), , drop = FALSE]
+  s1 <- .pdf_first_table(s)
+  s1 <- s1[s1$column == min(s$column, Inf), , drop = FALSE]
   notes <- a[a$part == "note", , drop = FALSE]
   # The first table of a kind.
   first <- function(kind) {
@@ -537,10 +541,7 @@
   # new rate. Over the 149 public reports of dev/pdf_facit.R, 44 of 49 agree;
   # in the five that do not, the filed accounts disagree with themselves too,
   # or a company was bought.
-  side <- function(kind) {
-    x <- st[st$statement == kind, , drop = FALSE]
-    x[x$file == x$file[1] & x$page == x$page[1], , drop = FALSE]
-  }
+  side <- function(kind) .pdf_first_table(st[st$statement == kind, , drop = FALSE])
   bs <- rbind(side("assets"), side("liabilities"))
   bs <- bs[.says("udskud|deferred", tolower(bs$label)) & !is.na(bs$year), , drop = FALSE]
   if (any(bs$role == "line")) bs <- bs[bs$role == "line", , drop = FALSE]
@@ -548,7 +549,7 @@
   yrs <- sort(unique(bs$year), decreasing = TRUE)
   low <- tolower(a$label)
   flow <- a[a$statement %in% "income" & .says("udskud|deferred", low) &
-              !.says("primo|ultimo|1\\. jan|31\\. dec|hens.t|provision|aktiv|asset", low), , drop = FALSE]
+              !.says(paste0("primo|ultimo|hens.t|provision|aktiv|asset|", .PDF_FIRST_DAY, "|", .PDF_LAST_DAY), low), , drop = FALSE]
   # Of the year the balance sheet moved to, where the columns say their year;
   # else the first column of each table.
   if (any(!is.na(flow$year))) flow <- flow[flow$year %in% yrs[1], , drop = FALSE]

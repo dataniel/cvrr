@@ -26,6 +26,8 @@
 #' `label`) to the end (`"closing"`).
 #'
 #' @param x What [pdf_verify()] returned.
+#' @param .lines For use within the package: the lines of `x` as they were
+#'   printed, where the caller has them already.
 #'
 #' @return A list of two tibbles:
 #' \describe{
@@ -43,7 +45,8 @@
 #'     report and the internal one, are set out once, from the verified copy,
 #'     then the one with most classes).}
 #'   \item{`lines`}{one row per figure: `cvr`, `name`, `period_start`,
-#'     `period_end`, `what` (`"fixed assets"` or `"equity"`), `category`
+#'     `period_end`, `basis` (`"parent"` or `"consolidated"`), `what`
+#'     (`"fixed assets"` or `"equity"`), `category`
 #'     (`"intangible"`, `"tangible"` or `"equity"`), `class` (the element of
 #'     the class of fixed assets, or the reserve), `heading` (the class as
 #'     printed), `layer`, `item` (`"opening"`, `"additions"`, `"disposals"`,
@@ -54,8 +57,11 @@
 #'     start of a class: is cost less depreciation at the start the line a
 #'     year before? A start read as a movement, or a movement as the start,
 #'     is told by that; and a layer with no start is worked out back from its
-#'     end, with no `label` or `page`, where that makes it so),
-#'     `verified`, `page` and `file`.}
+#'     end, with no `label` or `page`, where that makes it so. Two classes that
+#'     are one line in the balance sheet are held against it together),
+#'     `verified` (a class can be though its start is not the line a year
+#'     before, where it says "1. januar" itself: then the company has moved
+#'     something or put last year right), `page` and `file`.}
 #' }
 #'
 #' @seealso [pdf_detail()] for the balance sheet line by line,
@@ -71,19 +77,19 @@
 #' aggregate(value ~ name + period_end + class, data = x, sum)
 #' }
 #' @keywords internal
-pdf_movements <- function(x) {
+pdf_movements <- function(x, .lines = NULL) {
   if (!is.list(x) || !all(c("reports", "accounts") %in% names(x)))
     cli::cli_abort("{.arg x} must be what {.fn pdf_verify} returned.")
   r <- x$reports
-  l <- pdf_lines(x, "actual", .places = TRUE)
+  l <- if (is.null(.lines)) pdf_lines(x, "actual", .places = TRUE) else .lines
   l <- l[is.na(l$member) | l$statement == "equity", , drop = FALSE]
   bal <- l[l$statement %in% c("assets", "liabilities") & l$part == "statement", , drop = FALSE]
   fixed <- .pdf_roll_fixed(x$movements, r, bal)
   equity <- .pdf_roll_equity(l, r, bal)
   lines <- rbind(fixed, equity)
   lines <- lines[order(match(lines$cvr, unique(r$cvr)), lines$name, lines$period_end,
-                       lines$what, lines$category, lines$class, match(lines$layer, .PDF_LAYERS),
-                       lines$order), , drop = FALSE]
+                       lines$what, lines$basis, lines$category, lines$class, lines$heading,
+                       match(lines$layer, .PDF_LAYERS), lines$order), , drop = FALSE]
   lines$order <- NULL
 
   status <- do.call(rbind, lapply(seq_len(nrow(r)), function(k) {
@@ -93,7 +99,7 @@ pdf_movements <- function(x) {
     ib <- function(z) { v <- z$in_balance[!is.na(z$in_balance)]; if (length(v)) all(v) else NA }
     s <- data.frame(
       cvr = r$cvr[k], name = r$name[k], period_start = r$period_start[k], period_end = r$period_end[k],
-      fixed_classes = length(unique(f$class)), fixed_adds_up = all_or_na(f$adds_up),
+      fixed_classes = length(unique(ifelse(is.na(f$class), f$heading, f$class))), fixed_adds_up = all_or_na(f$adds_up),
       fixed_in_balance = ib(f), reserves = length(unique(e$class[!is.na(e$class)])),
       equity_adds_up = all_or_na(e$adds_up), equity_in_balance = ib(e),
       stringsAsFactors = FALSE)
@@ -129,11 +135,20 @@ pdf_movements <- function(x) {
 
 .pdf_roll_skeleton <- function() {
   data.frame(cvr = character(), name = character(), period_start = as.Date(character()),
-             period_end = as.Date(character()), what = character(), category = character(),
+             period_end = as.Date(character()), basis = character(), what = character(), category = character(),
              class = character(), heading = character(), layer = character(), item = character(),
              label = character(), value = numeric(), adds_up = logical(), in_balance = logical(),
              verified = logical(), page = integer(), file = character(), order = integer(),
              stringsAsFactors = FALSE)
+}
+
+# The lines of the balance sheet that a class is: by its element, and one the
+# taxonomy has no name for by its own, as fishing quotas are.
+.pdf_roll_lines <- function(bal, cvr, end, basis, el, heading = NA) {
+  k <- bal$cvr %in% cvr & bal$period_end %in% end & bal$basis %in% basis
+  if (!is.na(el)) return(which(k & bal$element %in% el))
+  if (is.na(heading) || is.null(bal$label)) return(integer())
+  which(k & .pdf_label_key(bal$label) %in% .pdf_label_key(heading))
 }
 
 # Is v the line with element el in the balance sheet of that company and date?
@@ -161,24 +176,36 @@ pdf_movements <- function(x) {
 # for the class a year before.
 .pdf_roll_start <- function(z, bal) {
   none <- list(z = z, ok = NA)
-  if (is.na(z$class[1]) || is.null(bal) || !nrow(bal)) return(none)
+  if (is.null(bal) || !nrow(bal)) return(none)
   end <- if (is.na(z$period_start[1])) .pdf_years_later(z$period_end[1], -1L) else z$period_start[1] - 1
-  y <- bal$value[bal$cvr %in% z$cvr[1] & bal$period_end %in% end & bal$element %in% z$class[1]]
+  y <- bal$value[.pdf_roll_lines(bal, z$cvr[1], end, z$basis[1], z$class[1], z$heading[1])]
   y <- y[!is.na(y)]
   if (!length(y)) return(none)
   sign <- c(cost = 1, depreciation = -1, revaluation = 1)
+  # A note that follows the carrying amount itself has its start in print.
+  first <- z$layer == "carrying" & z$item == "opening"
+  if (any(first))
+    return(list(z = z, ok = any(abs(y - z$value[first][1]) <= pmax(1.01, 0.501 * ifelse(max(z$unit) > 1, max(z$unit), 0)))))
   # Two columns of one class, as the group and the parent: no one start.
   if (any(table(z$layer[z$item == "opening"]) > 1) || any(table(z$layer[z$item == "closing"]) > 1)) return(none)
   # Each figure rounded, and now and then a krone or two apart from the
   # balance sheet in print: 2 kr. in one public report, 21 kr. of 29,084 in
   # another, where the filing has the note's. A line read another way must
   # make it so to the rounding.
-  fits <- function(zz, strict = FALSE) {
-    o <- zz$item == "opening" & zz$layer %in% names(sign)
+  fits <- function(zz, strict = FALSE, o = zz$item == "opening") {
+    o <- o & zz$layer %in% names(sign)
     tol <- pmax(3.01, 1.503 * max(z$unit), if (strict) 0 else 0.001 * abs(y))
     any(abs(y - sum(zz$value[o] * sign[zz$layer[o]])) <= tol)
   }
   if (fits(z)) return(list(z = z, ok = TRUE))
+  # "Regulering primo": the start was put right in the year, and so was the year
+  # before in the balance sheet.
+  redone <- z$item == "adjustments" & .says(.PDF_WORDS$opening, tolower(z$label))
+  if (any(redone)) {
+    zz <- z
+    zz$value[redone] <- zz$solved[redone]
+    if (fits(zz, strict = TRUE, o = redone | zz$item == "opening")) return(list(z = z, ok = TRUE))
+  }
   # One line the other way round.
   moved <- c(cost = "additions", depreciation = "charge", revaluation = "revaluations")
   for (ly in names(sign)) {
@@ -217,7 +244,12 @@ pdf_movements <- function(x) {
   m <- as.data.frame(m)
   m$name <- r$name[match(m$id, r$id)]
   m$period_start <- r$period_start[match(m$id, r$id)]
-  out <- lapply(split(seq_len(nrow(m)), paste(m$id, m$class, m$heading)), function(i) {
+  # Made without the place of each column, by an earlier version of the package.
+  if (is.null(m$basis)) m$basis <- "parent"
+  if (is.null(m$column)) m$column <- match(paste(m$class, m$heading), unique(paste(m$class, m$heading)))
+  if (is.null(m$table)) m$table <- 1L
+  out <- lapply(split(seq_len(nrow(m)), paste(m$id, m$basis, m$class, m$heading, ifelse(is.na(m$class), paste(m$page, m$table, m$column), ""))),
+                function(i) {
     z <- m[i, , drop = FALSE]
     # The signs the note was read with, where the usual ones do not add up.
     z$solved <- z$value
@@ -243,10 +275,10 @@ pdf_movements <- function(x) {
     }
     # Each layer from its start to its end. What is taken out is negative;
     # what is moved or adjusted has the sign that makes the layer add up.
-    for (ly in c("cost", "depreciation", "revaluation")) {
+    for (ly in c("cost", "depreciation", "revaluation", "carrying")) {
       j <- which(z$layer == ly)
-      if (!length(j)) next
-      out_items <- z$item[j] %in% c("disposals", "reversals")
+      if (!length(j) || ly == "carrying" && length(j) == 1) next
+      out_items <- z$item[j] %in% c("disposals", "reversals", if (ly == "carrying") "charge")
       z$value[j][out_items] <- -z$value[j][out_items]
       open <- j[z$item[j] == "opening"]
       close <- j[z$item[j] == "closing"]
@@ -286,30 +318,106 @@ pdf_movements <- function(x) {
       }
     }
     z$in_balance <- NA
-    if (length(car) == 1)
-      z$in_balance[car] <- .pdf_roll_in_balance(bal, z$cvr[car], z$period_end[car], z$class[car],
-                                                z$value[car], z$unit[car])
+    if (length(car) == 1) {
+      y <- bal$value[.pdf_roll_lines(bal, z$cvr[car], z$period_end[car], z$basis[car], z$class[car], z$heading[car])]
+      if (length(y) && !is.na(z$value[car]))
+        z$in_balance[car] <- any(abs(y - z$value[car]) <= pmax(1.01, ifelse(z$unit[car] > 1, 0.501 * z$unit[car], 0)))
+    }
     z$in_balance[z$item == "opening"] <- start$ok
-    data.frame(cvr = z$cvr, name = z$name, period_start = z$period_start, period_end = z$period_end,
+    # A start that is not the year before is the company's doing where the lines
+    # say that they are the start: something was moved between two classes, or
+    # last year was put right. Where they do not say, it may be misread.
+    first <- z$item == "opening"
+    z$said <- any(first) && all(.says(.PDF_WORDS$opening, tolower(z$label[first])))
+    # What was left at the start of the year follows from the rest, and a layer
+    # that comes to its end from nothing began with nothing.
+    if (length(car) == 1 && !any(z$layer == "carrying" & first)) {
+      at <- vapply(c("cost", "revaluation", "depreciation"), function(ly) {
+        j <- which(z$layer == ly)
+        if (any(z$item[j] == "opening")) return(z$value[j][z$item[j] == "opening"][1])
+        end <- z$item[j] == "closing"
+        if (length(j) && (sum(end) != 1 || abs(sum(z$value[j][!end]) - z$value[j][end]) > room(j))) NA_real_ else 0
+      }, 1)
+      left <- at[["cost"]] + at[["revaluation"]] - at[["depreciation"]]
+      if (!is.na(left) && left >= -room(1:3)) {
+        new <- z[car, , drop = FALSE]
+        new$item <- "opening"
+        new$value <- left
+        new$label <- NA_character_
+        new$page <- NA_integer_
+        new$adds_up <- NA
+        new$in_balance <- start$ok
+        z <- rbind(z, new)
+      }
+    }
+    data.frame(cvr = z$cvr, name = z$name, period_start = z$period_start, period_end = z$period_end, basis = z$basis,
                what = "fixed assets", category = z$category, class = z$class, heading = z$heading,
                layer = z$layer, item = z$item, label = z$label, value = z$value,
                adds_up = z$adds_up, in_balance = z$in_balance,
-               verified = z$reconciled %in% TRUE & !z$adds_up %in% FALSE & !z$in_balance %in% FALSE,
-               page = z$page, file = z$file, order = match(z$item, .PDF_ITEMS),
-               stringsAsFactors = FALSE)
+               verified = z$reconciled %in% TRUE, page = z$page, file = z$file, order = match(z$item, .PDF_ITEMS),
+               unit = z$unit, said = z$said, stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, out)
-  if (is.null(out)) .pdf_roll_skeleton() else out
+  if (is.null(out)) return(.pdf_roll_skeleton())
+  out <- .pdf_roll_together(out, bal)
+  out$verified <- out$verified & !out$adds_up %in% FALSE &
+    !(out$in_balance %in% FALSE & !(out$item == "opening" & out$said))
+  out[c("unit", "said")] <- NULL
+  out
+}
+
+# The balance sheet has fewer lines than the note has classes: "Andre anl\u00e6g"
+# there may be the equipment and the ships of the note. A class that is not the
+# line it is called after, together with others of the same report that have no
+# line of their own, or are called the same, may be. Of the 627 classes in 360
+# public reports, 35 were not their line, and in 7 of those this was why, to the
+# krone.
+.pdf_roll_together <- function(out, bal) {
+  class <- paste(out$class, out$heading)
+  for (g in split(seq_len(nrow(out)), paste(out$file, out$period_end, out$basis))) {
+    for (item in c("closing", "opening")) {
+      i <- g[out$item[g] == item & out$layer[g] == "carrying"]
+      off <- i[out$in_balance[i] %in% FALSE & !is.na(out$class[i])]
+      if (!length(off)) next
+      v <- tapply(out$value[i], class[i], sum)
+      state <- tapply(out$in_balance[i], class[i], function(s) if (any(s %in% FALSE)) FALSE else if (all(is.na(s))) NA else TRUE)
+      room <- 1.5 * max(out$unit[i]) * length(v) + 2
+      first <- off[1]
+      end <- if (item == "closing") out$period_end[first] else if (is.na(out$period_start[first]))
+        .pdf_years_later(out$period_end[first], -1L) else out$period_start[first] - 1
+      for (el in unique(out$class[off])) {
+        y <- bal$value[.pdf_roll_lines(bal, out$cvr[first], end, out$basis[first], el)]
+        own <- unique(class[i[out$class[i] %in% el]])
+        spare <- setdiff(names(v)[v != 0 & !state %in% TRUE], own)
+        if (!length(y) || length(spare) > 6) next
+        sets <- c(list(character()), unlist(lapply(seq_along(spare), function(n) utils::combn(spare, n, simplify = FALSE)),
+                                            recursive = FALSE))
+        for (s in sets) if (length(own) + length(s) > 1 && any(abs(y - sum(v[c(own, s)])) <= room)) {
+          out$in_balance[g[out$item[g] == item & class[g] %in% c(own, s) &
+                             (item == "opening" | out$layer[g] == "carrying")]] <- TRUE
+          state[c(own, s)] <- TRUE
+          break
+        }
+      }
+    }
+  }
+  out
 }
 
 .pdf_roll_equity <- function(l, r, bal) {
-  e <- l[l$statement == "equity" & l$scenario == "actual", , drop = FALSE]
+  # The notes to it, as last year in a table of its own, are no part of it.
+  e <- l[l$statement == "equity" & l$part == "statement" & l$scenario == "actual", , drop = FALSE]
   if (!nrow(e)) return(.pdf_roll_skeleton())
   out <- list()
-  for (k in seq_len(nrow(r))) {
+  # The statement of the parent and that of the group, each by itself.
+  runs <- expand.grid(basis = c("parent", "consolidated"), k = seq_len(nrow(r)), stringsAsFactors = FALSE)
+  runs <- runs[paste(runs$basis, r$id[runs$k]) %in% paste(e$basis, e$id), , drop = FALSE]
+  for (run in seq_len(nrow(runs))) {
+    k <- runs$k[run]
+    whose <- bal[bal$basis == runs$basis[run], , drop = FALSE]
     end <- r$period_end[k]
     if (is.na(end)) next
-    z <- e[e$id %in% r$id[k] & e$basis == "parent", , drop = FALSE]
+    z <- e[e$id %in% r$id[k] & e$basis == runs$basis[run], , drop = FALSE]
     start <- if (is.na(r$period_start[k])) .pdf_years_later(end, -1L) + 1 else r$period_start[k]
     # The year of the report: its movements, its end, and the start of it.
     z <- z[(z$period_end %in% end) | (z$period_end %in% (start - 1) & is.na(z$period_start)), , drop = FALSE]
@@ -333,10 +441,9 @@ pdf_movements <- function(x) {
       else NA
       inb <- rep(NA, n)
       if (all(is.na(y$member)))
-        inb[n] <- .pdf_roll_in_balance(bal[bal$basis == "parent", , drop = FALSE], y$cvr[n], end, "Equity", y$value[n],
-                                       if (all(y$value %% 1000 == 0)) 1000 else 1)
+        inb[n] <- .pdf_roll_in_balance(whose, y$cvr[n], end, "Equity", y$value[n], if (all(y$value %% 1000 == 0)) 1000 else 1)
       out[[length(out) + 1L]] <- data.frame(
-        cvr = y$cvr, name = y$name, period_start = start, period_end = end, what = "equity",
+        cvr = y$cvr, name = y$name, period_start = start, period_end = end, basis = y$basis, what = "equity",
         category = "equity", class = y$member, heading = y$member, layer = "equity", item = item,
         label = y$label, value = y$value, adds_up = ok, in_balance = inb,
         verified = y$verified & !ok %in% FALSE & !inb %in% FALSE,
@@ -346,8 +453,8 @@ pdf_movements <- function(x) {
     mine <- if (length(out) >= first) seq(first, length(out)) else integer()
     if (length(mine) && !any(vapply(out[mine], function(o) all(is.na(o$class)), NA))) {
       ends <- unlist(lapply(out[mine], function(o) o$value[o$item == "closing"]))
-      inb <- .pdf_roll_in_balance(bal[bal$basis == "parent", , drop = FALSE], r$cvr[k], end, "Equity",
-                                  sum(ends), if (all(ends %% 1000 == 0)) 1000 * length(ends) else length(ends))
+      inb <- .pdf_roll_in_balance(whose, r$cvr[k], end, "Equity", sum(ends),
+                                  if (all(ends %% 1000 == 0)) 1000 * length(ends) else length(ends))
       for (o in mine) {
         at <- out[[o]]$item == "closing"
         out[[o]]$in_balance[at] <- inb

@@ -136,3 +136,14 @@ test_that("the register's age is preferred to the founding date the filing state
   p$founded <- NULL
   expect_true(is.na(xbrl_ratios(p)$zombie[3]))
 })
+
+test_that("a column put in only to be read is not left in the panel", {
+  p <- data.frame(cvr = "1", period_end = as.Date("2023-12-31"), basis = "parent",
+                  class = "B", assets = 100, equity = 40, profit = 5,
+                  operating_profit = 8)
+  r <- xbrl_robustness(p)
+  expect_false(any(c("contributed_capital", "finance_expenses", "founded",
+                     "going_concern", "revenue", "cash") %in% names(r)))
+  expect_true(is.na(r$capital_lost))
+  expect_false(r$negative_equity)
+})

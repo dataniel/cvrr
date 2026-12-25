@@ -54,3 +54,22 @@ add_facts <- function(path, ..., drop = character()) {
     r[[1]], r[[3]], format(r[[2]], scientific = FALSE), r[[1]]), "")
   writeLines(append(s, f, after = length(s) - 1L), path)
 }
+
+# Facts under a number of the filer's own -- a typed member -- which is how a
+# filing tells its subsidiaries apart, or the cash flows it has named itself.
+# Each is list(dimension, number, element, value, when); text gets no unit.
+add_typed <- function(path, ...) {
+  s <- readLines(path)
+  period <- function(when) sub("^.*(<xbrli:period>.*</xbrli:period>).*$", "\\1",
+                               grep(sprintf('context id="%s"', when), s, value = TRUE))
+  new <- unlist(lapply(seq_along(list(...)), function(k) {
+    r <- list(...)[[k]]
+    unit <- if (is.numeric(r[[4]])) ' unitRef="DKK" decimals="0"' else ""
+    c(sprintf('<xbrli:context id="t%d">%s<xbrli:scenario><xbrldi:typedMember dimension="fsa:%s"><fsa:own>%s</fsa:own></xbrldi:typedMember></xbrli:scenario></xbrli:context>',
+              k, period(r[[5]]), r[[1]], r[[2]]),
+      sprintf('<fsa:%s contextRef="t%d"%s>%s</fsa:%s>', r[[3]], k, unit,
+              format(r[[4]], scientific = FALSE), r[[3]]))
+  }))
+  s <- sub("<xbrli:xbrl ", '<xbrli:xbrl xmlns:xbrldi="http://xbrl.org/2006/xbrldi" ', s, fixed = TRUE)
+  writeLines(append(s, new, after = length(s) - 1L), path)
+}

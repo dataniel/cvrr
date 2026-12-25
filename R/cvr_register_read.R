@@ -174,7 +174,7 @@ cvr_register_years <- function(register, year,
       "{.arg year} must be years, such as {.code 2025} or {.code 2015:2024}.",
       "i" = "To measure filings over their own accounting periods, use {.fn cvr_register_join}."
     ))
-  when <- match.arg(when)
+  when <- .one_of(when, c("during", "start", "end"), arg = "when")
   years <- .years_arg(year)
   L <- register$lifespans
   A <- if (is.null(postcode)) L else
@@ -286,7 +286,7 @@ cvr_register_join <- function(x, register, when = c("end", "start", "during"),
     ))
   .check_register(register)
   .need_lifespans(register)
-  when <- match.arg(when)
+  when <- .one_of(when, c("end", "start", "during"), arg = "when")
 
   cvr <- .pick_col(x, cvr, c("cvr", "cvrnummer"), "cvr", "x")
   end <- .pick_col(x, end, c("period_end", "slutdato"), "end", "x")

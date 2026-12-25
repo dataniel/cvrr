@@ -22,8 +22,8 @@ are usually filed by year.}
 \item{encoding}{Character encoding of the files. Defaults to \code{"UTF-8"}.}
 
 \item{cores}{How many processes to read with. \code{1}, the default, reads in
-this session. More needs the package \pkg{mirai}, and pays from a few
-hundred filings. See \code{\link[=read_reports]{read_reports()}}.}
+this session, 1,500 filings in six seconds. More needs the package
+\pkg{mirai}, and is for folders larger than that. See \code{\link[=read_reports]{read_reports()}}.}
 }
 \value{
 A \code{\link[tibble:tibble]{tibble}} with one row per fact: \code{file}, \code{cvr},
@@ -111,6 +111,13 @@ the parent's alone -- so keeping only the first member would silently mix
 consolidated and solo amounts. All members are returned in
 \code{explicit_member}, semicolon-separated, with the dimension each belongs to
 in \code{dimensions} in the same order.
+
+A \code{typedMember} is in there with them: a dimension whose members the filer
+makes up, most often a number. That is how a filing tells its auditors, its
+board and its subsidiaries apart, so without it the equity of a subsidiary
+is the company's own, stated a second time. In 4,304 filings 26 state the
+equity and the result of related companies that way, and 73 name cash flow
+lines of their own.
 }
 
 \examples{

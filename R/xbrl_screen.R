@@ -15,8 +15,9 @@
 #'   company continuing as a going concern ([xbrl_company()]). The first three
 #'   are an auditor saying the accounts are wrong or cannot be judged, and
 #'   rank with the arithmetic; the last is a risk, not an error.
-#' * `"balance sheet"` -- the debit side does not equal the credit side, or
-#'   one line is stated twice with two amounts ([check_statement()]).
+#' * `"balance sheet"` -- the debit side does not equal the credit side, one
+#'   line is stated twice with two amounts, or a subtotal is less than the
+#'   lines below it ([check_statement()]).
 #' * `"income statement"` -- a step of the cascade that no assignment of
 #'   signs explains ([check_cascade()]).
 #' * `"cash flow"` -- the statement does not add up, does not roll the cash
@@ -24,9 +25,42 @@
 #'   it reports borrowing the balance sheet does not owe, the pattern of a
 #'   grant booked as a loan ([check_cashflow()]).
 #' * `"between filings"` -- a balance that reopened on a different amount in
-#'   the next filing ([check_continuity()]). Income statement comparatives are
+#'   the next filing ([check_continuity()]), or a report in another currency
+#'   than the year before. Income statement comparatives are
 #'   left out, because they are reclassified routinely. With
 #'   `standardise = FALSE`, also a figure written in the other unit.
+#' * `"between statements"` -- equity that moved by more than the result and
+#'   the movements the filing states, depreciation that is not the fixed asset
+#'   note's, or a group whose equity is not its parent's. [xbrl_accounts()]
+#'   says how each is worked out.
+#' * `"notes"` -- a note on staff costs, finance items or tax whose parts do
+#'   not come to its total, or a distribution that does not come to the
+#'   result.
+#' * `"plausibility"` -- something that adds up and still cannot be right, or
+#'   hardly can. See the section below.
+#'
+#' @section Hardly can be right:
+#' Held against a date, the law or last year's report instead of a sum. In
+#' parentheses, how many of 4,304 filings each found:
+#'
+#' * the report is signed or approved before the year ended (13), or more than
+#'   a year after its end (2);
+#' * the share capital is below the least the law has allowed for the legal
+#'   form (35). Often the whole equity has been tagged as share capital, or the
+#'   currency is not the kroner it says;
+#' * the proposed dividend is more than the free reserves (3);
+#' * revenue, or a line of the balance sheet outside equity, is below zero (5);
+#' * there are staff costs of more than 200,000 and no employees (26);
+#' * the result and total assets are last year's to the krone (1);
+#' * the equity ratio the filing states is not the one its figures give (3 of
+#'   135 that state one);
+#' * the filing says accounting class B and has been over two of the three size
+#'   limits two years running (5);
+#' * the key figures of several years are dated to other years (32), as 2002,
+#'   2001 and 2000 in a report for 2023, or are 0 for the assets, the equity and
+#'   the result of an earlier year (46). The printed report was at hand for 10
+#'   and 13 of them, and had the right years and amounts every time: it is the
+#'   tagging that is wrong. See [xbrl_extract()], which puts the years in order.
 #'
 #' @section The tagging first, the accounts second:
 #' A figure tagged in thousands where the filing is in kroner is a fact about
@@ -52,8 +86,12 @@
 #' * `"medium"` -- a going concern uncertainty, or something is unexplained
 #'   but the statements still close:
 #'   borrowing without debt to match, an income statement step no signs
-#'   explain, a line stated with two amounts.
-#' * `"low"` -- a lead: a figure restated between filings.
+#'   explain, a line stated with two amounts, a subtotal less than its lines, a
+#'   dividend beyond the reserves, an amount below zero that cannot be, last
+#'   year's figures handed in again; or equity moved, unexplained, by more than
+#'   a quarter of total assets.
+#' * `"low"` -- a lead: a figure restated between filings, two places that do
+#'   not agree, a date or a capital that looks wrong.
 #'
 #' A finding under `materiality` of total assets moves down one level, so a
 #' rounding difference on a large company does not sit above a real one on a
@@ -78,7 +116,9 @@
 #' @param basis `"parent"` and `"consolidated"`, the default, screens both; a
 #'   group's cash flow statement is usually only consolidated.
 #' @param what Which checks to run: any of `"auditor"`, `"balance"`,
-#'   `"income"`, `"cashflow"` and `"continuity"`. All of them by default.
+#'   `"income"`, `"cashflow"`, `"continuity"` (between filings),
+#'   `"statements"` (between statements), `"notes"` and `"plausibility"`. All
+#'   of them by default.
 #' @param materiality Share of total assets under which a finding moves down a
 #'   level. Default `0.01`.
 #' @param standardise Put the tagging right before screening, with
@@ -117,10 +157,12 @@
 #' @export
 xbrl_screen <- function(x, basis = c("parent", "consolidated"),
                         what = c("auditor", "balance", "income", "cashflow",
-                                 "continuity"),
+                                 "continuity", "statements", "notes",
+                                 "plausibility"),
                         materiality = 0.01, standardise = TRUE) {
-  basis <- match.arg(basis, several.ok = TRUE)
-  what <- match.arg(what, several.ok = TRUE)
+  x <- .facts(x)
+  basis <- .one_of(basis, c("parent", "consolidated"), several = TRUE, arg = "basis")
+  what <- .one_of(what, .SCREENS, several = TRUE)
   need <- c("file", "cvr", "elementid", "value", "period", "period_end", "basis")
   gone <- setdiff(need, names(x))
   if (length(gone))
@@ -184,6 +226,13 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
       dup <- dup[!duplicated(dup[c("file", "basis")]), , drop = FALSE]
       found$dup <- .finding(dup, "balance sheet", "a line stated with two amounts",
                             NA_real_, "medium", paste("under", dup$label))
+      over <- st[st$verdict %in% "over-specified", , drop = FALSE]
+      over <- over[order(-abs(over$residual)), , drop = FALSE]
+      over <- over[!duplicated(over[c("file", "basis")]), , drop = FALSE]
+      found$over <- .finding(over, "balance sheet", "a subtotal less than its lines",
+                             over$residual, "medium",
+                             sprintf("%s: %s, its lines %s", over$label,
+                                     .num(over$total), .num(over$specified)))
     }
   }
 
@@ -222,7 +271,24 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
   if ("continuity" %in% what && "instant" %in% names(d) &&
       anyDuplicated(unique(d[!duplicated(d$file), c("cvr", "period_end")])$cvr)) {
     found$cont <- .continuity_findings(d, units = !isTRUE(standardise))
+    found$currency <- .currency_changes(comp)
   }
+
+  if ("statements" %in% what)
+    found$cross <- .cross_findings(x, d, basis, comp$file, w)
+
+  if ("notes" %in% what) {
+    note <- w$notes %||% .check_notes(d)
+    note <- note[!note$adds_up, , drop = FALSE]
+    dist <- note$statement == "ProposedDistributionOfResults"
+    found$notes <- .finding(
+      note, "notes", ifelse(dist, "the distribution is not the result",
+                            "a note that does not add up"),
+      note$residual, "low",
+      sprintf("%s: %s, its parts %s", note$label, .num(note$total), .num(note$specified)))
+  }
+
+  if ("plausibility" %in% what) found$plausible <- .implausible(d, comp)
 
   out <- data.table::rbindlist(found, fill = TRUE)
   if (!nrow(out)) {
@@ -232,12 +298,14 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
     out <- as.data.frame(out)
     assets <- .total_assets(x)
     out$share <- abs(out$amount) / assets[paste(out$file, out$basis)]
+    out$share[is.infinite(out$share)] <- NA
+    # A lead on a quarter of what the company has is more than a lead.
+    large <- out$finding %in% "equity moved unexplained" & out$share > 0.25
+    out$severity[which(large)] <- "medium"
     small <- !is.na(out$share) & out$share < materiality
     out$severity[small] <- c(high = "medium", medium = "low", low = "low")[out$severity[small]]
     # A lead too small to matter is not a lead.
     out <- out[!(small & out$severity == "low"), , drop = FALSE]
-    rank <- match(out$severity, c("high", "medium", "low"))
-    out <- out[order(rank, -ifelse(is.na(out$share), 0, out$share)), , drop = FALSE]
     key <- x[!duplicated(x$file), c("file", "cvr", "period_start", "period_end")]
     i <- match(out$file, key$file)
     out$cvr <- key$cvr[i]
@@ -250,7 +318,7 @@ xbrl_screen <- function(x, basis = c("parent", "consolidated"),
     j <- match(out$file, comp$file)
     for (col in c("class", "form", "assurance", "in_group", "group_accounts"))
       out[[col]] <- if (col %in% names(comp)) comp[[col]][j] else NA
-    out <- .key_first(tibble::as_tibble(out))
+    out <- .key_first(tibble::as_tibble(out[.finding_order(out), , drop = FALSE]))
     hit <- length(unique(out$file))
     cli::cli_alert_success(
       "{nrow(out)} finding{?s} in {hit} of {n} filing{?s}, {sum(out$severity == 'high')} high.")
@@ -330,6 +398,13 @@ print.cvrr_screen <- function(x, n = 10, ...) {
   invisible(NULL)
 }
 
+# The most serious first, then the largest, and then by who it is: the order
+# must not depend on which filings happened to be worked through together.
+.finding_order <- function(d)
+  order(match(d$severity, c("high", "medium", "low")),
+        -ifelse(is.na(d$share), 0, d$share), d$cvr, d$period_end, d$basis,
+        d$check, d$finding, method = "radix")
+
 # One row per finding, in the screen's own columns, from any check's rows.
 # Only the file and the basis are taken from the check: not every check
 # carries the key, and the key is the filing's, so it is looked up once at
@@ -342,6 +417,30 @@ print.cvrr_screen <- function(x, n = 10, ...) {
     check = check, finding = rep_len(finding, k), amount = rep_len(amount, k),
     severity = rep_len(severity, k), detail = rep_len(detail, k),
     stringsAsFactors = FALSE)
+}
+
+.SCREENS <- c("auditor", "balance", "income", "cashflow", "continuity",
+              "statements", "notes", "plausibility")
+
+# Between the statements: the columns of .cross_checks() that say no, with the
+# amount each is off by. `w` is the validated work, or NULL.
+.cross_findings <- function(x, d, basis, files, w) {
+  out <- lapply(basis, function(b) {
+    k <- w$cross[[b]] %||%
+      .cross_checks(d, b, files, movements = suppressMessages(xbrl_movements(d, basis = b)))
+    k$basis <- rep(b, nrow(k))
+    eq <- k[k$equity_explained %in% FALSE, , drop = FALSE]
+    dep <- k[k$depreciation_matches_note %in% FALSE, , drop = FALSE]
+    rbind(
+      .finding(eq, "between statements", "equity moved unexplained", eq$equity_gap, "low",
+               sprintf("%s beyond the result for the year", .num(eq$equity_gap))),
+      .finding(dep, "between statements", "depreciation is not the note's",
+               dep$depreciation_gap, "low",
+               sprintf("the note has %s %s", .num(abs(dep$depreciation_gap)),
+                       ifelse(dep$depreciation_gap > 0, "more", "less"))))
+  })
+  if (all(c("parent", "consolidated") %in% basis)) out$group <- .group_equity(d)
+  do.call(rbind, unname(out))
 }
 
 # Between filings: a figure that does not reopen where it closed. Scaled is a
@@ -358,7 +457,6 @@ print.cvrr_screen <- function(x, n = 10, ...) {
   files <- .current_files(d)
   i <- match(paste(cc$cvr, cc$opened_in), paste(files$cvr, files$period_end))
   cc$file <- files$file[i]
-  cc$basis <- d$basis[match(cc$file, d$file)]
   cc <- cc[!is.na(cc$file), , drop = FALSE]
 
   # Only periods the earlier filing is about: its own year and the one before.
@@ -377,7 +475,7 @@ print.cvrr_screen <- function(x, n = 10, ...) {
   # corrections, not a finding about the accounts.
   scaled <- cc[cc$verdict %in% "scaled" & units, , drop = FALSE]
   scaled <- scaled[order(-abs(scaled$diff)), , drop = FALSE]
-  scaled <- scaled[!duplicated(scaled$file), , drop = FALSE]
+  scaled <- scaled[!duplicated(scaled[c("file", "basis")]), , drop = FALSE]
   f1 <- .finding(scaled, "between filings", "written in the other unit",
                  scaled$diff, "high",
                  sprintf("%s: %s, then %s", scaled$elementid, .num(scaled$closing),
@@ -392,8 +490,8 @@ print.cvrr_screen <- function(x, n = 10, ...) {
   moved <- cc[cc$verdict %in% "differs" & !grepl(" ", cc$period, fixed = TRUE), ,
               drop = FALSE]
   if (!nrow(moved)) return(f1)
-  by_file <- split(seq_len(nrow(moved)), moved$file)
-  n_all <- table(cc$file)
+  by_file <- split(seq_len(nrow(moved)), paste(moved$file, moved$basis))
+  n_all <- table(paste(cc$file, cc$basis))
   big <- vapply(by_file, function(j) j[which.max(abs(moved$diff[j]))], integer(1))
   r <- moved[big, , drop = FALSE]
   share_moved <- lengths(by_file) / as.numeric(n_all[names(by_file)])

@@ -222,3 +222,14 @@ test_that("a derived source survives filling, even when amounts repeat", {
   expect_equal(b$source[b$elementid == "Equity"], "reported")
   expect_false(".source_in" %in% names(b))
 })
+
+test_that("a line worked out from the others says so", {
+  f <- withr::local_tempfile(fileext = ".xml")
+  write_filing(f, "10000001")
+  b <- suppressMessages(xbrl_lines(read_xbrl(f), "balance"))
+  expect_equal(b$source[b$elementid == "Equity"], "reported")
+  # The filing gives the short-term debt and not the total above it.
+  debt <- b[b$elementid == "LiabilitiesOtherThanProvisions", ]
+  expect_equal(debt$value, 500)
+  expect_match(debt$source, "^derived")
+})

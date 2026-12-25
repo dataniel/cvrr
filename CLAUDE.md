@@ -14,14 +14,14 @@ read that before the code.
 
 | Prefix | What | Way in |
 |---|---|---|
-| `cvr_search.R`, `fetch_reports.R`, `clean_cvr.R` | find and download published reports | `fetch_reports()` |
+| `find_reports.R`, `fetch_reports.R`, `cvr_search.R`, `clean_cvr.R` | find published reports, keep the hits, download | `find_reports()`, `fetch_reports()` |
 | `cvr_register*.R` | the company register (needs credentials) | `cvr_register_fetch()` → `cvr_register()` |
 | `read_xbrl.R`, `*taxonomy*.R` | an XBRL file → one row per fact, with labels and signs | `read_xbrl()` |
 | `xbrl_*.R` | facts → tables, panel, ratios, report | `read_reports()` runs them all |
 | `check_*.R` | reconciliations: does a statement add up | used by `xbrl_validate()` / `xbrl_accounts()` |
 | `find_signs*.R` | sign search (meet in the middle) used by the checks | `find_signs()` |
 | `pdf_*.R` | printed reports → checked statements | `pdf_text()` → `pdf_verify()` → `pdf_extract()` |
-| `utils*.R` | shared plumbing: table keys, progress bars, portions and cores | – |
+| `utils*.R` | shared plumbing: table keys, inputs and names accepted (`utils_args.R`), the standard levels of a line (`utils_levels.R`), progress bars, portions and cores | – |
 
 ### XBRL route
 
@@ -41,7 +41,10 @@ is identified by `cvr` + `period_end`, not by file.
    the rest together): `pdf_read.R` is the one way in, `pdf_tables.R` turns
    words into rows, `pdf_reports.R` finds whose report it is, and
    `pdf_income.R`, `pdf_movements.R`, `pdf_rollforward.R`, `pdf_tax.R` and
-   `pdf_columns.R` read the statements and check them.
+   `pdf_columns.R` read the statements and check them. `pdf_pages.R` parts and
+   joins pages, `pdf_dates.R` reads dates, `pdf_key_figures.R` the tables of
+   several years, `pdf_elements.R` names the lines, and `pdf_ties.R` holds the
+   statements against each other.
 3. `pdf_extract()` (`pdf_extract.R`, `pdf_detail.R`, `pdf_lines.R`): what is
    wanted, tidy and verified. `xbrl_extract()` gives the same shape from a
    filing, `pdf_compare()` holds the two against each other, and

@@ -34,6 +34,12 @@ verified first. A small difference is yellow, a material one red.
 says no.
 \item \strong{Panel}: one row per company and year, as \code{\link[=pdf_panel]{pdf_panel()}}, the named
 figures beside each other.
+\item \strong{Side by side}: the income statement, the balance sheet and the cash
+flow of all the reports beside each other, by the levels that are the same
+for every report (see \code{\link[=pdf_extract]{pdf_extract()}}): a column for each, and the staff
+costs on the same line in all of them, however it was printed. The words
+at the top of a statement say whether the details of a report come to its
+total; where they do not, its lines say less than the report does.
 \item \strong{Income statement}, \strong{Balance sheet}, \strong{Cash flow} and \strong{Equity}: one
 block per report, with the lines down and the columns as printed. Sums are
 in bold, and a block that does not add up has a red heading. The heading
@@ -41,11 +47,29 @@ of a column that does not add up is red, and a figure whose sign was
 turned because recognition lost it (\code{corrected}) is yellow.
 The XBRL element of each line, as far as its name tells, is to the right.
 \item \strong{Notes}: the notes to all of them, with the line each explains.
-\item \strong{Fixed assets}: the fixed asset note, as \code{\link[=read_pdf_movements]{read_pdf_movements()}}.
+\item \strong{Fixed assets}: the fixed asset notes set out as notes: a block for each
+report, for its intangible and its tangible assets, and for the group and
+the parent, with the classes across and the lines down, from the cost at
+the start to the carrying amount at the end. A class is green where every
+layer adds up and what is left is its line in the balance sheet, yellow
+where it adds up and is another amount there, and red where it does not add
+up. A figure in grey is not printed but follows from the others.
+\item \strong{Fixed asset data}: the same, one row per figure, as \code{\link[=pdf_extract]{pdf_extract()}} gives
+them.
+\item \strong{Key figures}: the main amounts and ratios of several years
+("Hoved- og nøgletal"), where a report has them: a row for each, with the
+year of the report first and the years before it after. Green is a figure
+that agrees with the statements or follows from the amounts beside it,
+yellow one that does not.
 \item \strong{Tax}: the tax tables behind the accounts, \code{tax} of \code{\link[=pdf_verify]{pdf_verify()}},
 where a report has any: the computation of taxable income, the
 depreciation for tax, the deferred tax, the losses carried forward and the
 owner's tax, each with its \code{kind}.
+\item \strong{Details}: the figures behind the lines side by side, as far down as the
+notes go: one row for each, with its \code{level_1}, \code{level_2} and \code{level_3}, the
+line and the notes it was printed under, and \code{placed}, how its place among
+the levels was found. Yellow is one placed by where it stands and its sign
+alone, as nothing in its name said more: the ones to look at.
 \item \strong{Data}: each fact once, as \code{\link[=pdf_lines]{pdf_lines()}}, with a filter on every
 column; a verified figure is green, one that the next year's report gives
 otherwise yellow.

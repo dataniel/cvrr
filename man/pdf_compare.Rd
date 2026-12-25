@@ -4,18 +4,23 @@
 \alias{pdf_compare}
 \title{Hold the printed accounts against the filed}
 \usage{
-pdf_compare(x, xbrl, what = c("income", "balance", "cash_flow"))
+pdf_compare(
+  x,
+  xbrl,
+  what = c("income", "balance", "cash_flow", "fixed_assets")
+)
 }
 \arguments{
 \item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
 
 \item{xbrl}{What \code{\link[=read_reports]{read_reports()}} returned, or a tibble from \code{\link[=read_xbrl]{read_xbrl()}}.}
 
-\item{what}{\code{"income"}, \code{"balance"} or \code{"cash_flow"}.}
+\item{what}{\code{"income"}, \code{"balance"}, \code{"cash_flow"} or \code{"fixed_assets"}.}
 }
 \value{
 A tibble, one row per report and line: \code{cvr}, \code{name},
-\code{period_end}, \code{basis}, \code{element}, \code{label}, \code{pdf}, \code{xbrl}, \code{difference}
+\code{period_end}, \code{basis}, \code{element}, \code{label}, for the fixed assets \code{layer} and
+\code{item} as in \code{\link[=pdf_extract]{pdf_extract()}}, \code{pdf}, \code{xbrl}, \code{difference}
 and \code{status}: \code{"agree"}, \code{"differ"}, \code{"only pdf"} (a line the filing has
 no element for, nor any under it) or \code{"only xbrl"}. In
 \code{attr(, "status")} one row per report: how many agree, differ and are in
@@ -31,6 +36,12 @@ The filing has the lines of the statements and the PDF what is under them
 as well, so a line of the PDF is held against the filing's line with its
 element, or where the filing has none, against the sum of the lines under
 it in the taxonomy, and the other way round.
+
+For the fixed assets it is each figure of the notes, class by class: cost,
+additions, disposals, depreciation and so on. The two may call a class by
+different names, or one have in two what the other has in one, so the
+classes are found by what they come to at the end of the year. A nought in
+one that is not in the other is left out.
 }
 \examples{
 \dontrun{

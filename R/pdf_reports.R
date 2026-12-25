@@ -68,6 +68,7 @@ read_pdf_reports <- function(path, cores = 1) {
     all <- .pdf_period(t)
     if (is.na(p[2]) || (!is.na(all[2]) && all[2] > p[2])) p <- all
     who <- .pdf_company(t)
+    who$name <- .pdf_whole_name(who$name, utils::head(pages[start[k]:last[k]], 6))
     money <- .pdf_currency(t)
     data.frame(cvr = who$cvr, name = who$name, period_start = p[1], period_end = p[2],
                report = k, first_page = start[k], last_page = last[k],
@@ -134,14 +135,16 @@ read_pdf_reports <- function(path, cores = 1) {
   none <- list(currency = NA_character_, unit = NA_real_)
   l <- unlist(text)
   if (!length(l)) return(none)
-  low <- tolower(l)
+  over <- l[.pdf_heading_line(l)]
+  unit <- .pdf_unit_said(over)
   # In a sentence: "i danske kroner", "presented in USD".
-  said <- grepl("pr.sent|presentation|funktionel|functional|aflagt i|afl.gges i|opgjort i|reported in|presented in", low)
-  unit <- .pdf_unit_said(l)
+  said <- l[grepl("pr.sent|presentation|funktionel|functional|aflagt i|afl.gges i|opgjort i|reported in|presented in",
+                  l, ignore.case = TRUE, perl = TRUE)]
+  low <- tolower(said)
   for (cur in names(.PDF_CURRENCY_WORDS))
-    if (any(said & grepl(.PDF_CURRENCY_WORDS[[cur]], low))) return(list(currency = cur, unit = unit))
+    if (any(grepl(.PDF_CURRENCY_WORDS[[cur]], low))) return(list(currency = cur, unit = unit))
   for (cur in .PDF_CURRENCIES)
-    if (any(said & grepl(paste0("\\b", cur, "\\b"), l))) return(list(currency = cur, unit = unit))
+    if (any(grepl(paste0("\\b", cur, "\\b"), said))) return(list(currency = cur, unit = unit))
   # The code with "T" or "t." before it for thousands, or "mio." for millions,
   # and "kr." for Danish kroner.
   count <- function(lines) {
@@ -151,7 +154,7 @@ read_pdf_reports <- function(path, cores = 1) {
                                          tolower(lines), perl = TRUE))
     n
   }
-  n <- count(l[.pdf_heading_line(l)])
+  n <- count(over)
   if (!any(n > 0)) n <- count(l)
   if (!any(n > 0)) return(none)
   list(currency = names(n)[which.max(n)], unit = unit)
@@ -161,14 +164,17 @@ read_pdf_reports <- function(path, cores = 1) {
 # the thousand itself. "200 mio. kr." in a sentence on the going concern is an
 # amount, and says nothing of the unit of the figures.
 .pdf_heading_line <- function(l) {
-  rest <- gsub("(?<![0-9.])(20[0-9]{2}(/[0-9]{2,4})?|1\\.?000|'000|\u2019000)(?![0-9])", " ", l, perl = TRUE)
-  nchar(l) <= 60 & !grepl("[0-9]", rest)
+  short <- nchar(l) <= 60
+  k <- which(short & grepl("[0-9]", l))
+  rest <- gsub("(?<![0-9.])(20[0-9]{2}(/[0-9]{2,4})?|1\\.?000|'000|\u2019000)(?![0-9])", " ", l[k], perl = TRUE)
+  short[k] <- !grepl("[0-9]", rest)
+  short
 }
 
-# The unit said over the figures: 1,000 or 1,000,000 or 1, whichever is said
-# most often over a column; NA where none is said.
-.pdf_unit_said <- function(l) {
-  head <- tolower(l[.pdf_heading_line(l)])
+# The unit said in the lines over the figures: 1,000 or 1,000,000 or 1,
+# whichever is said most often; NA where none is said.
+.pdf_unit_said <- function(over) {
+  head <- tolower(over)
   th <- grepl(.PDF_THOUSANDS, head, perl = TRUE)
   mio <- grepl(.PDF_MILLIONS, head, perl = TRUE)
   plain <- !th & !mio & grepl(paste0("\\b(", paste(tolower(.PDF_CURRENCIES), collapse = "|"), "|kr)\\b"), head, perl = TRUE)
@@ -179,9 +185,51 @@ read_pdf_reports <- function(path, cores = 1) {
 
 # The lines of a page as text.
 .pdf_text <- function(w) {
+  if (!is.null(attr(w, "text"))) return(attr(w, "text"))
   l <- .pdf_lines(w)
   if (is.null(l)) return(character())
-  unname(vapply(split(l, l$line), function(z) paste(z$text, collapse = " "), ""))
+  unname(vapply(split(l$text, l$line), paste, "", collapse = " "))
+}
+
+# A long name is set in two lines on the front page, and only the one with the
+# form was read: "ApS", or "Ejendomsudvikling ApS". The line right above is the
+# rest of it where it is in letters of the same size, larger than most on the
+# page, so no name need be known. A name that ends in a dash goes on below in
+# the same way. Of 330 public reports (2026) 14 had such a name.
+.pdf_whole_name <- function(name, pages) {
+  if (is.na(name)) return(name)
+  plain <- function(x) tolower(gsub("\\s+", " ", trimws(x)))
+  for (w in pages) {
+    if (is.null(w) || !nrow(w)) next
+    w <- w[order(w$y, w$x), ]
+    row <- cumsum(c(TRUE, diff(w$y) > 3))
+    lines <- split(seq_len(nrow(w)), row)
+    # What stands apart on a line is something else: "\u00c5rsrapport 2021".
+    lines <- unlist(lapply(lines, function(i) {
+      i <- i[order(w$x[i])]
+      gap <- w$x[i][-1L] - (w$x[i] + w$width[i])[-length(i)]
+      split(i, cumsum(c(TRUE, gap > 1.5 * w$height[i][-1L])))
+    }), recursive = FALSE)
+    text <- vapply(lines, function(i) paste(w$text[i], collapse = " "), "")
+    at <- which(plain(text) == plain(name))
+    if (!length(at)) next
+    at <- at[1L]
+    size <- vapply(lines, function(i) stats::median(w$height[i]), 0)
+    y <- vapply(lines, function(i) stats::median(w$y[i]), 0)
+    from <- vapply(lines, function(i) min(w$x[i]), 0)
+    to <- vapply(lines, function(i) max(w$x[i] + w$width[i]), 0)
+    h <- size[at]
+    if (h < 1.15 * stats::median(w$height)) return(name)
+    low <- tolower(text)
+    alike <- abs(size - h) <= 0.1 * h & from < to[at] & to > from[at] & !grepl(.PDF_AUDITOR, low) &
+      !grepl("rapport|regnskab|report|cvr|\\b(19|20)[0-9]{2}$", low)
+    above <- which(alike & y < y[at] & y[at] - y <= 1.4 * h & !grepl(.PDF_FORM, low, perl = TRUE))
+    below <- which(alike & y > y[at] & y - y[at] <= 1.4 * h)
+    if (length(above) == 1L) name <- paste(text[above], name)
+    if (length(below) == 1L && grepl("[-\u2013&]$", name)) name <- paste(name, text[below])
+    return(name)
+  }
+  name
 }
 
 .valid_cvr <- function(x) {
@@ -217,6 +265,9 @@ read_pdf_reports <- function(path, cores = 1) {
       name <- sub("\\s*([|\u00b7\u2022].*|\u2013 .*)$", "", name)
       name <- sub("\\s+([\u00c5\u00e5]rsrapport|[\u00c5\u00e5]rsregnskab|CVR|annual report).*$", "", name, ignore.case = TRUE)
       name <- sub("^.*(rapport|regnskab|report) (for|of) ", "", name, ignore.case = TRUE)
+      name <- sub("^[\u00c5\u00e5]rsrapport(en)? (20[0-9]{2} )?", "", name)
+      # A page number and a rule about the name, in a running head.
+      name <- sub("^([0-9]{1,3} )?(.*[^ \u2013-]) *[\u2013-]{2,}$", "\\2", name)
       # The number of the page beside it.
       name <- sub("((?i:a/s|aps|k/s|i/s|p/s|ivs|a\\.m\\.b\\.a\\.?|amba))\\s+[0-9]{1,3}$", "\\1", name, perl = TRUE)
       break
@@ -231,9 +282,10 @@ read_pdf_reports <- function(path, cores = 1) {
 # First and last day of the year the report is for.
 .pdf_period <- function(text) {
   none <- as.Date(c(NA, NA))
-  t <- tolower(paste(unlist(text), collapse = " "))
+  # Line by line: tolower() took five times as long with it all in one text.
+  t <- paste(tolower(unlist(text)), collapse = " ")
   if (!nzchar(t)) return(none)
-  t <- gsub("([[:lower:]])- ([[:lower:]])", "\\1\\2", t)
+  t <- gsub("(\\p{Ll})- (\\p{Ll})", "\\1\\2", t, perl = TRUE)
   name <- paste0("(?:", paste(names(.PDF_MONTHS), collapse = "|"), ")[a-z]*\\.?")
   # 1. januar 2023, 01.01.2023, 1/1 2023, 1/1-23; the year may be left out.
   date <- paste0("([0-9]{1,2})(?:st|th|\\.)?[ ./-]{1,2}(", name, "|[0-9]{1,2})(?:[ ,./-]{1,3}((?:19|20)[0-9]{2}|[0-9]{2}(?![0-9. ])))?")
@@ -247,7 +299,10 @@ read_pdf_reports <- function(path, cores = 1) {
     if (y < 100) y <- y + 2000L
     as.Date(sprintf("%d-%02d-%02d", y, m, as.integer(d)), optional = TRUE)
   }
-  found <- lapply(hit, function(h) {
+  # The same period is on many a page: each way it is written is read once.
+  said <- unique(hit)
+  times <- tabulate(match(hit, said), length(said))
+  found <- lapply(said, function(h) {
     x <- regmatches(h, regexec(range, h, perl = TRUE))[[1]]
     if (length(x) < 7) return(NULL)
     to_year <- if (nzchar(x[7])) x[7] else title
@@ -263,10 +318,11 @@ read_pdf_reports <- function(path, cores = 1) {
     if (format(to + 1, "%d") != "01") return(NULL)
     c(from, to)
   })
+  times <- times[lengths(found) > 0]
   found <- found[lengths(found) > 0]
   if (length(found)) {
     key <- vapply(found, function(x) paste(x, collapse = " "), "")
-    n <- table(key)
+    n <- tapply(times, key, sum)
     # The most often mentioned; of equals the latest.
     best <- names(n)[n == max(n)]
     ends <- vapply(best, function(b) as.character(as.Date(strsplit(b, " ")[[1]][2])), "")

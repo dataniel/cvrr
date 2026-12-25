@@ -83,6 +83,7 @@
 #' @export
 xbrl_resolve <- function(x, by = c("basis", "period"), max_readings = 256L,
                          tol = 1) {
+  x <- .facts(x)
   need <- c("statement", "code", "elementid", "value", "is_line")
   missing_cols <- setdiff(c(need, by), names(x))
   if (length(missing_cols) > 0)
@@ -221,7 +222,7 @@ xbrl_resolve <- function(x, by = c("basis", "period"), max_readings = 256L,
     h <- base
     for (j in seq_along(conflicting))
       h$value[h$code == conflicting[j]] <- grid[r, j]
-    v <- .check_group(h, by, tol, character())$verdict
+    v <- .check_lines(h, rep(1L, nrow(h)), by, tol, judge_repeats = FALSE)$verdict
     sum(v %in% c("complete", "sides agree")) -
       sum(v %in% c("sides differ", "over-specified"))
   }, numeric(1))

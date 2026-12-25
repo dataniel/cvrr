@@ -4,10 +4,13 @@
 \alias{pdf_movements}
 \title{How fixed assets and equity moved over the year, and what passed}
 \usage{
-pdf_movements(x)
+pdf_movements(x, .lines = NULL)
 }
 \arguments{
 \item{x}{What \code{\link[=pdf_verify]{pdf_verify()}} returned.}
+
+\item{.lines}{For use within the package: the lines of \code{x} as they were
+printed, where the caller has them already.}
 }
 \value{
 A list of two tibbles:
@@ -26,7 +29,8 @@ that company and year: the same accounts read twice, as the public
 report and the internal one, are set out once, from the verified copy,
 then the one with most classes).}
 \item{\code{lines}}{one row per figure: \code{cvr}, \code{name}, \code{period_start},
-\code{period_end}, \code{what} (\code{"fixed assets"} or \code{"equity"}), \code{category}
+\code{period_end}, \code{basis} (\code{"parent"} or \code{"consolidated"}), \code{what}
+(\code{"fixed assets"} or \code{"equity"}), \code{category}
 (\code{"intangible"}, \code{"tangible"} or \code{"equity"}), \code{class} (the element of
 the class of fixed assets, or the reserve), \code{heading} (the class as
 printed), \code{layer}, \code{item} (\code{"opening"}, \code{"additions"}, \code{"disposals"},
@@ -37,8 +41,11 @@ a class or of equity: is it the line in the balance sheet? For the
 start of a class: is cost less depreciation at the start the line a
 year before? A start read as a movement, or a movement as the start,
 is told by that; and a layer with no start is worked out back from its
-end, with no \code{label} or \code{page}, where that makes it so),
-\code{verified}, \code{page} and \code{file}.}
+end, with no \code{label} or \code{page}, where that makes it so. Two classes that
+are one line in the balance sheet are held against it together),
+\code{verified} (a class can be though its start is not the line a year
+before, where it says "1. januar" itself: then the company has moved
+something or put last year right), \code{page} and \code{file}.}
 }
 }
 \description{

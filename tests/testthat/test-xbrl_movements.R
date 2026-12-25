@@ -330,7 +330,7 @@ test_that("a block that stood still closes", {
 # would not be the fixed asset note.
 test_that("financial investments are not a category", {
   expect_error(xbrl_movements(schedule(), category = "investments"),
-               "should be one of")
+               "`category` must be one or more of")
   expect_equal(sort(unique(cvrr:::.MOVEMENT_MAP$category)),
                c("intangible", "tangible"))
 })

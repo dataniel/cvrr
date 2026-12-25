@@ -164,12 +164,23 @@ find_signs <- function(df, label_col, value_col, total_label = "total",
   }
   if (length(labels) < 2) return(unresolved("unsolved"))
 
-  target <- values[total_idx]
-  items  <- values[-total_idx]
-  fixed  <- rep(0L, length(items))
+  fixed <- rep(0L, length(labels) - 1L)
   fixed[labels[-total_idx] %in% positive] <-  1L
   fixed[labels[-total_idx] %in% negative] <- -1L
+  got <- .solve_signs(values[-total_idx], values[total_idx], fixed, max_zeros, tol)
+  if (got$status == "unsolved") return(unresolved("unsolved"))
 
+  sign <- integer(length(labels))
+  sign[-total_idx] <- got$sign
+  sign[total_idx]  <- 1L
+  frame(sign, got$status, got$n)
+}
+
+# The search on plain vectors, for find_signs() and for check_cascade(), which
+# asks it a dozen times per filing. `fixed` is 1 or -1 for an item whose
+# direction is given and 0 for the rest. Returns the sign of each item, NA
+# where the candidates differ, the status, and how many candidates there are.
+.solve_signs <- function(items, target, fixed, max_zeros, tol) {
   mid <- length(items) %/% 2L
   i1  <- seq_len(mid)
   i2  <- seq.int(mid + 1L, length(items))
@@ -183,19 +194,18 @@ find_signs <- function(df, label_col, value_col, total_label = "total",
 
   sols <- .meet_in_middle(items[i1], items[i2], target, max_zeros,
                           fixed[i1], fixed[i2], tol = tol)
-  if (nrow(sols) == 0) return(unresolved("unsolved"))
+  if (nrow(sols) == 0)
+    return(list(sign = rep(NA_integer_, length(items)), status = "unsolved", n = 0L))
 
   # Prefer assignments that use every item: a solution discarding two line
   # items is a weaker claim than one that uses them all.
   zeros <- rowSums(sols == 0L)
   sols  <- sols[zeros == min(zeros), , drop = FALSE]
 
+  if (nrow(sols) == 1L)
+    return(list(sign = as.integer(sols), status = "unique", n = 1L))
   agreed <- apply(sols, 2L, function(x) if (all(x == x[1])) x[1] else NA_integer_)
-  sign   <- integer(length(labels))
-  sign[-total_idx] <- agreed
-  sign[total_idx]  <- 1L
-
-  frame(sign, if (nrow(sols) == 1L) "unique" else "ambiguous", nrow(sols))
+  list(sign = as.integer(agreed), status = "ambiguous", n = nrow(sols))
 }
 
 # Row indices per group plus the key rows, without dplyr. Groups appear in

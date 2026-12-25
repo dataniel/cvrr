@@ -108,6 +108,7 @@
 #' @importFrom stats ave median
 #' @export
 xbrl_ratios <- function(p, group = "class", min_peers = 5) {
+  p <- .panel_of(p)
   need <- c("cvr", "period_end", "assets", "equity", "profit", "operating_profit")
   gone <- setdiff(c(need, group), names(p))
   if (length(gone))
@@ -115,6 +116,10 @@ xbrl_ratios <- function(p, group = "class", min_peers = 5) {
       "{cli::qty(length(gone))}Column{?s} not found in {.arg p}: {.val {gone}}.",
       "i" = "{.arg p} comes from {.fn xbrl_panel}."))
   cls <- class(p)
+  # A panel from PDFs has no number of employees, and one put together by hand
+  # may lack more. A ratio is NA where what it is made of is not there.
+  there <- names(p)
+  p <- .with_columns(p, .RATIO_INPUTS)
 
   pos <- function(v) ifelse(!is.na(v) & v > 0, v, NA_real_)
   div <- function(a, b) a / pos(b)
@@ -137,9 +142,13 @@ xbrl_ratios <- function(p, group = "class", min_peers = 5) {
   p$value_added_per_employee <- div(p$gross_profit, p$employees)
   p$profit_per_employee <- div(p$profit, p$employees)
 
-  # Last year's filing of the same company and basis.
+  # Last year's filing of the same company and basis. From one currency to
+  # another there is no growth to speak of: a company that went from kroner to
+  # Canadian dollars came out as having grown by 357 per cent.
   prev <- .previous_row(p)
-  growth <- function(v) ifelse(!is.na(prev) & !is.na(v[prev]) & v[prev] > 0,
+  same <- !(if ("currency" %in% names(p))
+    .other_currency(as.character(p$currency), as.character(p$currency)[prev]) else FALSE)
+  growth <- function(v) ifelse(same & !is.na(prev) & !is.na(v[prev]) & v[prev] > 0,
                                v / v[prev] - 1, NA_real_)
   p$gross_profit_growth <- growth(p$gross_profit)
   p$revenue_growth <- growth(p$revenue)
@@ -191,9 +200,20 @@ xbrl_ratios <- function(p, group = "class", min_peers = 5) {
     p[[paste0(v, "_median")]] <- med
     p[[paste0(v, "_pct")]] <- pct
   }
+  p[setdiff(.RATIO_INPUTS, there)] <- NULL
   attr(p, "group") <- group
   class(p) <- cls
   .key_first(p)
+}
+
+# What the ratios are worked out from, beyond the columns there has to be.
+.RATIO_INPUTS <- c("revenue", "gross_profit", "current_assets", "cash", "longterm_debt",
+                   "shortterm_debt", "staff_costs", "finance_expenses", "employees")
+
+# The table with the columns it lacks, empty.
+.with_columns <- function(p, cols, empty = NA_real_) {
+  for (v in setdiff(cols, names(p))) p[[v]] <- rep(empty, nrow(p))
+  p
 }
 
 # For each row, the row of the same company and basis whose period ended 11

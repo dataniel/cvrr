@@ -43,10 +43,11 @@ Each column is given its meaning by the words over it. \code{scenario} is
 period nor a scenario is a part of the whole, such as a class of assets in
 the fixed asset note or a reserve in the statement of changes in equity,
 and its words are \code{member}; \code{NA} is the whole. \code{basis} is
-\code{"consolidated"} where the column says koncern or group, and else
-\code{"parent"}. The period is the report's, moved by the year over the column
-(2022 beside 2023 is the year before), or the quarter or month it names,
-as internal accounts often have.
+\code{"consolidated"} where the column says koncern or group, or where a report
+has two income statements or balance sheets and only the other one has
+shares in subsidiaries, and else \code{"parent"}. The period is the report's,
+moved by the year over the column (2022 beside 2023 is the year before), or
+the quarter or month it names, as internal accounts often have.
 
 A balance is at a point in time, and \code{period_start} is then \code{NA}. A line
 of a balance at the start of the period, as cash or equity "primo", is a

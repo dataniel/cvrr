@@ -1,9 +1,10 @@
 #' Validate the filings once, and carry the work along
 #'
 #' Standardises the facts and runs everything the analysis functions need --
-#' who each company is, the checks of the three statements, and the
-#' statements line by line on both bases -- and returns the facts with that
-#' work attached. [xbrl_screen()], [xbrl_panel()], [xbrl_lines()] and
+#' who each company is, the checks of the three statements, of the notes and
+#' between them, and the statements and the fixed asset note line by line on
+#' both bases -- and returns the facts with that work attached.
+#' [xbrl_screen()], [xbrl_panel()], [xbrl_lines()], [xbrl_accounts()] and
 #' [xbrl_report_data()] read it instead of doing it again, so a pipeline pays
 #' for the expensive part once:
 #'
@@ -46,9 +47,10 @@
 #'
 #' @return `x`, standardised by [xbrl_standardise()], of class
 #'   `cvrr_validated`, with the work in `attr(v, "validated")`: `company`
-#'   ([xbrl_company()] without prose), `statement`, `cascade` and `cashflow`
-#'   (the checks), `lines` (from [xbrl_lines()], by basis and statement) and
-#'   the fingerprints.
+#'   ([xbrl_company()] without prose), `statement`, `cascade`, `cashflow` and
+#'   `notes` (the checks), `lines` (from [xbrl_lines()], by basis and
+#'   statement), `movements` (from [xbrl_movements()], by basis), `cross` (the
+#'   checks between the statements, by basis) and the fingerprints.
 #'
 #' @seealso [xbrl_standardise()], [xbrl_screen()], [xbrl_panel()],
 #'   [xbrl_report_data()].
@@ -57,6 +59,7 @@
 #' @importFrom cli cli_abort cli_alert_info cli_alert_success
 #' @export
 xbrl_validate <- function(x) {
+  x <- .facts(x)
   need <- c("file", "cvr", "elementid", "value", "period", "period_end", "basis",
             "statement")
   gone <- setdiff(need, names(x))
@@ -73,7 +76,7 @@ xbrl_validate <- function(x) {
   bases <- c("parent", "consolidated")
   d <- x[x$basis %in% bases, , drop = FALSE]
   work <- list(
-    company = suppressMessages(xbrl_company(x, prose = FALSE)),
+    company = suppressMessages(xbrl_company(x)),
     statement = suppressMessages(check_statement(
       d[d$statement %in% .BALANCE_STATEMENTS, , drop = FALSE])),
     cascade = suppressWarnings(suppressMessages(check_cascade(d))),
@@ -82,6 +85,12 @@ xbrl_validate <- function(x) {
     lapply(c(income = "income", balance = "balance", cashflow = "cashflow"),
            function(s) .or_null(suppressMessages(xbrl_lines(x, s, basis = b)),
                                 paste("Reading the", s, "lines"))))
+  work$movements <- lapply(stats::setNames(bases, bases), function(b)
+    suppressMessages(xbrl_movements(x, basis = b)))
+  work$notes <- .check_notes(d)
+  work$cross <- lapply(stats::setNames(bases, bases), function(b)
+    .cross_checks(x, b, work$company$file, work$statement, work$movements[[b]],
+                  work$notes))
   work$fingerprint <- .fingerprint(x)
 
   attr(x, "validated") <- work
@@ -122,13 +131,19 @@ xbrl_validate <- function(x) {
   if (is.null(s)) return(0)
   s <- as.character(s)
   u <- unique(s)
-  h <- vapply(u, function(z) {
+  # And once per session: the element names are the taxonomy's.
+  new <- u[!u %in% .MARKS$text]
+  .MARKS$text <- c(.MARKS$text, new)
+  .MARKS$mark <- c(.MARKS$mark, vapply(new, function(z) {
     if (is.na(z)) return(0)
     i <- utf8ToInt(z)
     sum(i * seq_along(i)) %% 1000003
-  }, numeric(1), USE.NAMES = FALSE)
-  h[match(s, u)]
+  }, numeric(1), USE.NAMES = FALSE))
+  .MARKS$mark[match(u, .MARKS$text)][match(s, u)]
 }
+.MARKS <- new.env(parent = emptyenv())
+.MARKS$text <- character()
+.MARKS$mark <- numeric()
 
 # The work attached to `x`, cut to the filings `x` holds -- or NULL where
 # there is none, or where any filing's facts no longer match what was
@@ -147,13 +162,15 @@ xbrl_validate <- function(x) {
       any(abs(fp$sum - s0) > 1e-9 * pmax(1, abs(s0))) ||
       any(abs(fp$mark - m0) > 1e-9 * pmax(1, abs(m0)))) return(NULL)
 
+  # Nothing to cut where it is all of them, which is what a pipeline asks for.
+  if (length(f) == length(w$fingerprint$n)) return(w)
   cut <- function(t) if (is.null(t) || !nrow(t) || !"file" %in% names(t)) t else
     t[t$file %in% f, , drop = FALSE]
-  w$company <- cut(w$company)
-  w$statement <- cut(w$statement)
-  w$cascade <- cut(w$cascade)
-  w$cashflow <- cut(w$cashflow)
+  for (t in c("company", "statement", "cascade", "cashflow", "notes"))
+    w[[t]] <- cut(w[[t]])
   w$lines <- lapply(w$lines, function(b) lapply(b, cut))
+  w$movements <- lapply(w$movements, cut)
+  w$cross <- lapply(w$cross, cut)
   w
 }
 
@@ -162,9 +179,7 @@ xbrl_validate <- function(x) {
 .validated_basis <- function(w, basis) {
   keep <- function(t) if (is.null(t) || !nrow(t) || !"basis" %in% names(t)) t else
     t[t$basis %in% basis, , drop = FALSE]
-  w$statement <- keep(w$statement)
-  w$cascade <- keep(w$cascade)
-  w$cashflow <- keep(w$cashflow)
+  for (t in c("statement", "cascade", "cashflow", "notes")) w[[t]] <- keep(w[[t]])
   w
 }
 

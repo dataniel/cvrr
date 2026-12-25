@@ -57,7 +57,8 @@
 #'   statement, 1 for a note to it, 2 for a note to a line of that note), `note` (its number,
 #'   for a line of the statement the one it refers to), `heading` (of the note),
 #'   `explains` (the line the note belongs to; a note to several, such as fixed
-#'   assets with a column for each class, names them all with `"; "` between), `line`
+#'   assets with a column for each class, names them all with `"; "` between),
+#'   `under` (the heading a line of the statement stands under), `line`
 #'   (numbered down the statement or the note), `label`, `role` (`"line"` or
 #'   `"sum"`), `column` (from the left), `header` (the words over the column,
 #'   such as the year, budget, or group), `year` (the one in the header, `NA`
@@ -86,7 +87,7 @@ read_pdf_income <- function(path, cores = 1) {
   out <- x$income
   if (is.null(out)) out <- .pdf_no_rows(statement = character(),
     part = character(), level = integer(), note = character(), heading = character(),
-    explains = character(), line = integer(), label = character(),
+    explains = character(), under = character(), line = integer(), label = character(),
     role = character(), column = integer(), header = character(), year = integer(),
     value = numeric(), turned = logical(), unit = numeric(), reconciled = logical(), corrected = logical(),
     ocr = logical(),
@@ -113,7 +114,7 @@ read_pdf_income <- function(path, cores = 1) {
       "i" = "The lines are there with {.code reconciled = FALSE}. Hold them against the report."))
   rownames(out) <- NULL
   tibble::as_tibble(out[c("id", "cvr", "name", "period_start", "period_end", "report", "statement", "part",
-                          "level", "note", "heading", "explains", "line", "label", "role",
+                          "level", "note", "heading", "explains", "under", "line", "label", "role",
                           "column", "header", "year", "value", "turned", "unit", "reconciled", "corrected",
                           "ocr", "page", "file")])
 }
@@ -127,6 +128,10 @@ read_pdf_income <- function(path, cores = 1) {
                    "|ultimo|pengestr.mme fra|pengestr.mme\\W*$|cash flows? from|aktiver$|passiver$|forskydning|.ndring|balancesum")
 .PDF_MONTH <- "^(jan|feb|mar|apr|ma[ij]|jun|jul|aug|sep|o[kc]t|nov|de[sc])"
 
+# A line that is what is left at the end: the day alone will do, as recognition
+# may lose the month after it.
+.PDF_LEFT_AT_END <- "(ultimo|slut|udgang|\\bend\\b|year.end|\\b(28|29|30|31)\\b)"
+
 # The statements of a report. Each is found the same way: it adds up to its last
 # line. What tells them apart is the title over it and what that line is called.
 .PDF_KINDS <- list(
@@ -135,25 +140,30 @@ read_pdf_income <- function(path, cores = 1) {
     end = .PDF_RESULT),
   assets = list(
     title = "^\\W*(koncern|moder\\w*)?\\W*(balance|aktiver|assets|balance sheet)\\b",
-    end = paste0("^\\W*(sum |i alt )?aktiver,?( i ?alt| total)?\\W*$|^\\W*total assets\\W*$",
-                 "|^\\W*balancesum\\W*$|^\\W*aktiver,? i ?alt")),
+    end = paste0("^\\W*(sum |i alt |samlede |total )?(aktiver|assets),?( i ?alt| total| in total)?\\W*$",
+                 "|^\\W*balance(sum| i ?alt)\\W*$|^\\W*aktiver,? i ?alt")),
   liabilities = list(
     title = paste0("^\\W*(koncern|moder\\w*)?\\W*(balance|passiver|egenkapital og (g.ld|forpligtelser)",
                    "|liabilities|equity and liabilities)\\b"),
-    end = paste0("^\\W*(sum |i alt )?passiver,?( i ?alt| total)?\\W*$",
-                 "|^\\W*(egenkapital og (g.ld|forpligtelser)|total equity and liabilities",
-                 "|total liabilities and equity|balancesum)( i ?alt)?\\W*$|^\\W*passiver,? i ?alt")),
+    end = paste0("^\\W*(sum |i alt |samlede )?passiver,?( i ?alt| total)?\\W*$",
+                 "|^\\W*(egenkapital og (g.ld|(g.lds)?forpligtelser)|balancesum|balance)( i ?alt)\\W*$",
+                 "|^\\W*(egenkapital og (g.ld|(g.lds)?forpligtelser)|balancesum)\\W*$",
+                 "|^\\W*(total )?(equity(,| and)|liabilities and)[a-z, ']* ?(liabilities|equity)( total| in total)?\\W*$",
+                 "|^\\W*passiver,? i ?alt")),
   `cash flow` = list(
     title = "pengestr.msopg.relse|pengestr.mme|cash flow",
-    end = paste0("likvid.*(ultimo|31|slut|udgang|end)|(ultimo|slut).*likvid",
-                 "|cash.*(end of|31)|beholdning.*ultimo")),
+    end = paste0("(likvid|beholdning|cash).*", .PDF_LEFT_AT_END, "|(ultimo|slut).*likvid")),
   equity = list(
     title = "egenkapitalopg.relse|changes in equity|bev.gelser p. egenkapital|^\\W*([0-9]{1,2}\\W*)?(note [0-9]{1,2}\\W*)?egenkapital\\W*$",
-    end = paste0("^\\W*(egenkapital|saldo|balance|equity)\\b.*(ultimo|31|slut|end)",
+    end = paste0("^\\W*(egenkapital|saldo|balance|equity)\\b.*", .PDF_LEFT_AT_END,
                  "|^\\W*(egenkapital|saldo) (pr|ved)\\b")))
+
+# The equity a statement of changes begins with, however it is said.
+.PDF_EQUITY_START <- "egenkapital|equity|saldo|balance|primo|\\b0?1[. /-]+(jan|0?1\\b)"
 
 # What the income statement reads into; the others need asking for.
 .PDF_ALL_KINDS <- names(.PDF_KINDS)
+.PDF_ANY_TITLE <- paste0("(", vapply(.PDF_KINDS, `[[`, "", "title"), ")", collapse = "|")
 
 .pdf_all_rows <- function(pages, doc = rep(1L, length(pages))) {
   lapply(seq_along(pages), function(p) {
@@ -173,15 +183,31 @@ read_pdf_income <- function(path, cores = 1) {
   for (p in seq_along(L)) {
     if (p <= skip || is.null(L[[p]])) next
     s <- .pdf_statement(L[[p]], kind)
-    # A long one goes on overleaf.
+    # A long one goes on overleaf. It begins on the first of the two, or its
+    # heading is the last thing there: "Egenkapital" in a balance sheet, or in
+    # the accounting policies, is no heading for the note on staff costs that
+    # comes after it.
     if (is.null(s) && p < length(L) && !is.null(L[[p + 1L]]) && .pdf_titled(L[[p]], kind)) {
       two <- .pdf_join(L[[p]], L[[p + 1L]])
       s2 <- .pdf_statement(two, kind)
-      if (!is.null(s2) && s2$ok) { s <- s2; skip <- p + 1L }
+      n <- length(L[[p]]$line)
+      title <- max(.pdf_titles(L[[p]], kind))
+      if (!is.null(s2) && s2$ok && (min(s2$rows) <= n || !any(which(L[[p]]$has) > title) &&
+                                    (kind == "income" || n - title <= 3L))) {
+        s <- s2
+        skip <- p + 1L
+      }
     }
-    if (!is.null(s)) found[[length(found) + 1L]] <- s
+    if (!is.null(s)) {
+      s$overview <- .pdf_overview(L[[p]])
+      found[[length(found) + 1L]] <- s
+    }
   }
   if (!length(found)) return(found)
+  # The key figures of five years add up as a balance sheet does, and are none
+  # where the report has one, though that one does not add up.
+  over <- vapply(found, `[[`, NA, "overview")
+  if (any(over) && !all(over)) found <- found[!over]
   if (kind == "income" && length(found) > 1) {
     on <- vapply(seq_along(found), function(k) .pdf_from_other(found[[k]], found[-k]), NA)
     found <- found[!on]
@@ -193,6 +219,13 @@ read_pdf_income <- function(path, cores = 1) {
   # than one, as group and parent, or two years in one file.
   if (any(ok)) found[ok] else if (any(some)) found[which(some)[1]] else found[1]
 }
+
+# Is a page the key figures of the last years?
+.pdf_overview <- function(L) .pdf_once(L, "overview", {
+  top <- seq_len(min(8L, length(L$words)))
+  top <- top[!L$has[top] & nchar(L$words[top]) < 60]
+  any(.says("hovedtal|n.gletal|hoved-? ?og n|fem.rs|key figures|financial highlights|five-year", tolower(L$words[top])))
+})
 
 # A table that begins at a subtotal of another income statement, in every
 # column, and ends in an amount that statement does not have, carries that
@@ -222,10 +255,10 @@ read_pdf_income <- function(path, cores = 1) {
 # `doc` says which document each page is from, where accounts are in several.
 .pdf_income <- function(pages, doc = rep(1L, length(pages)),
                         L = .pdf_all_rows(pages, doc), kinds = "income",
-                        found = .pdf_find_statements(L, kinds)) {
+                        found = .pdf_find_statements(L, kinds),
+                        big = vapply(split(pages, doc), .pdf_in_thousands, NA)) {
   if (!length(found)) return(NULL)
-  # Each document says for itself if it is in thousands.
-  big <- vapply(split(pages, doc), .pdf_in_thousands, NA)
+  # Each document says for itself if it is in thousands, `big`.
   # One that says nothing over its columns may say it in its words: "the
   # result for the year is 4.102 t.kr." of a statement that ends in 4.102.
   told <- list()
@@ -253,10 +286,27 @@ read_pdf_income <- function(path, cores = 1) {
 
   out <- NULL
   memo <- new.env()
-  for (s in found) {
-    unit <- .pdf_units(s, big[L[[s$page[1]]]$doc])
-    out <- rbind(out, .pdf_long(s, unit, "statement", s$note, NA, NA, s$cols))
-    out <- rbind(out, .pdf_all_notes(s, unit, L, big, memo))
+  docs <- vapply(found, function(s) L[[s$page[1]]]$doc, 1L)
+  units <- lapply(seq_along(found), function(k) .pdf_units(found[[k]], big[docs[k]]))
+  # A statement that does not say what it is in, as the statement of changes
+  # in equity often does not, is in what the others of the document say.
+  said <- vapply(units, `[[`, NA, "said")
+  for (k in which(!said)) {
+    u <- unique(vapply(units[said & docs == docs[k]], function(u) u$unit[1], 0))
+    if (length(u) == 1L) units[[k]]$unit[] <- u
+  }
+  for (k in seq_along(found)) {
+    s <- found[[k]]
+    out <- rbind(out, .pdf_long(s, units[[k]], "statement", s$note, NA, NA, s$cols))
+    out <- rbind(out, .pdf_all_notes(s, units[[k]], L, big, memo))
+  }
+  # A note is read for each statement that may have a line for it, and where a
+  # report has two sets of statements, for both. A copy that comes to no line is
+  # the same print once more.
+  if (length(found) > 1L) {
+    cell <- paste(out$part, out$note, out$heading, out$page, out$line, out$column, out$label, abs(out$value))
+    fine <- out$reconciled %in% TRUE
+    out <- out[!(out$part == "note" & !fine & cell %in% cell[fine]), , drop = FALSE]
   }
   id <- paste(out$part, out$note, out$page, out$line, out$column, out$label, out$value)
   # One note may explain several lines: fixed assets with a column for each
@@ -281,76 +331,26 @@ read_pdf_income <- function(path, cores = 1) {
   out
 }
 
-# A page as rows: the label, the amounts by column, and the number of a note
-# where the row refers to one.
-.pdf_rows <- function(w, page) {
-  ocr <- isTRUE(attr(w, "ocr"))
-  w <- .pdf_lines(w)
-  if (is.null(w) || !any(w$figure)) {
-    if (is.null(w)) return(NULL)
-  }
-  by <- split(w, w$line)
-  has <- vapply(by, function(l) any(l$figure), NA)
-  words <- vapply(by, function(l) paste(l$text[!l$figure & .before(l)], collapse = " "), "")
-  # "DKK 1.000" over each column is the unit, and no line of figures: read as
-  # one, it is the first line of the table, and the heading above it is lost.
-  unit <- vapply(by, function(l) any(l$figure) && all(grepl("^'?1\\.?000$|^'000$", l$text[l$figure])) &&
-                   any(grepl("^(t\\.?)?(kr|dkk)\\.?$", tolower(l$text))), NA)
-  has[unit] <- FALSE
-  words[unit] <- vapply(by[unit], function(l) paste(l$text, collapse = " "), "")
-  top <- vapply(by, function(l) min(l$y), 1)
-  label <- words
-  # The number in front is the note's, and not part of the name.
-  number <- .pdf_note_number(words)
-  bare <- ifelse(is.na(number), words, sub("^\\W*(note )?[0-9]{1,2}([ ,.+&-]+[0-9]{1,2})* ?[.:)|]* +", "", words, ignore.case = TRUE))
-  for (j in which(has)) {
-    label[j] <- .pdf_wrapped(j, bare, has, top)
-    # The number may stand on the first line of a label that runs over.
-    k <- j
-    while (is.na(number[j]) && k > 1 && !has[k - 1L] && label[j] != bare[j] &&
-           grepl(bare[k - 1L], label[j], fixed = TRUE) && nzchar(bare[k - 1L])) {
-      k <- k - 1L
-      if (!is.na(number[k])) number[j] <- number[k]
-    }
-  }
-  list(w = w, line = as.integer(names(by)), has = unname(has), words = unname(words),
-       label = unname(label), number = unname(number), page = rep(page, length(by)),
-       ocr = ocr)
-}
-
-# "3 Skat", "3. Skat", "Note 3: Skat", and not "31. december" or "2 biler".
-.pdf_note_number <- function(t) {
-  m <- regmatches(t, regexec("^\\W*(note )?([0-9]{1,2}([ ,+&-]+[0-9]{1,2})*) ?[.:)|]* +(\\p{L}.*)$",
-                             t, perl = TRUE, ignore.case = TRUE))
-  vapply(m, function(x) {
-    if (!length(x) || grepl(.PDF_MONTH, tolower(x[5]))) return(NA_character_)
-    if (!grepl("^\\p{Lu}", x[5], perl = TRUE)) return(NA_character_)
-    gsub("[ ,+&-]+", ",", x[3])
-  }, "")
-}
-
-.pdf_join <- function(a, b) {
-  up <- max(a$line)
-  b$w$line <- b$w$line + up
-  list(w = rbind(a$w, b$w), line = c(a$line, b$line + up), has = c(a$has, b$has),
-       words = c(a$words, b$words), label = c(a$label, b$label),
-       number = c(a$number, b$number), page = c(a$page, b$page),
-       ocr = isTRUE(a$ocr) || isTRUE(b$ocr))
-}
-
-# The heading of a tax table is none, though "Skattemæssig resultatopgørelse"
+# The heading of a tax table is none, though "Skattem\u00e6ssig resultatopg\u00f8relse"
 # says it is (see .pdf_tax).
-.pdf_titles <- function(L, kind = "income") which(!L$has & nchar(L$words) < 70 & .says(
-  .PDF_KINDS[[kind]]$title, tolower(L$words)) & !.says(.PDF_TAX_TITLE, tolower(L$words)))
+.pdf_titles <- function(L, kind = "income") .pdf_once(L, paste("title", kind), {
+  # The lines that are a heading of any kind, few on any page.
+  k <- .pdf_once(L, "title", {
+    k <- which(!L$has & nchar(L$words) < 70)
+    k <- k[.says(.PDF_ANY_TITLE, tolower(L$words[k]))]
+    k[!.says(.PDF_TAX_TITLE, tolower(L$words[k]))]
+  })
+  if (length(k)) k[.says(.PDF_KINDS[[kind]]$title, tolower(L$words[k]))] else k
+})
 
 .pdf_titled <- function(L, kind = "income") length(.pdf_titles(L, kind)) > 0
 
 # The last line of any statement: where another one ends, this one cannot begin
 # above. Assets end where liabilities begin, on the same page.
-.pdf_ends_any <- function(label) {
-  low <- tolower(label)
+.pdf_ends_any <- function(L) .pdf_once(L, "ends", {
+  low <- tolower(L$label)
   Reduce(`|`, lapply(.PDF_KINDS, function(k) .says(k$end, low)))
-}
+})
 
 # The first line of the table that line `start` is in: up to the title, or to
 # where the amounts stand in other columns.
@@ -365,7 +365,7 @@ read_pdf_income <- function(path, cores = 1) {
     # A page number or a date is not a line of it.
     if (!nzchar(L$label[i[k - 1L]]) && sum(!is.na(v)) < cols) break
     if (!length(title) && i[k] - i[k - 1L] > 3) break
-    if (kind != "income" && .pdf_ends_any(L$label[i[k - 1L]])) break
+    if (kind != "income" && .pdf_ends_any(L)[i[k - 1L]]) break
     k <- k - 1L
   }
   # Above a title-less table there may be lines of nothing but a name.
@@ -426,13 +426,13 @@ read_pdf_income <- function(path, cores = 1) {
   size <- apply(abs(V0), 2, max)
   # This year in kroner and last year in thousands is a common pair. A column
   # of per cent is as small, but does not follow the amounts.
-  thousands <- vapply(seq_along(size), function(k) {
-    b <- which.max(size)
+  thousands <- logical(length(size))
+  b <- which.max(size)
+  for (k in which(size > 100 & size[b] > 200 * size & size[b] < 5000 * size)) {
     i <- V0[, k] != 0 & V0[, b] != 0
-    r <- size[b] / size[k]
-    size[k] > 100 && r > 200 && r < 5000 && sum(i) >= 4 &&
+    thousands[k] <- sum(i) >= 4 &&
       isTRUE(suppressWarnings(stats::cor(abs(V0[i, k]), abs(V0[i, b]))) > 0.6)
-  }, NA)
+  }
   use <- which((size >= 0.02 * max(size) | thousands) & size > 0)
   n <- nrow(V0)
   out <- list(sum = logical(n), from = seq_len(n), left = integer(n),
@@ -449,56 +449,51 @@ read_pdf_income <- function(path, cores = 1) {
   sure <- named | total
   ends <- rep_len(total, n)
   aside <- grepl("^\\W*(heraf|of which|hvoraf)\\b", low)
+  filled <- rowSums(V0 != 0)
   # A line said again, with its name and its figures, as the change in cash is
   # over cash at the end of the year: it is there once already.
   name <- gsub("[^[:alnum:]]", "", low)
-  for (i in seq_len(n)[-1]) {
-    j <- which(name[seq_len(i - 1L)] == name[i] & nzchar(name[i]))
-    if (length(j) && any(V0[i, ] != 0) &&
-        any(vapply(j, function(k) all(V0[k, ] == V0[i, ]), NA))) aside[i] <- TRUE
+  for (i in which(duplicated(name) & nzchar(name) & filled > 0)) {
+    j <- which(name[seq_len(i - 1L)] == name[i])
+    if (any(vapply(j, function(k) all(V0[k, ] == V0[i, ]), NA))) aside[i] <- TRUE
   }
-  pile <- integer()
+  pile <- integer(n)
+  high <- 0L
   for (i in seq_len(n)) {
     if (aside[i]) next
     v <- V0[i, ]
     hit <- 0L
+    # Cash that came to nothing over the year is the sum of what came in and out.
+    zero <- filled[i] == 0
     # Nothing, and called a total, after two lines of nothing: a company with no
     # cash has no change in it either, and none at the end of the year.
-    if (!any(v != 0) && named[i] && length(pile) >= 2 && all(V0[utils::tail(pile, 2), ] == 0)) {
+    if (zero && named[i] && high >= 2L && all(filled[pile[c(high - 1L, high)]] == 0)) {
       hit <- 2L
       turn <- c(1, 1)
-    }
-    # Cash that came to nothing over the year is the sum of what came in and out.
-    zero <- !any(v != 0)
-    # To the krone first: 126 is not 125 where 126 less 1 is.
-    if (!zero || named[i]) for (r in list(exact, room)) for (m in seq_len(min(length(pile), 25L))) {
-      if (hit) break
-      z <- V0[utils::tail(pile, m), , drop = FALSE]
-      live <- rowSums(z != 0) > 0
+    } else if (high && (!zero || named[i])) {
+      near <- pile[high:max(1L, high - 24L)]
       # A line like the one above it is a sum if it is called one, or if it is
       # that line to the krone in every column: stock that is all raw materials,
       # provisions that are all deferred tax, a group of one in the balance
       # sheet. A column of nothing on both is like, and so are lines of nothing
       # between them, as staff costs of none between the gross profit and the
       # contribution. So is the line a statement ends in, as cash at the end of a
-      # first year, which is its change alone.
-      twin <- live[1] && sum(live) == 1L && all(z[1, ] == v) &&
-        (sum(v != 0) >= 2 || (sum(v != 0) == 1 && (!out$sum[pile[length(pile) - m + 1L]] || ends[i])))
-      if (sum(live) < 1 || (sum(live) == 1 && !named[i] && !twin)) next
-      if (zero && (sum(live) < 2 || !identical(r, exact))) next
-      s <- .pdf_adds(z[live, , drop = FALSE], v, r, named[i])
+      # first year, which is its change alone. In a first year, with the one
+      # column, "Liabilities" is what "Current liabilities" above it comes to.
+      twin <- filled[i] >= 2 | (filled[i] == 1 & (!out$sum[near] | ends[i] |
+                                                    (nchar(name[i]) > 4L & endsWith(name[near], name[i]))))
+      s <- .pdf_adds(V0[near, , drop = FALSE], v, exact, room, named[i], filled[near] > 0, twin)
       if (!is.null(s)) {
-        hit <- m
-        turn <- rep(1, m)
-        turn[live] <- s
+        hit <- length(s)
+        turn <- s
       }
     }
     # A minus that recognition lost: the line, or one line of what it is made
     # of, has the wrong sign in a column, and with it turned the sum is right
     # to the krone. Only on a page read from a picture: in print a wrong sign
     # is the report's own.
-    if (!hit && ocr && any(v != 0)) for (m in seq_len(min(length(pile), 25L))) {
-      at <- utils::tail(pile, m)
+    if (!hit && ocr && !zero && high) for (m in seq_len(min(high, 25L))) {
+      at <- pile[(high - m + 1L):high]
       z <- V0[at, , drop = FALSE]
       if (sum(rowSums(z != 0) > 0) < 2 && !sure[i]) next
       f <- .pdf_flip(z, v, exact, out$sum[at], sure[i])
@@ -513,18 +508,19 @@ read_pdf_income <- function(path, cores = 1) {
     }
     if (hit) {
       # Lines of nothing just above belong to it as well.
-      while (hit < length(pile) && all(V0[pile[length(pile) - hit], ] == 0)) {
+      while (hit < high && filled[pile[high - hit]] == 0) {
         hit <- hit + 1L
         turn <- c(1, turn)
       }
-      at <- utils::tail(pile, hit)
+      at <- pile[(high - hit + 1L):high]
       out$sum[i] <- TRUE
       out$from[i] <- min(out$from[at])
       out$parts[[i]] <- cbind(at, turn)
-      pile <- utils::head(pile, length(pile) - hit)
+      high <- high - hit
     }
-    pile <- c(pile, i)
-    out$left[i] <- length(pile)
+    high <- high + 1L
+    pile[high] <- i
+    out$left[i] <- high
   }
   out
 }
@@ -542,19 +538,88 @@ read_pdf_income <- function(path, cores = 1) {
   turn
 }
 
-# The signs the lines z need to add up to v, or NULL.
-# As printed; costs printed without a minus; or the signs that fit every column.
-.pdf_adds <- function(z, v, room, named) {
-  near <- function(s) all(abs(colSums(z * s) - v) <= room)
-  n <- nrow(z)
-  if (near(rep(1, n))) return(rep(1, n))
-  if (!named) return(NULL)
-  for (s in list(c(1, rep(-1, n - 1)), rep(-1, n))) if (near(s)) return(s)
+# How many of the lines above `v` is the sum of, the fewest that will do, and
+# the sign each needs, the furthest first; or NULL. `z` has the lines from the
+# nearest and up, `live` those that are not all nothing, and `twin` those that
+# alone may be the sum: a line that is like the one above it.
+#
+# As printed; for a line that is called a sum also with the costs printed
+# without a minus, or with the signs that fit every column. To the krone first:
+# 126 is not 125 where 126 less 1 is.
+#
+# All lengths are tried at once, for the sum of one line more is the last sum
+# and that line. One at a time it was a thousand sums to the page.
+.pdf_adds <- function(z, v, exact, room, named, live = rowSums(z != 0) > 0, twin = TRUE) {
+  p <- nrow(z)
+  count <- cumsum(live)
+  zero <- all(v == 0)
+  may <- count >= 2L
+  if (!zero) {
+    one <- which(live)[1]
+    if (named) may <- count >= 1L
+    else if (!is.na(one) && rep_len(twin, p)[one] && all(z[one, ] == v)) may[one] <- TRUE
+  }
+  if (!any(may)) return(NULL)
+  k <- ncol(z)
+  sums <- z
+  if (p > 1L) for (j in seq_len(k)) sums[, j] <- cumsum(z[, j])
+  # Which lengths come to v, in every column.
+  fits <- function(s, r) {
+    ok <- may
+    for (j in seq_len(k)) ok <- ok & abs(s[, j] - v[j]) <= r[j]
+    which(ok)
+  }
+  signs <- function(m, s) {
+    out <- rep(1, m)
+    out[rev(live[seq_len(m)])] <- s
+    out
+  }
+  if (named) {
+    # The furthest line of each length, and that less the rest of them.
+    far <- cummax(ifelse(live, seq_len(p), 0L))
+    less <- -sums
+    less[far > 0L, ] <- 2 * z[far, , drop = FALSE] - sums[far > 0L, , drop = FALSE]
+  }
   # One small column would be hit by chance.
-  if (n < 2 || n > 8 || ncol(z) < 2 || max(abs(v)) < 500) return(NULL)
-  g <- as.matrix(expand.grid(rep(list(c(1, -1)), n)))
-  fits <- which(apply(g, 1, near))
-  if (length(fits)) unname(g[fits[1], ]) else NULL
+  free <- if (named && k >= 2L && max(abs(v)) >= 500) which(live & count >= 2L & count <= 8L) else integer()
+  tried <- NULL
+  for (r in if (zero) list(exact) else list(exact, room)) {
+    plain <- fits(sums, r)[1]
+    m <- plain
+    if (named) {
+      first <- fits(less, r)[1]
+      minus <- fits(-sums, r)[1]
+      m <- suppressWarnings(min(plain, first, minus, na.rm = TRUE))
+      for (f in free[free < m]) {
+        if (is.null(tried)) tried <- .pdf_all_signs(z, which(live), count[free[length(free)]])
+        q <- tried[[count[f]]]
+        at <- which(abs(q[, 1] - v[1]) <= r[1])
+        for (j in seq_len(k)[-1]) at <- at[abs(q[at, j] - v[j]) <= r[j]]
+        # The number of the combination says the signs: one bit for each line,
+        # the furthest first.
+        if (length(at)) return(signs(f, 1 - 2 * (bitwAnd(at[1] - 1L, 2^(seq_len(count[f]) - 1L)) > 0)))
+      }
+      if (is.infinite(m)) next
+      if (!identical(plain, m)) return(signs(m, if (identical(first, m)) c(1, rep(-1, count[m] - 1L)) else -1))
+    }
+    if (!is.na(m)) return(rep(1, m))
+  }
+  NULL
+}
+
+# The sums of the first 1, 2, ... n of the lines `at` with every choice of
+# signs. One line more doubles the choices, and is the first to change sign.
+.pdf_all_signs <- function(z, at, n) {
+  out <- vector("list", n)
+  s <- rbind(z[at[1], ], -z[at[1], ])
+  for (m in seq_len(n)) {
+    if (m > 1L) {
+      x <- z[at[m], ]
+      s <- s[rep(seq_len(nrow(s)), each = 2L), , drop = FALSE] + rep(c(1, -1), nrow(s)) * rep(x, each = 2L * nrow(s))
+    }
+    out[[m]] <- s
+  }
+  out
 }
 
 # The signs to turn for `v` to be the plain sum of the lines `z`: in each
@@ -642,7 +707,63 @@ read_pdf_income <- function(path, cores = 1) {
 }
 
 .pdf_statement <- function(L, kind = "income") {
+  s <- .pdf_once(L, kind, .pdf_find_statement(L, kind))
+  # A page has one number in the file and another in its report.
+  if (!is.null(s)) {
+    s$page <- L$page[s$rows]
+    s$L <- L
+    s <- .pdf_headed(s, L)
+  }
+  s
+}
+
+# The heading each line of a statement stands under, `under`: "Langfristede
+# g\u00e6ldsforpligtelser" above the only long term debt, which then has no sum to
+# say what it is. A heading holds until the next sum. That sum, where it has no
+# name of its own, is the sum of what stands under the heading, and is named so.
+.pdf_headed <- function(s, L) {
+  n <- length(s$rows)
+  s$under <- rep(NA_character_, n)
+  # What stands over the changes in equity is the names of its columns.
+  if (s$kind == "equity") return(s)
+  bare <- !L$has & grepl("^\\W*(note )?[0-9 ,.+&-]*[[:upper:]\u00c6\u00d8\u00c5]", L$words) & grepl("\\p{L}{4}", L$words, perl = TRUE) &
+    nchar(L$words) < 70 & !grepl("20[0-9]{2}|\\bkr\\b|\\bdkk\\b|\\bnote\\W*$", tolower(L$words))
+  from <- max(1L, s$rows[1] - 6L)
+  title <- .pdf_titles(L, s$kind)
+  if (any(title < s$rows[1])) from <- max(title[title < s$rows[1]]) + 1L
+  at <- which(bare)
+  at <- setdiff(at[at >= from & at < s$rows[n]], title)
+  if (!length(at)) return(s)
+  unnumbered <- function(x) sub("^\\W*(note )?[0-9]{1,2}([ ,.+&-]+[0-9]{1,2})* ?[.:)|]* +", "", x, ignore.case = TRUE)
+  text <- trimws(sub("(\\s+[0-9]{1,2}(\\s*[,+&-]\\s*[0-9]{1,2})*)?\\W*$", "", unnumbered(L$words[at])))
+  # The first part of a name that runs over two lines is none; but
+  # "Tilgodehavender" above "Tilgodehavender fra salg" is one.
+  below <- findInterval(at, s$rows) + 1L
+  plain <- function(x) gsub("\\W", "", tolower(x))
+  part <- startsWith(plain(s$label[below]), plain(text)) &
+    !startsWith(plain(unnumbered(L$words[s$rows[below]])), plain(text))
+  at <- at[!part]
+  text <- text[!part]
+  below <- below[!part]
+  if (!length(at)) return(s)
+  now <- NA_character_
+  for (k in seq_len(n)) {
+    h <- which(below == k)
+    if (length(h)) now <- text[h[length(h)]]
+    s$under[k] <- now
+    if (s$sum[k]) {
+      if (!is.na(now) && grepl("^\\W*(i ?alt|total)?\\W*$", tolower(s$label[k]))) s$label[k] <- now
+      now <- NA_character_
+    }
+  }
+  s
+}
+
+# The figures of a page as a table a statement may be in, without those of the
+# tax; the same for every kind of statement. Or those of its rows `only`.
+.pdf_page_table <- function(L, only = NULL) {
   i <- which(L$has)
+  if (!is.null(only)) i <- i[i %in% only]
   # A tax table adds up to a result as a statement does, and is none.
   if (length(i) >= 3) i <- i[!.pdf_tax_inside(L)[i]]
   if (length(i) < 3) return(NULL)
@@ -652,17 +773,55 @@ read_pdf_income <- function(path, cores = 1) {
   i <- i[some]
   V <- m$V[some, , drop = FALSE]
   if (length(i) < 3) return(NULL)
-  label <- L$label[i]
   # A table of contents adds up too, as page numbers may: each larger than the
   # one before it, and none large.
   v1 <- V[!is.na(V[, 1]), 1]
   if (length(v1) >= 3 && max(abs(v1)) <= 300 && all(diff(v1) >= 0) && all(v1 == round(v1))) return(NULL)
+  list(i = i, V = V, label = L$label[i], at = m$at, note = m$note[some])
+}
+
+.pdf_find_statement <- function(L, kind) {
+  # Without its heading only an income statement is known.
+  titled <- .pdf_titled(L, kind)
+  if (!titled && kind != "income") return(NULL)
+  s <- .pdf_table_statement(L, kind, .pdf_once(L, "table", .pdf_page_table(L)), titled)
+  if (!titled) return(s)
+  # Under other tables, as the equity in a note, a statement has columns that
+  # are not theirs: read by itself it may have more of its figures.
+  got <- function(s) if (is.null(s)) 0L else sum(!is.na(s$V)) + sum(!is.na(s$note))
+  if (isTRUE(s$ok) && got(s) >= sum(L$w$figure & L$w$line %in% L$line[s$rows])) return(s)
+  rows <- .pdf_own_rows(L, kind)
+  if (is.null(rows)) return(s)
+  own <- .pdf_table_statement(L, kind, .pdf_page_table(L, rows), titled)
+  if (isTRUE(own$ok) && (!isTRUE(s$ok) || got(own) > got(s))) own else s
+}
+
+# The rows of a page from the last heading of a statement that has a last line
+# under it, to that line; or NULL where they are all the figures of the page.
+.pdf_own_rows <- function(L, kind) {
+  end <- which(L$has & .says(.PDF_KINDS[[kind]]$end, tolower(L$label)))
+  title <- .pdf_titles(L, kind)
+  title <- title[title < max(end, 0L)]
+  if (!length(title)) return(NULL)
+  rows <- max(title):max(end)
+  if (all(which(L$has) %in% rows)) NULL else rows
+}
+
+# The statement of a kind in the table `m` of a page, or NULL.
+.pdf_table_statement <- function(L, kind, m, titled) {
+  income <- kind == "income"
+  # None without a line it may end in: asked first, for the sums take the time.
+  if (is.null(m)) return(NULL)
+  i <- m$i
+  V <- m$V
+  label <- m$label
   ocr <- isTRUE(L$ocr)
-  result <- .says(.PDF_KINDS[[kind]]$end, tolower(label))
-  r <- .pdf_reduce(V, label, ocr, result)
+  total <- result <- .says(.PDF_KINDS[[kind]]$end, tolower(label))
   # The last line of a statement of changes in equity may have no name of its
   # own, or only the year where "Egenkapital 31. december" stands above it.
   if (kind == "equity") result <- result | grepl("^\\W*((20)?[0-9]{2})?\\W*$", label)
+  if (!any(which(result) >= if (titled) 1L else 4L)) return(NULL)
+  r <- .pdf_reduce(V, label, ocr, total)
   # The last line, and is there a line above where it begins that was not
   # added in?
   last <- function(r) {
@@ -716,8 +875,6 @@ read_pdf_income <- function(path, cores = 1) {
     cols[j] <- TRUE
   }
   ok <- length(end) > 0
-  titled <- .pdf_titled(L, kind)
-  income <- kind == "income"
   if (ok) {
     # Assets come first and liabilities last where both are on one page, and
     # both may end in a "balancesum".
@@ -726,6 +883,11 @@ read_pdf_income <- function(path, cores = 1) {
     # The proposed distribution and the cash flow also come to the result.
     if (income && !titled && any(.says("forslag|disponer|pengestr.m|cash flow|udbytte", tolower(label[start:end])))) return(NULL)
     if (!titled && (span[end] < 4 || !income)) return(NULL)
+    # A last line with no name ends the changes in equity only where a line
+    # above it is the equity at the start. Of 192 public statements (2026) 62 end
+    # in such a line, and all 62 begin so. What this leaves out are the first
+    # lines of an income statement, beside a list of the report's contents.
+    if (kind == "equity" && !total[end] && !any(.says(.PDF_EQUITY_START, tolower(label[start:end])))) return(NULL)
     # A line above that was not added in means that something is wrong there,
     # and not that the statement begins below it.
     first <- .pdf_first_line(L, i, V, start, kind)
@@ -743,8 +905,8 @@ read_pdf_income <- function(path, cores = 1) {
   k <- start:end
   turn <- if (any(cols)) .pdf_turns(r, end)[k] else rep(1, length(k))
   list(V = V[k, , drop = FALSE] * turn, turned = turn < 0, level = 0L, label = label[k],
-       note = m$note[some][k], sum = r$sum[k], kind = kind, corrected = r$flip[k, , drop = FALSE],
-       ok = all(cols), cols = cols, at = m$at, page = L$page[i[k]], rows = i[k], L = L)
+       note = m$note[k], sum = r$sum[k], kind = kind, corrected = r$flip[k, , drop = FALSE],
+       ok = all(cols), cols = cols, at = m$at, page = NULL, rows = i[k])
 }
 
 # The year a column is for: 2023, 2022/23, 31.12.23. A budget is for no year
@@ -758,32 +920,40 @@ read_pdf_income <- function(path, cores = 1) {
   suppressWarnings(as.integer(y))
 }
 
-# The words over the columns, and the years.
 # A note with a heading has its words over the columns under it.
 .pdf_over <- function(L, first, at, top = NULL) {
-  w <- L$w[L$w$line < L$line[first], , drop = FALSE]
-  if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
-  before <- L$line[seq_len(first - 1L)]
-  # "DKK 1.000" over each column is the unit and not a line of figures.
-  unit_line <- grepl(.PDF_THOUSANDS, tolower(L$words[seq_len(first - 1L)]), perl = TRUE)
-  stop <- which(L$has[seq_len(first - 1L)] & !grepl("^$", L$words[seq_len(first - 1L)]) & !unit_line)
-  low <- if (length(stop)) L$line[max(stop)] else -Inf
-  if (!is.null(top) && top >= 1) low <- max(low, L$line[top])
-  w <- w[w$line > max(low, L$line[first] - 9) & w$line %in% before, , drop = FALSE]
-  if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
-  prose <- vapply(split(w, w$line), function(z)
-    nrow(z) >= 8 && max(z$x[-1] - z$right[-nrow(z)]) < 7, NA)
-  w <- w[!w$line %in% as.integer(names(prose)[prose]), , drop = FALSE]
-  if (!nrow(w)) return(list(header = rep(NA_character_, length(at)), above = ""))
+  none <- list(header = rep(NA_character_, length(at)), above = "")
+  k <- which(L$line[seq_len(first - 1L)] > L$line[first] - 9)
+  stop <- k[L$has[k] & nzchar(L$words[k])]
+  stop <- stop[!grepl(.PDF_THOUSANDS, tolower(L$words[stop]), perl = TRUE)]
+  if (length(stop)) k <- k[k > max(stop)]
+  if (!is.null(top) && top >= 1) k <- k[k > top]
+  if (!length(k)) return(none)
+  w <- L$w[L$w$line %in% L$line[k], , drop = FALSE]
+  # A line of prose has no gaps in it.
+  prose <- vapply(split(seq_len(nrow(w)), w$line), function(z)
+    length(z) >= 8 && max(w$x[z[-1]] - w$right[z[-length(z)]]) < 7, NA)
+  if (any(prose)) w <- w[!w$line %in% as.integer(names(prose)[prose]), , drop = FALSE]
+  if (!nrow(w)) return(none)
   h <- .pdf_column_names(w, at)
-  # Group and parent are each written once, over two columns.
-  who <- w[grepl("^(koncern|moder|group|parent)", tolower(w$text)) & w$right > at[1] - 60, , drop = FALSE]
-  years <- regmatches(h, regexpr("20[0-9]{2}(/[0-9]{2,4})?", h))
-  if (nrow(who) >= 2 && length(at) %% 2 == 0 && length(years) == length(at) && anyDuplicated(years)) {
-    who <- who[order(who$x), ]
-    h <- paste(rep(who$text[1:2], each = length(at) / 2), years)
+  low <- tolower(w$text)
+  # Group and parent are each written once, over two columns. A running head may
+  # name them both as well ("Koncern- og moderselskabets \u00e5rsregnskab"): it is
+  # the line nearest the table with both that stands over the columns.
+  side <- ifelse(grepl("^(koncern|group)", low), 1L, ifelse(grepl("^(moder|parent)", low), 2L, 0L))
+  who <- which(side > 0L & w$right > at[1] - 60)
+  both <- vapply(split(side[who], w$line[who]), function(k) length(unique(k)) == 2L, NA)
+  if (any(both)) who <- who[w$line[who] == as.numeric(names(both)[max(which(both))])]
+  who <- who[order(w$x[who])]
+  who <- who[!duplicated(side[who])]
+  # Over "31.12.22 31.12.21" as well, which say their years in two figures.
+  years <- .pdf_year(h)
+  if (length(who) == 2 && length(at) %% 2 == 0 && !anyNA(years) && anyDuplicated(years)) {
+    said <- regmatches(h, regexec("20[0-9]{2}(/[0-9]{2,4})?", h))
+    years <- ifelse(lengths(said) > 0, vapply(said, `[`, "", 1L), years)
+    h <- paste(rep(w$text[who], each = length(at) / 2), years)
   }
-  list(header = h, above = tolower(paste(w$text, collapse = " ")))
+  list(header = h, above = paste(low, collapse = " "))
 }
 
 # The words that end on the edge of a column or stand in the middle of it, from
@@ -797,24 +967,24 @@ read_pdf_income <- function(path, cores = 1) {
   edge <- at[!is.na(at)]
   if (!length(edge) || !nrow(w)) return(rep(NA_character_, length(at)))
   wide <- if (length(edge) > 1) min(diff(sort(edge))) else 80
+  low <- tolower(w$text)
+  year <- grepl("^(20[0-9]{2}(/[0-9]{2,4})?|t?\\.?(kr|dkk)\\.?)$", low)
   got <- FALSE
-  for (l in rev(split(w, w$line))) {
-    # The thousand of "DKK 1.000" is a word of the heading.
-    unit <- grepl("^\x27?1\\.?000$|^\x27000$", l$text) & any(grepl("^(t\\.?)?(kr|dkk)\\.?$", tolower(l$text)))
-    l <- l[!l$figure | unit, , drop = FALSE]
-    if (!nrow(l)) { if (got) break else next }
-    part <- cumsum(c(TRUE, l$x[-1] - l$right[-nrow(l)] > 6))
+  for (l in rev(split(seq_len(nrow(w)), w$line))) {
+    l <- l[!w$figure[l]]
+    if (!length(l)) { if (got) break else next }
     # Two years a space apart are two headings all the same.
-    year <- grepl("^(20[0-9]{2}(/[0-9]{2,4})?|t?\\.?(kr|dkk)\\.?)$", tolower(l$text))
-    part <- cumsum(c(TRUE, diff(part) != 0 | (year[-1] & l$x[-1] - l$right[-nrow(l)] > 4)))
+    gap <- w$x[l[-1]] - w$right[l[-length(l)]]
+    part <- cumsum(c(TRUE, gap > 6 | (year[l[-1]] & gap > 4)))
     any <- FALSE
     for (g in split(l, part)) {
-      end <- max(g$right)
+      from <- min(w$x[g])
+      end <- max(w$right[g])
       k <- which.min(abs(at - end))
-      mid <- (min(g$x) + end) / 2
-      over <- abs(at[k] - end) <= 6 || (end <= at[k] + 10 && mid > at[k] - min(wide, 60) && end - min(g$x) < wide)
-      if (over && end - min(g$x) < max(wide, 60) * 1.2 && nrow(g) <= 4) {
-        out[k] <- trimws(paste(paste(g$text, collapse = " "), out[k]))
+      mid <- (from + end) / 2
+      over <- abs(at[k] - end) <= 6 || (end <= at[k] + 10 && mid > at[k] - min(wide, 60) && end - from < wide)
+      if (over && end - from < max(wide, 60) * 1.2 && length(g) <= 4) {
+        out[k] <- trimws(paste(paste(w$text[g], collapse = " "), out[k]))
         any <- TRUE
       }
     }
@@ -824,19 +994,36 @@ read_pdf_income <- function(path, cores = 1) {
   ifelse(nzchar(out), gsub("(\\p{L})- (?=\\p{Ll})", "\\1", out, perl = TRUE), NA_character_)
 }
 
-.pdf_units <- function(s, in_thousands, like = NULL) {
-  o <- .pdf_over(s$L, s$rows[1], s$at, s$top)
-  each <- tolower(ifelse(is.na(o$header), "", o$header))
+# The unit of each column of a table: what stands over the column, or over the
+# table. One that does not say is in the units of `like`, the statement it is a
+# note to, and else in what the report is in, `in_thousands`.
+.pdf_units <- function(s, in_thousands, like = NULL, over = .pdf_over(s$L, s$rows[1], s$at, s$top), at = s$at) {
+  money <- "\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b"
+  each <- tolower(ifelse(is.na(over$header), "", over$header))
   big <- grepl(.PDF_THOUSANDS, each, perl = TRUE) | grepl("\\bt\\.? ?(dkk|kr|usd|eur|nok|sek|gbp)", each)
-  plain <- !big & grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", each)
-  all <- grepl(.PDF_THOUSANDS, o$above, perl = TRUE) && !any(plain)
-  # A note that does not say is in the units of its statement, column by column.
-  if (!any(big) && !any(plain) && !all && length(like$unit) == length(each) &&
-      !grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", o$above))
-    return(list(header = o$header, unit = like$unit))
-  if (!any(big) && !any(plain) && !all)
-    all <- in_thousands && !grepl("\\b(kr|dkk|usd|eur|nok|sek|gbp)\\b", o$above)
-  list(header = o$header, unit = ifelse(big | (all & !plain), 1000, 1))
+  plain <- !big & grepl(money, each)
+  all <- grepl(.PDF_THOUSANDS, over$above, perl = TRUE) && !any(plain)
+  said <- any(big) || any(plain) || all || grepl(money, over$above)
+  unit <- if (!said) .pdf_units_like(over$header, at, like)
+  if (is.null(unit)) unit <- ifelse(big | ((all || (!said && in_thousands)) & !plain), 1000, 1)
+  list(header = over$header, unit = unit, at = at, said = said)
+}
+
+# The units of a statement for the columns of a note to it: this year may be in
+# kroner and last year in thousands. The columns of a note go by where they
+# stand, for one of them may be empty; those for classes of assets are all this
+# year's.
+.pdf_units_like <- function(header, at, like) {
+  u <- like$unit
+  n <- length(header)
+  if (!length(u)) return(NULL)
+  classes <- any(grepl("[[:alpha:]]{4}", header)) && all(is.na(.pdf_year(header)))
+  if (classes || length(unique(u)) == 1L) return(rep(u[1], n))
+  if (length(at) == n && length(like$at)) {
+    near <- vapply(at, function(x) { d <- abs(like$at - x); if (min(d) <= 12) which.min(d) else NA_integer_ }, 1L)
+    if (!anyNA(near) && !anyDuplicated(near)) return(u[near])
+  }
+  if (length(u) == n) u else NULL
 }
 
 .pdf_long <- function(s, u, part, note, heading, explains, ok) {
@@ -845,7 +1032,8 @@ read_pdf_income <- function(path, cores = 1) {
   d <- data.frame(statement = if (is.null(s$kind)) "income" else s$kind,
                   part = part, note = rep(note, length.out = n), heading = heading,
                   explains = explains, line = seq_len(n), label = s$label,
-                  role = ifelse(s$sum, "sum", "line"), page = s$page, level = s$level)
+                  role = ifelse(s$sum, "sum", "line"), page = s$page, level = s$level,
+                  under = if (is.null(s$under)) NA_character_ else s$under)
   d <- d[rep(seq_len(n), each = k), , drop = FALSE]
   d$column <- rep(seq_len(k), n)
   d$turned <- rep(rep(s$turned, length.out = n), each = k)
@@ -885,7 +1073,7 @@ read_pdf_income <- function(path, cores = 1) {
     now <- todo[[1]]
     todo <- todo[-1]
     for (r in .pdf_notes_to(now$s, now$unit, rest, heads, in_thousands, used, memo)) {
-      key <- paste(r$page, r$L$line[r$rows])
+      key <- paste(r$page, (if (is.null(r$L$own)) r$L$line else r$L$own)[r$rows])
       if (any(key %in% used) && now$s$level > 0L) next
       used <- c(used, key)
       r$level <- now$s$level + 1L
@@ -925,6 +1113,11 @@ read_pdf_income <- function(path, cores = 1) {
     for (z in .pdf_note_blocks(n, heads, rest, s$label[j], strict = !top)) {
       d <- z$L$doc
       r <- .pdf_note_read(z, s, j, unit, in_thousands[d])
+      if (!isTRUE(r$ok)) {
+        both <- .pdf_note_overleaf(z, n, heads, rest)
+        both <- if (!is.null(both)) .pdf_note_read(both, s, j, unit, in_thousands[d])
+        if (isTRUE(both$ok)) r <- both
+      }
       if (d > 1L && !is.null(r) && !r$ok) {
         r2 <- .pdf_note_read(z, s, j, unit, in_thousands[d], like = other)
         if (r2$ok) r <- r2
@@ -979,7 +1172,7 @@ read_pdf_income <- function(path, cores = 1) {
     a[is.na(a)] <- 0
     # Only lines like the line, or what is left at the end of the year.
     like <- vapply(r$label, .alike, NA, b = name) |
-      grepl("regnskabsm.ssig|bogf.rt|ultimo|31\\.? ?(12|dec)|carrying", tolower(r$label))
+      grepl(paste0("regnskabsm.ssig|bogf.rt|ultimo|carrying|", .PDF_LAST_DAY), tolower(r$label))
     a[!like, ] <- 0
     rbind(data.frame(v = a[, 1], cols = I(rep(list(1L), nrow(a)))),
           if (ncol(a) > 1 && length(unique(stats::na.omit(.pdf_year(r$unit$header)))) <= 1)
@@ -997,16 +1190,21 @@ read_pdf_income <- function(path, cores = 1) {
 # Lines that may be the heading of a numbered note: the number in front, or
 # alone to the right.
 .pdf_note_heads <- function(L, p) {
+  h <- .pdf_once(L, "heads", .pdf_find_note_heads(L))
+  if (is.null(h)) NULL else cbind(p = p, h)
+}
+
+.pdf_find_note_heads <- function(L) {
   n <- suppressWarnings(as.integer(ifelse(!L$has, L$number, NA)))
-  text <- sub("^\\W*(note )?[0-9]{1,2} ?[.:)|]* +", "", L$words, ignore.case = TRUE)
+  text <- L$words
+  k <- which(!is.na(n))
+  text[k] <- sub("^\\W*(note )?[0-9]{1,2} ?[.:)|]* +", "", L$words[k], ignore.case = TRUE)
   lone <- which(L$has & nzchar(L$words) & nchar(L$words) < 90)
-  for (i in lone) {
-    z <- L$w[L$w$line == L$line[i] & L$w$figure, , drop = FALSE]
-    if (nrow(z) == 1 && grepl("^[0-9]{1,2}$", z$text)) {
-      n[i] <- as.integer(z$text)
-      text[i] <- L$words[i]
-    }
-  }
+  # A line whose one figure is a number of one or two digits.
+  f <- which(L$w$figure)
+  at <- match(L$w$line[f], L$line)
+  one <- f[!at %in% at[duplicated(at)] & at %in% lone & grepl("^[0-9]{1,2}$", L$w$text[f])]
+  n[match(L$w$line[one], L$line)] <- as.integer(L$w$text[one])
   # A line of a statement whose name runs over two, with its note in front, is
   # no heading: its figures stand on the next line, under the rest of the name.
   for (i in which(!is.na(n) & !L$has)) {
@@ -1018,7 +1216,7 @@ read_pdf_income <- function(path, cores = 1) {
   # Columns of years beside the heading make no figures: "2. Personale 2023 2022".
   i <- which(!is.na(n))
   if (!length(i)) return(NULL)
-  data.frame(p = p, i = i, n = n[i], text = trimws(sub("( +(20[0-9]{2}(/[0-9]{2,4})?|t?\\.?kr\\.?|t?dkk))+$", "", text[i], ignore.case = TRUE)),
+  data.frame(i = i, n = n[i], text = trimws(sub("( +(20[0-9]{2}(/[0-9]{2,4})?|t?\\.?kr\\.?|t?dkk))+$", "", text[i], ignore.case = TRUE)),
              lone = i %in% lone)
 }
 
@@ -1042,17 +1240,37 @@ read_pdf_income <- function(path, cores = 1) {
     later <- heads$i[heads$p == h$p[k] & heads$i > h$i[k] & heads$n > n & heads$n <= n + 4]
     to <- if (length(later)) min(later) - 1L else length(L$line)
     if (to > h$i[k]) out[[length(out) + 1L]] <-
-      list(L = L, rows = (h$i[k] + 1L):to, heading = h$text[k])
+      list(L = L, rows = (h$i[k] + 1L):to, heading = h$text[k], p = h$p[k], last = !length(later))
   }
   out
 }
 
+# The last note of a page may go on overleaf, with no heading there: its rows
+# on both pages, to where the next note begins. NULL where there is no more.
+.pdf_note_overleaf <- function(z, n, heads, rest) {
+  p <- z$p + 1L
+  if (!z$last || p > length(rest) || is.null(rest[[p]]) || !identical(rest[[p]]$doc, z$L$doc)) return(NULL)
+  b <- rest[[p]]
+  later <- heads$i[heads$p == p & heads$n > n & heads$n <= n + 4]
+  to <- if (length(later)) min(later) - 1L else length(b$line)
+  if (!any(b$has[seq_len(to)])) return(NULL)
+  z$rows <- c(z$rows, length(z$L$line) + seq_len(to))
+  z$L <- .pdf_join(z$L, b)
+  z
+}
+
 # The note ends where the name of another line stands as a heading: the
-# specification of that one, which has no number.
+# specification of that one, which has no number. It stands where the names
+# do; over a column, "anl\u00e6gsaktiver" is the last word of what the column is.
 .pdf_note_read <- function(z, s, j, unit, in_thousands, like = unit, up = TRUE) {
   plain <- function(t) gsub("[^[:alpha:]]", "", tolower(t))
   next_one <- which(!z$L$has[z$rows] & nzchar(plain(z$L$words[z$rows])) &
                       plain(z$L$words[z$rows]) %in% setdiff(plain(s$label), plain(s$label[j])))
+  if (length(next_one)) {
+    begins <- function(k) vapply(k, function(k) min(z$L$w$x[z$L$w$line == z$L$line[k]]), 0)
+    names <- z$rows[z$L$has[z$rows]]
+    if (length(names)) next_one <- next_one[begins(z$rows[next_one]) <= min(begins(names)) + 40]
+  }
   if (length(next_one)) z$rows <- z$rows[seq_len(next_one[1] - 1L)]
   # A tax table ends the note, and is no note itself: it is read for itself
   # (see .pdf_tax). Where the note begins with one, as a note on the tax may
@@ -1115,7 +1333,7 @@ read_pdf_income <- function(path, cores = 1) {
   # what is left at the end of the year, after the movements.
   ending <- !identical(s$kind, "income") & !is.null(s$kind) &
     (seq_along(label) == length(label) |
-       grepl("ultimo|31\\.? ?(12|dec)|regnskabsm.ssig|bogf.rt|i ?alt|carrying|end of|saldo", tolower(label)))
+       grepl(paste0("ultimo|regnskabsm.ssig|bogf.rt|i ?alt|carrying|end of|saldo|", .PDF_LAST_DAY), tolower(label)))
   # A note on fixed assets has a column for each class and one for them all,
   # and this year's amount stands in that.
   if (!any(hit & ending) && any(ending)) {
@@ -1128,8 +1346,8 @@ read_pdf_income <- function(path, cores = 1) {
       a[is.na(a)] <- 0
       room <- if (any(b$unit$unit == 1000) || unit$unit[1] == 1000) 1000 else 1
       low <- tolower(label)
-      start <- grepl("1\\. ?jan|primo|begin|1/1|01\\.01", low)
-      end <- ending & grepl("ultimo|31\\.? ?(12|dec)|regnskabsm.ssig|bogf.rt|end of", low)
+      start <- grepl(paste0("primo|begin|", .PDF_FIRST_DAY), low)
+      end <- ending & grepl(paste0("ultimo|regnskabsm.ssig|bogf.rt|end of|", .PDF_LAST_DAY), low)
       gone <- vapply(seq_len(ncol(a)), function(k)
         any(start & abs(abs(a[, k]) - abs(before)) <= room) && any(end & a[, k] == 0), NA)
       if (any(gone)) hit <- hit | end
@@ -1211,6 +1429,12 @@ read_pdf_income <- function(path, cores = 1) {
     }
   }
   b$unit$header <- .pdf_like_statement(b, unit$header)
+  if (!b$ok && identical(s$kind, "assets") &&
+      .pdf_net_ties(b, s$V[j, ] * unit$unit, if (any(b$unit$unit == 1000) || unit$unit[1] == 1000) 1000 else 1)) {
+    b$ok <- TRUE
+    b$turned <- FALSE
+    return(b)
+  }
   # A note to the first line of a group in the balance sheet, as the share
   # capital, may be on all of it: the equity, from the start of the year to the
   # end. It ends in the total the line is part of.
@@ -1222,6 +1446,31 @@ read_pdf_income <- function(path, cores = 1) {
     }
   }
   if (b$ok) .pdf_turn_note(b, r, hit, s$V[j, ]) else { b$turned <- FALSE; b }
+}
+
+# A note on fixed assets may leave out what they are worth. The line is then
+# the cost at the end of the year less the depreciation then, of one class or
+# of them all; or, where nothing is left of it, that at the start is last
+# year's amount. `want` is the line, this year first.
+.pdf_net_ties <- function(b, want, room) {
+  low <- tolower(b$label)
+  if (any(.says(.PDF_WORDS$carrying, low))) return(FALSE)
+  a <- abs(sweep(b$V, 2, b$unit$unit, "*"))
+  a[is.na(a)] <- 0
+  layer <- ifelse(.says(.PDF_WORDS$depreciation, low), "depreciation",
+                  ifelse(.says(.PDF_WORDS$cost, low), "cost", ifelse(.says(.PDF_WORDS$revaluation, low), "revaluation", "")))
+  net <- function(when) {
+    at <- .says(.PDF_WORDS[[when]], low)
+    row <- function(what) which(at & layer == what)[1]
+    if (is.na(row("cost")) || is.na(row("depreciation"))) return(NULL)
+    a[row("cost"), ] - a[row("depreciation"), ] + if (is.na(row("revaluation"))) 0 else a[row("revaluation"), ]
+  }
+  is <- function(x, v) !is.null(x) &&
+    (any(abs(x - abs(v)) <= room & x != 0) || abs(sum(x) - abs(v)) <= room * length(x))
+  end <- net("closing")
+  if (is.null(end) || is.na(want[1])) return(FALSE)
+  if (want[1] != 0) return(is(end, want[1]))
+  all(end <= room) && length(want) > 1L && !is.na(want[2]) && want[2] != 0 && is(net("opening"), want[2])
 }
 
 # A note on costs says what was spent, and the statement what it took off the
@@ -1258,18 +1507,26 @@ read_pdf_income <- function(path, cores = 1) {
 # Rows with the amounts of a line of the statement, with or without the minus,
 # and rounded where one of the two is in thousands.
 .pdf_same <- function(V, unit, v, unit_v) {
-  a <- sweep(V, 2, unit, "*")
-  a[is.na(a)] <- 0
+  n <- nrow(V)
   b <- v * unit_v
   b[is.na(b)] <- 0
+  if (!any(b != 0)) return(logical(n))
+  a <- V * rep(unit, each = n)
+  a[is.na(a)] <- 0
   k <- min(ncol(a), length(b))
-  if (!any(b != 0)) return(logical(nrow(V)))
-  room <- function(u, w) ifelse(u == 1000 | w == 1000, 1000, 1)
+  # Columns p of the rows against columns q of the line, all rows at once.
   try <- function(p, q) {
-    r <- room(unit[p], unit_v[q])
-    live <- any(b[q] != 0)
-    vapply(seq_len(nrow(a)), function(i) live &&
-      (all(abs(a[i, p] - b[q]) <= r) || all(abs(a[i, p] + b[q]) <= r)) && any(abs(a[i, p]) > r), NA)
+    if (!any(b[q] != 0)) return(logical(n))
+    r <- ifelse(unit[p] == 1000 | unit_v[q] == 1000, 1000, 1)
+    as_is <- turned <- rep(TRUE, n)
+    some <- logical(n)
+    for (c in seq_along(p)) {
+      x <- a[, p[c]]
+      as_is <- as_is & abs(x - b[q[c]]) <= r[c]
+      turned <- turned & abs(x + b[q[c]]) <= r[c]
+      some <- some | abs(x) > r[c]
+    }
+    (as_is | turned) & some
   }
   hit <- try(seq_len(k), seq_len(k))
   # The parent's columns, where the note has only those.
@@ -1277,32 +1534,46 @@ read_pdf_income <- function(path, cores = 1) {
   hit
 }
 
+# The figures of page L as a table that may specify a line, with its units;
+# nothing where the page is another statement, which adds up to the same lines
+# and is no note.
+.pdf_loose_table <- function(L, in_thousands, like) {
+  i <- which(L$has)
+  if (!length(i)) return(list(m = NULL))
+  other <- .pdf_once(L, "other", {
+    top <- utils::head(L$words, 8)
+    top <- top[nchar(top) < 60]
+    any(.says("^\\W*(koncern)?(pengestr.m|cash flow|hoved- og|hovedtal|n.gletal|egenkapitalopg|balance|aktiver|passiver|assets|equity and|resultatopg.relse\\W*$|income statement\\W*$)",
+              tolower(top)))
+  })
+  if (other) return(list(m = NULL))
+  m <- .pdf_once(L, "matrix", .pdf_matrix(L, i))
+  if (is.null(m)) return(list(m = NULL))
+  over <- .pdf_once(L, "over", .pdf_over(L, i[1], m$at))
+  list(i = i, m = m, u = .pdf_units(NULL, in_thousands, like, over, m$at))
+}
+
 # A specification with no number: a table that adds up to the line's amount.
 .pdf_note_by_amount <- function(s, j, unit, rest, in_thousands, used, memo = new.env(), like = unit) {
   v <- abs(s$V[j, ] * unit$unit)
   if (!any(v > 0, na.rm = TRUE)) return(NULL)
-  for (p in seq_along(rest)) {
-    L <- rest[[p]]
-    i <- which(L$has)
-    if (!length(i)) next
-    # Another statement adds up to the same lines, and is no note.
-    top <- utils::head(L$words, 8)
-    if (any(nchar(top) < 60 & .says("^\\W*(koncern)?(pengestr.m|cash flow|hoved- og|hovedtal|n.gletal|egenkapitalopg|balance|aktiver|passiver|assets|equity and|resultatopg.relse\\W*$|income statement\\W*$)",
-                                    tolower(top)))) next
-    # The same pages are looked through for every line: each is made a table once.
-    key <- paste(L$doc, L$page[1], L$line[1], paste(like$unit, collapse = ","))
-    if (is.null(memo[[key]])) {
-      m <- .pdf_matrix(L, i)
-      memo[[key]] <- if (is.null(m)) list(m = NULL) else
-        list(m = m, u = .pdf_units(list(L = L, rows = i, at = m$at), in_thousands, like))
-    }
+  # The same pages are looked through for every line: each is made a table once.
+  units <- paste(like$unit, collapse = ",")
+  for (L in rest) {
+    key <- paste(L$doc, L$page[1], L$line[1], units)
+    if (is.null(memo[[key]])) memo[[key]] <- .pdf_loose_table(L, in_thousands, like)
     m <- memo[[key]]$m
     if (is.null(m)) next
     u <- memo[[key]]$u
     hit <- which(.pdf_same(m$V, u$unit, s$V[j, ], unit$unit))
     if (!length(hit)) next
+    i <- memo[[key]]$i
     label <- L$label[i]
-    r <- .pdf_reduce(m$V, ifelse(nzchar(label), label, "i alt"))
+    r <- memo[[key]]$r
+    if (is.null(r)) {
+      r <- .pdf_reduce(m$V, ifelse(nzchar(label), label, "i alt"))
+      memo[[key]]$r <- r
+    }
     tax <- .pdf_tax_inside(L)
     for (h in hit) {
       if (!r$sum[h]) next

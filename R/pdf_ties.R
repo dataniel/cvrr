@@ -58,13 +58,17 @@
   out <- function() list(ok = ok, detail = detail, diff = diff, thousand = kilo)
   if (is.null(a) || !nrow(a)) return(out())
   if (!"element" %in% names(a)) a$element <- NA_character_
+  # Of the group and the parent one is held against itself: the one the cash
+  # flow is of, or else the group.
+  whose <- NULL
+  if (length(unique(a$basis[a$part %in% "statement"])) > 1L) {
+    whose <- unique(a$basis[a$part %in% "statement" & a$statement %in% "cash flow"])
+    if (length(whose) != 1L) whose <- "consolidated"
+    a <- a[a$basis %in% whose, , drop = FALSE]
+  }
   low <- tolower(a$label)
   st <- a[a$part %in% "statement", , drop = FALSE]
-  # The first table of each statement: group and parent may each have one.
-  side <- function(kind) {
-    x <- st[st$statement %in% kind, , drop = FALSE]
-    x[x$file == x$file[1] & x$page == x$page[1], , drop = FALSE]
-  }
+  side <- function(kind) .pdf_first_table(st[st$statement %in% kind, , drop = FALSE])
   bs <- rbind(side("assets"), side("liabilities"))
   bs <- bs[!is.na(bs$year) & !is.na(bs$value), , drop = FALSE]
   # The first column of each year: the group's, where the parent's is beside it.
@@ -129,14 +133,17 @@
   # asset that came on a lease or with a company bought adds without cash;
   # cash spent on assets the note never received is the odd way round.
   if (nrow(move) && nrow(cf)) {
-    add <- move[move$layer %in% "cost" & move$item %in% "additions" & !is.na(move$value), , drop = FALSE]
-    add <- add[!duplicated(paste(add$category, add$class, add$heading, add$value)), , drop = FALSE]
-    # A note for the group and another for the parent: each by itself.
+    add <- move[move$layer %in% c("cost", "carrying") & move$item %in% "additions" & !is.na(move$value), , drop = FALSE]
+    if (is.null(add$basis)) add$basis <- rep("parent", nrow(add))
+    if (any(add$basis %in% whose)) add <- add[add$basis %in% whose, , drop = FALSE]
+    add <- add[!duplicated(paste(add$basis, add$category, add$class, add$heading, add$value)), , drop = FALSE]
+    # A note for the group and another for the parent: each by itself, for the
+    # cash flow is of one of them. A note may also stand twice in a report.
     added <- function(kind) {
       x <- add[add$category %in% kind, , drop = FALSE]
       if (!nrow(x)) return(numeric())
-      by_page <- tapply(abs(x$value), paste(x$file, x$page), sum)
-      unique(c(sum(abs(x$value)), as.vector(by_page)))
+      unique(c(as.vector(tapply(abs(x$value), x$basis, sum)),
+               as.vector(tapply(abs(x$value), paste(x$basis, x$file, x$page), sum))))
     }
     both <- paste(.PDF_TIE$not_buy, .PDF_TIE$buy_fixed, sep = "|")
     pairs <- list(
@@ -284,7 +291,8 @@
     # the total, other than the result and its start and end.
     eq <- side("equity")
     eq <- eq[eq$column == max(eq$column, -Inf) & eq$role %in% "line" & !is.na(eq$value) & eq$value != 0 &
-               !.says("primo|ultimo|1\\. jan|31\\. dec|saldo|balance at|at the (beginning|end)|overf.rt|transfer", tolower(eq$label)) &
+               !.says(paste0("primo|ultimo|^\\W*(egenkapital|equity)\\b|saldo|balance at|at the (beginning|end)|",
+                             "overf.rt|transfer|1\\. jan|31\\. dec"), tolower(eq$label)) &
                abs(abs(eq$value) - abs(result)) > least, , drop = FALSE]
     eq <- eq[!duplicated(eq$label), , drop = FALSE]
     for (k in seq_len(nrow(eq))) ways[[eq$label[k]]] <- c(eq$value[k], -eq$value[k])

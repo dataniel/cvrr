@@ -39,33 +39,34 @@
 #' check. The auditor's opinion is not one of them; it is in `findings`.
 #'
 #' Whether the statements agree with each other is a separate question, and
-#' not part of `all_passed`: `equity_explained`, `depreciation_matches_note`
-#' and `subtotals_add_up` in the panel, each with the amount it is off by.
+#' not part of `all_passed`: `equity_explained`, `depreciation_matches_note`,
+#' `subtotals_add_up`, `notes_add_up` and `distribution_adds_up` in the panel,
+#' each with the amount it is off by.
 #'
 #' To add up an income statement, sum `contribution` and not `value`: there
 #' costs are negative and subtotals 0.
 #'
 #' What is not in the data is in `left_out`, with the reason: a file that
-#' could not be read, a report replaced by a later one, and, where the folder
-#' was filled by [fetch_reports()], a report that was found but exists only as
-#' PDF or XHTML, or was not downloaded.
+#' could not be read, a report replaced by a later one, a year missing between
+#' two of a company's reports, and, where the folder was filled by
+#' [fetch_reports()], a report that was found but exists only as PDF or XHTML,
+#' or was not downloaded.
 #'
 #' @section Save the result:
-#' A handful of filings takes seconds; 4,304 of them took six and a half minutes. Keep
-#' the object with `saveRDS(d, "reports.rds")` and read it back with
-#' [readRDS()] instead of checking the same folder again.
+#' A hundred filings take a couple of seconds, and 4,304 of them took a
+#' minute. Keep the object with `saveRDS(d, "reports.rds")` and read it back
+#' with [readRDS()] instead of checking the same folder again.
 #'
 #' @section Many reports:
 #' `cores = 1` runs everything in your own session and needs nothing installed.
 #' With more, the reports are shared out between that many R processes, which
-#' needs the package mirai. The result is the same. The 4,304 filings took
-#' six and a half minutes with one and under two minutes with eight. Reading the files is
-#' quick; it is the checks that gain.
+#' needs the package mirai. The result is the same. It takes a second or two
+#' to start them, so it pays from about 500 reports: 1,500 took 21 seconds with
+#' one process and 10 with eight, and 4,304 took 62 and 24.
 #'
 #' Each process holds its own share of the figures, so leave a core or two for
 #' everything else, and use fewer where memory is short. On a computer where
-#' new processes are blocked, stay with `cores = 1`. Below a few hundred reports
-#' there is little to gain.
+#' new processes are blocked, stay with `cores = 1`.
 #'
 #' @param path A folder, with its subfolders, or XBRL files.
 #' @param register Optional register from [cvr_register()]. Its columns are
@@ -87,8 +88,9 @@
 #'     the checks.
 #'   * `company`, `location`, `audit`, `checks`, `income_statement`,
 #'     `balance`, `cash_flow`, `movements`, `prose`: as in [xbrl_accounts()].
-#'   * `subtotals`: the subtotals in the balance sheet that are not the sum of
-#'     the lines below them, with the `residual`. `"over-specified"` is more
+#'   * `subtotals`: the sums that are not what is below them, in the balance
+#'     sheet, the notes and the distribution of the result, with the
+#'     `residual`. In the balance sheet `"over-specified"` is more
 #'     below than the subtotal holds, `"conflicting duplicates"` a line stated
 #'     with two amounts, and `"unspecified remainder"` a detail the filing left
 #'     out, which is no error.
@@ -132,7 +134,7 @@
 read_reports <- function(path, register = NULL,
                          basis = c("parent", "consolidated"), group = NULL,
                          taxonomy = TRUE, cores = 1) {
-  basis <- match.arg(basis)
+  basis <- .one_of(basis, c("parent", "consolidated"), arg = "basis")
   cores <- .check_cores(cores)
   if (isFALSE(taxonomy))
     cli::cli_abort(c("{.fn read_reports} needs the taxonomy to check the filings.",
@@ -143,8 +145,9 @@ read_reports <- function(path, register = NULL,
   }
 
   x <- read_xbrl(path, taxonomy = taxonomy, cores = cores)
-  left_out <- .left_out(x, path)
-  x <- x[!x$file %in% .superseded_files(x), , drop = FALSE]
+  old <- .superseded_files(x)
+  left_out <- .with_gaps(.left_out(x, path, old), x)
+  if (length(old)) x <- x[!x$file %in% old, , drop = FALSE]
 
   n <- length(unique(x$file))
   checked <- .check_reports(x, basis, cores)
@@ -174,7 +177,8 @@ read_reports <- function(path, register = NULL,
     log[log$action %in% c("corrected comparative", "flipped sign"), ])
 
   out <- c(list(panel = p), unclass(a),
-           list(subtotals = .open_subtotals(attr(v, "validated")$statement, basis, a$checks),
+           list(subtotals = .open_subtotals(attr(v, "validated")$statement,
+                                            attr(v, "validated")$notes, basis, a$checks),
                 findings = findings, corrections = corrections,
                 left_out = left_out, facts = v))
   attr(out, "filings") <- n
@@ -203,7 +207,11 @@ read_reports <- function(path, register = NULL,
   # against this year's opening one, and that needs both.
   f <- x[!duplicated(x$file), c("file", "cvr")]
   f <- f[order(f$cvr, f$file), ]
-  part <- .portions(ifelse(is.na(f$cvr), f$file, f$cvr), about = 25)
+  # A hundred at a time: every table is cut once per portion, and with 25 that
+  # cost as much as the checks themselves (over 415 filings, 11.6 ms each
+  # against 6.5). Fewer only where there would be too few portions to share.
+  about <- if (cores > 1) max(25, min(100, nrow(f) / (3 * cores))) else 100
+  part <- .portions(ifelse(is.na(f$cvr), f$file, f$cvr), about = about)
   rows <- split(seq_len(nrow(x)), part[match(x$file, f$file)])
   facts <- x
   attr(facts, "standardisation") <- NULL
@@ -224,8 +232,11 @@ read_reports <- function(path, register = NULL,
   take <- function(...) lapply(got, function(g) Reduce(`[[`, c(...), g))
 
   work <- list()
-  for (t in c("company", "statement", "cascade", "cashflow"))
+  for (t in c("company", "statement", "cascade", "cashflow", "notes"))
     work[[t]] <- bind(take("work", t))
+  for (t in c("movements", "cross"))
+    work[[t]] <- lapply(stats::setNames(nm = names(got[[1]]$work[[t]])),
+                        function(b) bind(take("work", t, b)))
   attr(work$cascade, "signs") <- as.data.frame(
     data.table::rbindlist(lapply(take("work", "cascade"), attr, "signs"), fill = TRUE))
   lines <- got[[1]]$work$lines
@@ -264,8 +275,7 @@ read_reports <- function(path, register = NULL,
   d <- if (any(some)) data.table::rbindlist(lapply(tables[some], as.data.frame), fill = TRUE)
     else as.data.frame(tables[[1]])
   d <- tibble::as_tibble(d)
-  d <- d[order(match(d$severity, c("high", "medium", "low")),
-               -ifelse(is.na(d$share), 0, d$share)), ]
+  d <- d[.finding_order(d), ]
   attr(d, "screened") <- n
   attr(d, "technical") <- log
   attr(d, "checks") <- work[c("company", "statement", "cascade", "cashflow")]
@@ -273,8 +283,34 @@ read_reports <- function(path, register = NULL,
   d
 }
 
-# What was there, or was found by the search, and is not in the data.
-.left_out <- function(x, path) {
+# And the periods nobody knows of: from the end of one report to the start of
+# the company's next. In 4,304 filings 45 follow such a gap, most of them of a
+# year. A gap the search explains is left to it.
+.with_gaps <- function(out, x) {
+  f <- .plain(x, c("file", "cvr", "period_start", "period_end"))[!duplicated(x$file), ]
+  f <- f[!is.na(f$cvr) & !is.na(f$period_start) & !is.na(f$period_end), , drop = FALSE]
+  f <- f[order(f$cvr, f$period_end, method = "radix"), , drop = FALSE]
+  n <- nrow(f)
+  if (n < 2) return(out)
+  a <- seq_len(n - 1)
+  gap <- as.numeric(f$period_start[a + 1] - f$period_end[a]) - 1
+  a <- a[f$cvr[a] == f$cvr[a + 1] & gap > 0]
+  from <- f$period_end[a] + 1
+  to <- f$period_start[a + 1] - 1
+  known <- vapply(seq_along(a), function(k)
+    any(out$cvr %in% f$cvr[a[k]] & out$period_end >= from[k] & out$period_end <= to[k],
+        na.rm = TRUE), logical(1))
+  a <- a[!known]
+  if (!length(a)) return(out)
+  rbind(out, tibble::tibble(
+    cvr = f$cvr[a], period_end = to[!known], reason = "a period between two reports",
+    detail = paste("nothing from", from[!known], "to", to[!known]),
+    file = NA_character_))
+}
+
+# What was there, or was found by the search, and is not in the data. `old` is
+# the files that a later filing replaces.
+.left_out <- function(x, path, old) {
   row <- function(file, reason, detail = NA_character_, cvr = NA_character_,
                   period_end = as.Date(NA)) {
     n <- length(file)
@@ -288,11 +324,13 @@ read_reports <- function(path, register = NULL,
   files <- .xbrl_files(path, TRUE)
   empty <- setdiff(files, c(read, unname(failed)))
 
-  old <- .superseded_files(x)
-  id <- as.data.frame(x[match(old, x$file), c("cvr", "period_end")])
-  now <- .current_files(x[!is.na(x$cvr) & !is.na(x$period_end), , drop = FALSE])
-  kept <- now$file[match(paste(id$cvr, id$period_end),
-                         paste(now$cvr, now$period_end))]
+  id <- .plain(x, c("cvr", "period_end"))[match(old, x$file), , drop = FALSE]
+  kept <- character()
+  if (length(old)) {
+    now <- .current_files(x)
+    kept <- now$file[match(paste(id$cvr, id$period_end),
+                           paste(now$cvr, now$period_end))]
+  }
 
   out <- rbind(
     row(unname(failed), "could not be read", names(failed)),
@@ -306,9 +344,8 @@ read_reports <- function(path, register = NULL,
     h <- .read_hits(p, strict = FALSE)
     if (is.null(h)) return(NULL)
     h <- h[.is_annual_report(h), ]
-    tibble::tibble(cvr = as.character(h$cvrnummer),
-                   period_end = as.Date(substr(h$slutdato, 1, 10)),
-                   format = .document_format(h), path = file.path(p, h$file))
+    tibble::tibble(cvr = h$cvr, period_end = h$period_end, format = h$format,
+                   path = file.path(p, h$file))
   })
   hits <- do.call(rbind, hits)
   if (is.null(hits) || !nrow(hits)) return(out)
@@ -329,7 +366,7 @@ read_reports <- function(path, register = NULL,
     paste(sort(unique(f[!is.na(f)])), collapse = ", "))
   one <- miss[!duplicated(k), ]
   f <- unname(formats[paste(one$cvr, one$period_end)])
-  xml <- grepl("\\bxml\\b", f)
+  xml <- grepl("xbrl", f, fixed = TRUE)
   rbind(out, row(rep(NA_character_, nrow(one)),
                  ifelse(xml, "not downloaded", "not published as XBRL"),
                  ifelse(nzchar(f), paste("published as", f), NA),

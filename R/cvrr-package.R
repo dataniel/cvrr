@@ -32,16 +32,15 @@
 #' own, a way of asking whether a filing's figures add up, or the company
 #' register, which begins at [cvr_register()].
 #'
-#' @section Two forms, one useful:
+#' @section Two forms:
 #' A filing usually exists as both a PDF and an XML file. The XML is XBRL,
 #' the machine-readable form, and [read_xbrl()] turns it into a tibble with
-#' one row per reported fact, its context and its unit. That is the whole
-#' route: no manual step.
+#' one row per reported fact, its context and its unit.
 #'
-#' The PDF is the human-readable version, and there is no parser for it
-#' here. For older filings, small companies, and scanned reports it is the
-#' only digital trace, and turning one back into a table is a different
-#' kind of work -- `taxmill` is about that.
+#' The PDF has what the XBRL leaves out, and accounts that were never filed are
+#' in a PDF only. Three steps read it: [pdf_text()] the words, scanned pages
+#' too; [pdf_verify()] the statements, checked; [pdf_extract()] what is wanted,
+#' tidy, and only what holds.
 #'
 #' @section What the filing does not say:
 #' An instance carries facts, contexts and units -- and no readable text. Every
@@ -74,7 +73,8 @@
 #'
 #' @section The functions:
 #' * **Start here:** [fetch_reports()], [read_reports()], [xbrl_report()]
-#' * **Find and fetch:** [cvr_query()], [cvr_search()], [cvr_hits()],
+#' * **Find and fetch:** [find_reports()] and [read_hits()]; and, step by step,
+#'   [clean_cvr()], [cvr_query()], [cvr_search()], [cvr_hits()],
 #'   [cvr_download()]
 #' * **Read:** [read_xbrl()] -- one filing, a list of them, or a directory,
 #'   with the taxonomy resolved on the way in
@@ -97,6 +97,10 @@
 #'   [check_continuity()],
 #'   [check_inclusion()], [find_signs()]
 #' * **Read the notes:** [xbrl_note_tables()], [xbrl_period()]
+#' * **The printed report:** [pdf_text()], [pdf_verify()], [pdf_review()],
+#'   [pdf_extract()], [pdf_write()], and against the filing [pdf_compare()] and
+#'   [xbrl_extract()]
+#' * **The company register:** [cvr_register_fetch()], [cvr_register()]
 #'
 #' The package stops at the accounting figures. Mapping them onto a statistic's
 #' own variable definitions is the user's to make, and depends on the

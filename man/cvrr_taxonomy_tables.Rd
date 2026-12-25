@@ -60,11 +60,6 @@ versions and \code{cvrr_default} thirteen.
 The URI in a filing's \code{schemaRef} is an identifier and not an address --
 that host answers 404 for every version, the current ones included -- so
 the packages come from Erhvervsstyrelsen's \emph{Taksonomier} pages.
-
-These tables are a convenience, not the only route. A version published
-after this release is read from the package itself with \code{\link[=read_taxonomy]{read_taxonomy()}}
-and passed to \code{\link[=add_taxonomy]{add_taxonomy()}}, and a filing declaring one the tables do
-not hold keeps its facts either way -- see \code{\link[=add_taxonomy]{add_taxonomy()}}.
 }
 \description{
 Every statement line of every entry point of twelve taxonomies, with the
@@ -98,6 +93,18 @@ correctness and saved nothing.
 What genuinely varies is where a line sits. The code moves between versions
 for 10.9\% of element-and-statement pairs, and every step \code{\link[=check_cascade]{check_cascade()}}
 derives comes from codes, so nothing is merged across versions.
+}
+
+\section{A version these do not hold}{
+
+A new taxonomy comes out every October, and a filing that declares one
+published after this release is read with the newest version there is before
+it: the same entry point, a year older. That is close enough to be worth
+more than no answer. Of 4,304 filings read with the version before their
+own, all 88,388 figures in the panel came out the same, and 2 of the
+verdicts did not. It is said when it happens, and \code{\link[=read_taxonomy]{read_taxonomy()}} on the
+published package, passed to \code{\link[=read_xbrl]{read_xbrl()}} or \code{\link[=add_taxonomy]{add_taxonomy()}}, gives the
+filing its own.
 }
 
 \seealso{

@@ -238,8 +238,10 @@
   # Every other page to each, so that a run of pages of prose and one of tables
   # are shared alike.
   part <- split(seq_along(k), seq_along(k) %% n)
+  # Quoted, for `run` is bound in the other process and not here.
+  work <- quote(run(f, k, dpi, psm, ink, lang))
   jobs <- lapply(part, function(i) mirai::mirai(
-    run(f, k, dpi, psm, ink, lang),
+    work,
     run = .pdf_ocr_recognise, f = f, k = k[i], dpi = dpi, psm = psm, ink = ink, lang = lang, .compute = "cvrr-ocr"))
   out <- vector("list", length(k))
   for (j in seq_along(part)) {

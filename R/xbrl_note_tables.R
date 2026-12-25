@@ -53,6 +53,7 @@
 #' @importFrom xml2 read_html xml_find_all xml_text
 #' @export
 xbrl_note_tables <- function(x, elementid = NULL) {
+  x <- .facts(x)
   if (!all(c("elementid", "fact") %in% names(x)))
     cli::cli_abort("{.arg x} must be a tibble from {.fn read_xbrl}.")
 

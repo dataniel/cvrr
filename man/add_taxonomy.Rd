@@ -9,10 +9,11 @@ add_taxonomy(x, taxonomy = NULL, dimensions = TRUE)
 \arguments{
 \item{x}{A tibble from \code{\link[=read_xbrl]{read_xbrl()}}.}
 
-\item{taxonomy}{A \code{cvrr_taxonomy} from \code{\link[=read_taxonomy]{read_taxonomy()}}, or a list of them.
-\code{NULL}, the default, uses the taxonomies packaged with cvrr -- see
-\link{cvrr_taxonomy_tables} -- which covers 20121001 to 20251001 and needs
-nothing on disk. Pass a package only for a taxonomy those do not hold.}
+\item{taxonomy}{A \code{cvrr_taxonomy} from \code{\link[=read_taxonomy]{read_taxonomy()}}, or a list of them,
+for taxonomies newer than those packaged with cvrr. They are used for the
+filings that declare them, and the packaged ones for the rest. \code{NULL}, the
+default, uses the packaged ones alone -- see \link{cvrr_taxonomy_tables} --
+which cover 20121001 to 20251001 and need nothing on disk.}
 
 \item{dimensions}{If \code{TRUE} (default), each dimension present in the data
 gets its own column holding the member that applies, named \code{dim_} plus
@@ -76,12 +77,14 @@ it. Two kinds do not:
 auditor's report. They are the whole of what \code{\link[=xbrl_company]{xbrl_company()}} reads, so
 dropping them would mean reading every filing twice. They come back with
 \code{statement} \code{NA}.
-\item \strong{Facts whose taxonomy version is unknown}, because the filing declares
-an entry point newer than the packaged tables. Every taxonomy column is
-\code{NA} and one warning names the version, so a filing from a taxonomy this
-release has not caught up with degrades to its raw facts instead of
-disappearing. \code{\link[=read_taxonomy]{read_taxonomy()}} on the published package fixes it.
+\item \strong{Facts whose taxonomy is unknown}, because the filing declares an entry
+point no version has. Every taxonomy column is \code{NA} and one warning names
+it, so the filing degrades to its raw facts instead of disappearing.
 }
+
+A filing that is merely newer than the packaged tables is placed by the
+newest version they hold, and a message says so -- see
+\link{cvrr_taxonomy_tables} for how close that comes.
 }
 
 \section{One row per statement}{

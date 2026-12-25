@@ -10,6 +10,22 @@ folder <- function(env = parent.frame()) {
 }
 quiet_read <- function(...) suppressMessages(read_reports(...))
 
+test_that("the other functions take what it returned", {
+  dir <- withr::local_tempdir()
+  write_filing(file.path(dir, "a.xml"), "11111111", year = 2022)
+  write_filing(file.path(dir, "b.xml"), "11111111", year = 2023)
+  write_filing(file.path(dir, "c.xml"), "22222222", year = 2023)
+  d <- quiet_read(dir)
+  quiet <- function(e) suppressWarnings(suppressMessages(e))
+  for (f in list(xbrl_lines, xbrl_movements, xbrl_company, xbrl_panel, xbrl_screen,
+                 xbrl_validate, xbrl_period, check_statement, check_cascade,
+                 check_cashflow, check_breakdown, check_movement))
+    expect_equal(quiet(f(d)), quiet(f(d$facts)))
+  expect_equal(xbrl_ratios(d), xbrl_ratios(d$panel))
+  expect_equal(xbrl_robustness(d), xbrl_robustness(d$panel))
+  expect_equal(quiet(xbrl_lines(d, "income_statement")), quiet(xbrl_lines(d$facts, "income")))
+})
+
 test_that("a folder becomes one object with every table", {
   d <- quiet_read(folder())
   expect_s3_class(d, "cvrr_reports")

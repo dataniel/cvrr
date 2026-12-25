@@ -4,6 +4,7 @@ S3method("[",cvr_register)
 S3method(print,cvr_records)
 S3method(print,cvr_register)
 S3method(print,cvrr_accounts)
+S3method(print,cvrr_hits)
 S3method(print,cvrr_panel)
 S3method(print,cvrr_pdf_accounts)
 S3method(print,cvrr_pdf_lines)
@@ -12,6 +13,7 @@ S3method(print,cvrr_report_data)
 S3method(print,cvrr_screen)
 S3method(print,cvrr_taxonomy)
 S3method(print,cvrr_validated)
+S3method(summary,cvrr_hits)
 export(add_taxonomy)
 export(check_breakdown)
 export(check_cascade)
@@ -36,6 +38,7 @@ export(cvr_register_screen)
 export(cvr_register_years)
 export(cvr_search)
 export(fetch_reports)
+export(find_reports)
 export(find_signs)
 export(pdf_compare)
 export(pdf_copy_ascii)
@@ -44,6 +47,7 @@ export(pdf_review)
 export(pdf_text)
 export(pdf_verify)
 export(pdf_write)
+export(read_hits)
 export(read_pdf_tables)
 export(read_reports)
 export(read_taxonomy)
@@ -65,27 +69,37 @@ export(xbrl_robustness)
 export(xbrl_screen)
 export(xbrl_standardise)
 export(xbrl_validate)
-importFrom(cli,cli_abort)
-importFrom(cli,cli_alert_info)
-importFrom(cli,cli_alert_success)
-importFrom(cli,cli_alert_warning)
-importFrom(cli,cli_progress_bar)
-importFrom(cli,cli_progress_done)
-importFrom(cli,cli_progress_message)
-importFrom(cli,cli_progress_update)
-importFrom(cli,cli_warn)
-importFrom(data.table,data.table)
-importFrom(data.table,rbindlist)
-importFrom(stats,ave)
-importFrom(stats,median)
-importFrom(stats,quantile)
-importFrom(tibble,as_tibble)
-importFrom(tibble,tibble)
-importFrom(xml2,read_html)
-importFrom(xml2,read_xml)
-importFrom(xml2,xml_attr)
-importFrom(xml2,xml_find_all)
-importFrom(xml2,xml_find_first)
-importFrom(xml2,xml_name)
-importFrom(xml2,xml_ns)
-importFrom(xml2,xml_text)
+importFrom(cli,
+  cli_abort,
+  cli_alert_info,
+  cli_alert_success,
+  cli_alert_warning,
+  cli_progress_bar,
+  cli_progress_done,
+  cli_progress_message,
+  cli_progress_update,
+  cli_warn
+)
+importFrom(data.table,
+  data.table,
+  rbindlist
+)
+importFrom(stats,
+  ave,
+  median,
+  quantile
+)
+importFrom(tibble,
+  as_tibble,
+  tibble
+)
+importFrom(xml2,
+  read_html,
+  read_xml,
+  xml_attr,
+  xml_find_all,
+  xml_find_first,
+  xml_name,
+  xml_ns,
+  xml_text
+)

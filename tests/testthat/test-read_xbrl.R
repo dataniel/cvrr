@@ -166,3 +166,28 @@ test_that("a filing that cannot be read is reported wherever it is in the folder
     expect_equal(sort(unique(basename(x$file))), c("b.xml", "n.xml"))
   }
 })
+
+test_that("an empty file and a packed one are told apart from a broken one", {
+  dir <- withr::local_tempdir()
+  f <- file.path(dir, c("empty.xml", "packed.xml", "plain.xml"))
+  file.create(f[1])
+  write_filing(f[3], "11111111")
+  g <- gzfile(f[2], "wb")
+  writeBin(readBin(f[3], "raw", file.size(f[3])), g)
+  close(g)
+  expect_warning(x <- suppressMessages(read_xbrl(f, taxonomy = FALSE)), "could not be read")
+  expect_equal(attr(x, "failed"), c(`The file is empty` = f[1]))
+  expect_equal(x$fact[x$file == f[2]], x$fact[x$file == f[3]])
+})
+
+test_that("read_xbrl() reads members the filer makes up", {
+  f <- file.path(withr::local_tempdir(), "a.xml")
+  write_filing(f, "11111111")
+  add_typed(f, list("IdentificationOfAuditorDimension", 2, "NameOfAuditFirm", "Revision", "y"),
+            list("IdentificationOfAuditorDimension", "a;b", "NameOfAuditFirm", "Two", "y"))
+  x <- read_xbrl(f, taxonomy = FALSE)
+  firm <- x[x$elementid == "NameOfAuditFirm", ]
+  expect_equal(firm$dimensions, rep("fsa:IdentificationOfAuditorDimension", 2))
+  # A member never holds the sign that parts one from the next.
+  expect_equal(firm$explicit_member, c("2", "a,b"))
+})

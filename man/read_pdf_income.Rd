@@ -21,7 +21,8 @@ A tibble with one row per figure: \code{id}, \code{cvr}, \code{name}, \code{peri
 statement, 1 for a note to it, 2 for a note to a line of that note), \code{note} (its number,
 for a line of the statement the one it refers to), \code{heading} (of the note),
 \code{explains} (the line the note belongs to; a note to several, such as fixed
-assets with a column for each class, names them all with \code{"; "} between), \code{line}
+assets with a column for each class, names them all with \code{"; "} between),
+\code{under} (the heading a line of the statement stands under), \code{line}
 (numbered down the statement or the note), \code{label}, \code{role} (\code{"line"} or
 \code{"sum"}), \code{column} (from the left), \code{header} (the words over the column,
 such as the year, budget, or group), \code{year} (the one in the header, \code{NA}

@@ -16,9 +16,12 @@
 # The tables of a report's accounts, each as a matrix of the printed figures.
 .pdf_column_tables <- function(a) {
   if (!nrow(a)) return(list())
-  key <- paste(a$id, a$file, a$statement, a$part, a$level, a$note, a$heading, a$explains, sep = "\r")
+  key <- .group_id(a[c("id", "file", "statement", "part", "level", "note", "heading", "explains")])
+  # One column follows from two others at the least.
+  wide <- which(tabulate(key[!duplicated(.group_id(list(key, a$column)))]) >= 3)
+  at <- which(key %in% wide)
   out <- list()
-  for (g in split(seq_len(nrow(a)), key)) {
+  for (g in split(at, key[at])) {
     d <- a[g, , drop = FALSE]
     # Group and parent may each have a table of the same name.
     parts <- if (anyDuplicated(paste(d$line, d$column))) split(seq_len(nrow(d)), d$page) else list(seq_len(nrow(d)))
@@ -41,7 +44,8 @@
       name <- if (t$part[1] == "statement") t$statement[1] else
         paste0("note ", ifelse(is.na(t$note[1]), "", paste0(t$note[1], " ")),
                "(", if (!is.na(t$heading[1]) && nzchar(t$heading[1])) t$heading[1] else t$explains[1], ")")
-      out[[length(out) + 1L]] <- list(M = M, idx = idx, label = label, head = head, unit = unit, name = name)
+      out[[length(out) + 1L]] <- list(M = M, idx = idx, label = label, head = head, unit = unit, name = name,
+                                      equity = t$statement[1] %in% "equity")
     }
   }
   out
@@ -186,7 +190,11 @@
 # reconciled where it holds on every line and they are reconciled.
 .pdf_columns_mend <- function(a) {
   if (!nrow(a) || !all(c("ocr", "corrected", "reconciled") %in% names(a))) return(a)
-  for (t in .pdf_column_tables(a)) for (tie in .pdf_column_ties(t)) {
+  # In a report of text nothing was misread.
+  scan <- unique(a$id[a$ocr %in% TRUE])
+  from <- which(a$id %in% scan)
+  tables <- lapply(.pdf_column_tables(a[from, , drop = FALSE]), function(t) { t$idx[] <- from[t$idx]; t })
+  for (t in tables) for (tie in .pdf_column_ties(t)) {
     if (!tie$kind %in% c("difference", "sum")) next
     cols <- c(tie$k, tie$from)
     big <- stats::median(abs(t$M[, cols]), na.rm = TRUE) >= 100

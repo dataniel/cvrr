@@ -55,29 +55,25 @@
 .current_files <- function(x) {
   # The first row of each filing. unique() over three columns of a million
   # facts gives the same and took a tenth of the whole run.
-  f <- as.data.frame(x[!duplicated(x$file), c("cvr", "period_end", "file")])
-  f$order <- seq_len(nrow(f))
-  f$when <- as.Date(NA)
+  f <- .plain(x, c("cvr", "period_end", "file"))[!duplicated(x$file), , drop = FALSE]
+  k <- .group_id(f[c("cvr", "period_end")])
+  f$n <- tabulate(k)[k]
+  rownames(f) <- NULL
+  if (!anyDuplicated(k)) return(f)
+
+  when <- rep(-Inf, nrow(f))
   if ("fact" %in% names(x)) {
-    a <- x[x$elementid %in% c("DateOfApprovalOfAnnualReport",
-                              "DateOfApprovalOfReport", "DateOfGeneralMeeting"),
-           c("file", "fact")]
-    d <- .as_date(a$fact)
-    a <- a[!is.na(d), , drop = FALSE]
-    d <- d[!is.na(d)]
-    if (length(d)) {
-      latest <- tapply(as.numeric(d), a$file, max)
-      f$when <- as.Date(unname(latest[f$file]), origin = "1970-01-01")
-    }
+    a <- which(x$elementid %in% c("DateOfApprovalOfAnnualReport",
+                                  "DateOfApprovalOfReport", "DateOfGeneralMeeting"))
+    a <- a[x$file[a] %in% f$file[f$n > 1]]
+    d <- as.numeric(.as_date(x$fact[a]))
+    latest <- tapply(d[!is.na(d)], x$file[a][!is.na(d)], max)
+    when[match(names(latest), f$file)] <- latest
   }
-  k <- paste(f$cvr, f$period_end)
-  f$n <- as.integer(table(k)[k])
   # Latest first within a company and year; a filing with no date loses to one
   # that has it.
-  f <- f[order(k, -ifelse(is.na(f$when), -Inf, as.numeric(f$when)), -f$order), ,
-         drop = FALSE]
-  f <- f[!duplicated(paste(f$cvr, f$period_end)), , drop = FALSE]
-  f <- f[order(f$order), c("cvr", "period_end", "file", "n"), drop = FALSE]
+  o <- order(k, -when, -seq_along(k))
+  f <- f[sort(o[!duplicated(k[o])]), , drop = FALSE]
   rownames(f) <- NULL
   f
 }
@@ -85,8 +81,12 @@
 # The filings another filing of the same company and year replaces.
 .superseded_files <- function(x) {
   if (!all(c("cvr", "period_end", "file") %in% names(x))) return(character())
-  known <- !is.na(x$cvr) & !is.na(x$period_end)
-  setdiff(unique(x$file[known]), .current_files(x[known, , drop = FALSE])$file)
+  first <- which(!duplicated(x$file) & !is.na(x$cvr) & !is.na(x$period_end))
+  id <- .group_id(list(x$cvr[first], x$period_end[first]))
+  if (!anyDuplicated(id)) return(character())
+  twice <- x$file[first][id %in% id[duplicated(id)]]
+  now <- .plain(x, c("cvr", "period_end", "file", "elementid", "fact"))
+  setdiff(twice, .current_files(now[x$file %in% twice, , drop = FALSE])$file)
 }
 
 

@@ -65,7 +65,7 @@
 #' @export
 xbrl_report_data <- function(x, cvr = NULL, type = NULL, peers = NULL,
                              group = "class", lang = c("da", "en")) {
-  lang <- match.arg(lang)
+  lang <- .one_of(lang, c("da", "en"), arg = "lang")
   if (inherits(x, "cvrr_reports")) {
     # A report on some of the companies has the rest to rank them among.
     if (!is.null(cvr)) peers <- peers %||% x$panel
@@ -108,7 +108,7 @@ xbrl_report_data <- function(x, cvr = NULL, type = NULL, peers = NULL,
   if (!"basis" %in% names(r)) r$basis <- "parent"
 
   type <- type %||% .report_type(r)
-  type <- match.arg(type, c("filing", "company", "cross_section", "panel"))
+  type <- .one_of(type, c("filing", "company", "cross_section", "panel"), arg = "type")
   tr <- .report_words(lang)
 
   meta <- list(
@@ -364,6 +364,8 @@ print.cvrr_report_data <- function(x, ...) {
           auditor = "revisor", "balance sheet" = "balance",
           "income statement" = "resultatopg\u00f8relse", "cash flow" = "pengestr\u00f8m",
           "between filings" = "mellem \u00e5rsrapporter",
+          "between statements" = "mellem opg\u00f8relserne", notes = "noter",
+          plausibility = "rimelighed",
           high = "alvorlig", medium = "middel", low = "lav")
   ifelse(!is.na(v) & v %in% names(da), da[v], v)
 }
@@ -383,7 +385,27 @@ print.cvrr_report_data <- function(x, ...) {
           "restated" = "en balancepost er \u00e6ndret mellem to \u00e5rsrapporter",
           "qualified opinion" = "konklusion med forbehold",
           "adverse opinion" = "afkr\u00e6ftende konklusion", "no opinion" = "ingen konklusion",
-          "going concern uncertainty" = "usikkerhed om fortsat drift")
+          "going concern uncertainty" = "usikkerhed om fortsat drift",
+          "a subtotal less than its lines" = "en sum er mindre end sine linjer",
+          "another currency" = "en anden valuta end \u00e5ret f\u00f8r",
+          "equity moved unexplained" = "egenkapitalen er \u00e6ndret uden forklaring",
+          "depreciation is not the note's" = "afskrivningerne er ikke anl\u00e6gsnotens",
+          "the group's equity is not the parent's" =
+            "koncernens egenkapital er ikke moderselskabets",
+          "a note that does not add up" = "en note g\u00e5r ikke op",
+          "the distribution is not the result" =
+            "resultatdisponeringen er ikke \u00e5rets resultat",
+          "approved before the year ended" = "godkendt f\u00f8r \u00e5ret var g\u00e5et",
+          "approved more than a year late" = "godkendt mere end et \u00e5r efter \u00e5rets slut",
+          "share capital below the legal minimum" = "selskabskapitalen er under lovens minimum",
+          "proposed dividend beyond the free reserves" =
+            "foresl\u00e5et udbytte ud over de frie reserver",
+          "staff costs but no employees" = "l\u00f8n, men ingen ansatte",
+          "another equity ratio than its figures give" =
+            "en anden soliditetsgrad end tallene giver",
+          "the same figures as last year" = "samme tal som \u00e5ret f\u00f8r",
+          "class B beyond its size limits" = "klasse B ud over st\u00f8rrelsesgr\u00e6nserne",
+          "an amount below zero that cannot be" = "et negativt bel\u00f8b, der ikke kan v\u00e6re det")
   ifelse(finding %in% names(da), da[finding], finding)
 }
 
@@ -400,6 +422,20 @@ print.cvrr_report_data <- function(x, ...) {
   d <- sub("^to ", "til ", d)
   d <- sub("^material uncertainty about the company continuing$",
            "v\u00e6sentlig usikkerhed om fortsat drift", d)
+  d <- sub("^dated ", "dateret ", d)
+  d <- sub("^share capital ", "selskabskapital ", d)
+  d <- sub("^dividend (.*), equity ", "udbytte \\1, egenkapital ", d)
+  d <- sub("^staff costs ", "personaleomkostninger ", d)
+  d <- sub("^stated (.*), computed ", "oplyst \\1, beregnet ", d)
+  d <- sub("^result (.*), total assets ", "resultat \\1, aktiver i alt ", d)
+  d <- sub("^total assets (.*), (.*) employees$", "aktiver i alt \\1, \\2 ansatte", d)
+  d <- sub("^group (.*), parent ", "koncern \\1, moderselskab ", d)
+  d <- sub("^(.*) beyond the result for the year$", "\\1 ud over \u00e5rets resultat", d)
+  d <- sub("^the note has (.*) more$", "noten har \\1 mere", d)
+  d <- sub("^the note has (.*) less$", "noten har \\1 mindre", d)
+  d <- sub(", its parts ", ", delene ", d)
+  d <- sub(", its lines ", ", linjerne ", d)
+  d <- sub("^([A-Z+]+), then ([A-Z+]+)$", "\\1, derefter \\2", d)
   d
 }
 

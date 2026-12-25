@@ -14,10 +14,21 @@
 # All currencies present are returned, joined, rather than a dominant one:
 # `"DKK+USD"` is the truth about those three filings, and a caller filtering on
 # `"DKK"` should not be given them.
-.filing_currency <- function(x) {
-  if (!"unit" %in% names(x)) return(NA_character_)
-  u <- x$unit[!is.na(x$unit) & grepl("iso4217", x$unit, ignore.case = TRUE)]
-  if (length(u) == 0) return(NA_character_)
-  cur <- toupper(sub(".*:", "", u))
-  paste(sort(unique(cur)), collapse = "+")
+#
+# From the unit and the file of each fact, one answer per file, named by it.
+# A corpus has a million facts and four or five units, so each unit is read
+# once.
+.filing_currencies <- function(unit, file) {
+  files <- unique(file)
+  out <- stats::setNames(rep(NA_character_, length(files)), files)
+  if (is.null(unit)) return(out)
+  u <- unique(unit)
+  cur <- ifelse(!is.na(u) & grepl("iso4217", u, ignore.case = TRUE),
+                toupper(sub(".*:", "", u)), NA_character_)
+  cur <- cur[match(unit, u)]
+  for (k in sort(unique(cur[!is.na(cur)]))) {
+    f <- unique(file[cur %in% k])
+    out[f] <- ifelse(is.na(out[f]), k, paste(out[f], k, sep = "+"))
+  }
+  out
 }

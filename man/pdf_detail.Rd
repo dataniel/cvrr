@@ -8,7 +8,8 @@ pdf_detail(
   x,
   statement = c("income", "balance", "cash_flow"),
   scenario = "actual",
-  comparative = FALSE
+  comparative = FALSE,
+  place = NULL
 )
 }
 \arguments{
@@ -23,6 +24,9 @@ liabilities, each to its total, and the two equal.}
 where no report of their own was read? By default only the year each
 report is for. A statement is always set out as one report printed it,
 as the next report may print last year with other lines.}
+
+\item{place}{Where lines with names of the company's own belong in the
+levels, as \code{c("Fremmed arbejde" = "Vareforbrug")}; see \code{\link[=pdf_extract]{pdf_extract()}}.}
 }
 \value{
 A list of two tibbles:
@@ -48,8 +52,9 @@ by name), \code{total} (the result for the year, or the total of assets),
 \code{adds_up} (do the details come to the total, and for the balance sheet
 are assets and liabilities equal? \code{FALSE} where the statement was not
 read), \code{difference} (the largest by which they do not),
-\code{unverified} (details that are not verified), and \code{file} (the report
-set out).}
+\code{unverified} (details that are not verified), \code{by_place} (details
+whose level was told only by where they stand and their sign), and
+\code{file} (the report set out).}
 \item{\code{lines}}{one row per figure: the key and \code{basis}, \code{scenario},
 \code{statement} (\code{"income"}, \code{"assets"} or \code{"liabilities"}), \code{kind}
 (\code{"detail"}, or \code{"total"} for the result for the year or the total of
@@ -57,7 +62,10 @@ a side of the balance sheet), \code{depth} (0 a line of the statement, 1 of
 its note, 2 of a note to that), \code{statement_line} (the line of the
 statement it is part of), \code{detail_1} (the line of its note), \code{detail_2}
 (of the note to that), and so on as deep as any goes, \code{NA} below the
-depth of a figure; then \code{label} (its own line), \code{element}, \code{value},
+depth of a figure; \code{level_1} (the group), \code{level_2} (the line of the
+act), \code{level_3} and on (what is told under it), the same for every
+report, and \code{placed}, how that was found; then \code{label} (its own line),
+\code{element}, \code{value},
 \code{residual} (is it the rest of a line its note does not come to?),
 \code{verified}, \code{confirmed}, \code{note}, \code{page} and \code{file}. The details of a
 statement add up to its total where \code{adds_up} is \code{TRUE}.}
@@ -87,6 +95,11 @@ note are not verified, nor is the residual, and \code{residual} marks it.
 
 A note of how a line moved over the year, as the cost and depreciation of
 fixed assets, is no breakdown of it: that is in \code{\link[=pdf_movements]{pdf_movements()}}.
+
+Each detail has its place twice: where the report printed it (\code{depth},
+\code{statement_line}, \code{detail_1} and on), and in one plan for all reports
+(\code{level_1}, \code{level_2} and on), so that the staff costs are at one level
+whatever the report. See the section on levels in \code{\link[=pdf_extract]{pdf_extract()}}.
 }
 \section{Why it exists}{
 

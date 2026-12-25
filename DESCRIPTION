@@ -1,13 +1,14 @@
 Package: cvrr
 Title: Danish and Greenlandic Annual Report Filings from the CVR
     Distribution Service
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: person("Daniel", "Madsen", email = "danielmadsen@live.dk",
     role = c("aut", "cre"))
 Description: A complete route from a list of CVR numbers to analysable
     accounting data. Search Erhvervsstyrelsens free distribution service
     for the annual reports a set of companies has published, download the
-    documents, and read the machine-readable ones: a directory of XBRL
+    documents, and read them. Printed reports and internal accounts in PDF
+    are read into checked statements, and a directory of XBRL
     filings becomes one tibble with a row per reported fact, resolved
     against the taxonomy that gives each fact its label, its place in the
     statement and its sign convention. From there a set of tables -- the
@@ -47,11 +48,11 @@ Suggests:
     dplyr,
     mirai,
     pdftools,
-    openxlsx2,
+    openxlsx2 (>= 1.12),
     tesseract,
     reticulate,
     png
 Config/Needs/website: pkgdown
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2

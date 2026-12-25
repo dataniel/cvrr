@@ -61,6 +61,30 @@ test_that("costs are positive amounts whatever sign the filer gave them", {
   expect_equal(p$staff_costs, 300)
 })
 
+# A gain on a sale booked with the depreciation, and larger than it: the
+# operating profit is reached only by adding it, whichever sign it was filed
+# with. Read as a cost it was in EBITDA twice.
+test_that("a cost the statement adds is below nought, and EBITDA takes it off", {
+  with_gain <- function(v, operating = 600) {
+    x <- filing()
+    x$value[x$elementid == "ProfitLossFromOrdinaryOperatingActivities"] <- operating
+    more <- rbind(inc(cvrr:::.DEPRECIATION, v), inc("OtherFinanceExpenses", 120))
+    for (k in c("file", "cvr", "period_start", "period_end", "prev_end")) more[[k]] <- x[[k]][1]
+    suppressMessages(xbrl_panel(rbind(x, more)))
+  }
+  for (v in c(-100, 100)) {
+    p <- with_gain(v)
+    expect_true(p$income_reconciled)
+    expect_equal(p$depreciation, -100)
+    expect_equal(p$ebitda, 500)
+    expect_equal(c(p$staff_costs, p$finance_expenses), c(300, 120))
+  }
+  # Where the steps do not hold, nothing says so, and a cost is a cost.
+  p <- with_gain(-100, operating = 730)
+  expect_false(p$income_reconciled)
+  expect_equal(p$depreciation, 100)
+})
+
 # Tax is the one cost that can be negative. Written positive, as a refund
 # often is, it would be read as a charge; the two results say which it is.
 test_that("tax and net financials are signed by identity", {

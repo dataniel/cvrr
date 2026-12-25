@@ -43,17 +43,21 @@ d <- read_reports("materiale")
 `fetch_reports()` makes the choices the rest of this article explains: every
 hit is fetched, only the XBRL is downloaded, files are named by company and
 period, and what is already there is skipped. Run the same call again to
-finish an interrupted download. You choose the format with `type` (`"xml"`,
-`"pdf"`, `"xhtml"`, or several).
+finish an interrupted download. You choose the format with `type` (`"xbrl"`,
+`"pdf"`, `"xhtml"`, several of them, or `"all"`). With `fallback = TRUE` they
+are an order of preference, and each report comes in the first it exists in.
 
-It returns the hits, one row per document found, whatever its format, and
-saves them as `hits.rds` in the folder. Leave `path` out to search only, then
-filter the hits and give them back:
+To look first, search with `find_reports()`. It downloads nothing and keeps
+the hits, one row per document, as `hits.rds` in the folder. `read_hits()`
+gives them back in a later session, with what has been downloaded since:
 
 ```{r}
-hits <- fetch_reports("12345678", 2020:2024, contact = "you@example.com")
-hits <- hits[hits$slutdato >= "2023-01-01", ]
-fetch_reports(hits, path = "materiale", type = "pdf")
+hits <- find_reports("12345678", 2020:2024, "materiale", contact = "you@example.com")
+hits                                   # which reports, in which formats
+
+hits <- read_hits("materiale")         # another day
+hits <- hits[hits$period_end >= "2023-01-01", ]
+fetch_reports(hits, type = "pdf")
 ```
 
 The PDF has what the XBRL file leaves out, and accounts that were never
@@ -75,6 +79,7 @@ saveRDS(t, "internt-tekst.rds")             # recognised once
 a <- pdf_verify(t, xbrl = read_reports("materiale"))
 a                                           # per report: found, adds up, verified
 a$checks[a$checks$ok %in% FALSE, ]          # why not
+pdf_review(a)                               # why it failed, and where to look
 pdf_write(a, "regnskaber.xlsx")             # to read: overview first
 ```
 
@@ -450,7 +455,8 @@ p[c("cvr", "period_end", "gross_profit", "operating_profit", "equity",
     "balance_reconciled")]
 ```
 
-Costs are positive amounts, a loss is negative, and tax is the result before
+Costs are positive amounts, except one the statement adds, which is below
+zero; a loss is negative, and tax is the result before
 tax less the result after it, so its sign is right whatever the filer wrote.
 `net_financials` is found the same way and is the complete figure;
 `finance_income` and `finance_expenses` are only the lines with those names.
@@ -546,7 +552,7 @@ Erhvervsstyrelsen, once per year of taxonomy, and open it:
 tax <- read_taxonomy("XBRL20241001.zip")
 x   <- read_xbrl("materiale/xbrl", taxonomy = tax)
 
-bs <- x[x$statement == "BalanceSheetAccountForm" & x$is_line, ]
+bs <- x[grepl("^BalanceSheet", x$statement) & x$is_line, ]
 bs[order(bs$code), c("code", "label", "balance", "basis", "value")]
 ```
 
@@ -570,14 +576,13 @@ assumes. Never add the two together.
 ### Reconciling
 
 ```{r}
-bs <- x[x$statement %in% c("BalanceSheetAccountForm", "BalanceSheetReportForm") &
-          x$basis == "parent", ]
+bs <- x[grepl("^BalanceSheet", x$statement) & x$basis == "parent", ]
 checks <- check_statement(bs)
 table(checks$verdict)
-#>              complete            conflicting             duplicates
-#>                 33252                     25                    217
-#>           sides agree          two groupings  unspecified remainder
-#>                  4304                   4210                    195
+#>              complete        over-specified           sides agree
+#>                 33658                    18                  4304
+#>         two groupings unspecified remainder
+#>                  4173                    50
 ```
 
 Each subtotal is compared with the nearest reported lines below it —
@@ -618,8 +623,7 @@ rather than by kroner.
 
 The tagging is put right first. A filing now and then tags a line in
 thousands where it is in kroner, most often in its comparative column, and
-screened as it stands that outranks every real finding. Over the 4,304
-filings of 2020-2024 it was 41 of the 54 serious findings. `xbrl_screen()`
+screened as it stands that outranks every real finding. `xbrl_screen()`
 therefore runs `xbrl_standardise()` before it looks. A comparative is
 corrected where the filing disagrees with itself: its own year and the
 earlier filing agree, and the comparative is a thousand off. A cash flow
@@ -630,10 +634,11 @@ else is left as tagged and listed in `attr(s, "technical")`, apart from the
 findings:
 
 ```{r}
-attr(s, "technical")    # 147 units and 17 signs corrected, 49 undecided
+attr(s, "technical")    # the units and signs corrected, and the undecided
 ```
 
-What is left is the accounts and what the auditor said about them. 579
+What is left is the accounts and what the auditor said about them. Over the
+4,304 filings of 2020-2024, 148 units and 17 signs are corrected, and 957
 filings have a finding. The serious ones are 81 auditor's opinions that are
 qualified, adverse or missing, and 11 cash flow figures that do not add
 up. Each row carries the filing's class, legal form, level of assurance and
